@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema Android "di sistema", usato solo per la finestra prima che Compose
+         disegni. I colori veri dell'app li decide Theme.kt, non questo file. -->
+    <style name="Theme.Spese" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+</resources>
