@@ -1,0 +1,18 @@
+# Normalizza i fine riga: nel repository si salva sempre LF.
+* text=auto eol=lf
+
+# gradlew e' uno script di shell: se git lo salvasse con i fine riga di Windows
+# non partirebbe piu' su Linux e macOS (errore "bad interpreter").
+gradlew text eol=lf
+*.sh     text eol=lf
+
+# Questi invece devono restare con i fine riga di Windows.
+*.bat text eol=crlf
+
+# File binari: git non deve toccarli.
+*.jar   binary
+*.apk   binary
+*.aab   binary
+*.keystore binary
+*.png   binary
+*.webp  binary
