@@ -86,4 +86,7 @@ dependencies {
 
     // Solo nelle build di debug: alimenta l'anteprima delle @Preview in Android Studio.
     debugImplementation(libs.androidx.ui.tooling)
+
+    // Test JVM: si lanciano con .\gradlew test, non serve un dispositivo.
+    testImplementation(libs.junit)
 }

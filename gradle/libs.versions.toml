@@ -12,6 +12,7 @@ lifecycle = "2.11.0"
 activityCompose = "1.13.0"
 composeBom = "2026.06.01"
 room = "2.8.4"
+junit = "4.13.2"
 
 [libraries]
 androidx-core-ktx        = { group = "androidx.core",      name = "core-ktx",      version.ref = "coreKtx" }
@@ -34,6 +35,10 @@ androidx-material-icons-extended = { group = "androidx.compose.material", name =
 androidx-room-runtime  = { group = "androidx.room", name = "room-runtime",  version.ref = "room" }
 androidx-room-ktx      = { group = "androidx.room", name = "room-ktx",      version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+
+# Test che girano sulla JVM del PC, senza telefono ne' emulatore: partono in
+# un secondo. Vanno bene per la logica pura (Denaro.kt), non per Room o Compose.
+junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]
 android-application = { id = "com.android.application",             version.ref = "agp" }
