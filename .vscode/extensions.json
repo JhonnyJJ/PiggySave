@@ -1,0 +1,8 @@
+{
+  "recommendations": [
+    // Estensione Kotlin ufficiale JetBrains (alpha). Il supporto ai progetti
+    // Android e' dichiarato sperimentale: aspettati qualche buco
+    // nell'autocompletamento rispetto ad Android Studio.
+    "JetBrains.kotlin-server"
+  ]
+}

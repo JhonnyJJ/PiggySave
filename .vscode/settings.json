@@ -1,0 +1,51 @@
+{
+  // Ogni terminale aperto dentro VS Code parte gia' con l'ambiente Android
+  // attivo: non devi fare "* D:\Dev\env.ps1" ogni volta.
+  "terminal.integrated.env.windows": {
+    "JAVA_HOME": "D:\\Dev\\toolchain\\jdk",
+    "ANDROID_HOME": "D:\\Dev\\toolchain\\android-sdk",
+    "ANDROID_SDK_ROOT": "D:\\Dev\\toolchain\\android-sdk",
+    "ANDROID_USER_HOME": "D:\\Dev\\toolchain\\.android",
+    "ANDROID_AVD_HOME": "D:\\Dev\\toolchain\\avd",
+    "GRADLE_USER_HOME": "D:\\Dev\\toolchain\\gradle-home",
+    "PATH": "D:\\Dev\\toolchain\\jdk\\bin;D:\\Dev\\toolchain\\android-sdk\\platform-tools;D:\\Dev\\toolchain\\android-sdk\\emulator;D:\\Dev\\toolchain\\android-sdk\\cmdline-tools\\latest\\bin;${env:PATH}"
+  },
+
+  // Il language server Kotlin ha bisogno di sapere quale JDK usare.
+  "kotlin.languageServer.jvm.home": "D:\\Dev\\toolchain\\jdk",
+  "java.jdt.ls.java.home": "D:\\Dev\\toolchain\\jdk",
+
+  // Nasconde dall'esplora-file le cartelle generate dalle build: sono decine di
+  // migliaia di file e altrimenti coprono il codice vero.
+  "files.exclude": {
+    "**/.gradle": true,
+    "**/build": true,
+    "**/.kotlin": true,
+    "**/local.properties": false
+  },
+
+  // Esclude le stesse cartelle dalla ricerca (Ctrl+Shift+F), altrimenti ogni
+  // ricerca restituisce centinaia di risultati dentro file generati.
+  "search.exclude": {
+    "**/.gradle": true,
+    "**/build": true,
+    "**/.kotlin": true,
+    "**/schemas": true
+  },
+
+  // Non serve tenere d'occhio i file generati: risparmia CPU e RAM.
+  "files.watcherExclude": {
+    "**/.gradle/**": true,
+    "**/build/**": true,
+    "**/.kotlin/**": true
+  },
+
+  "[kotlin]": {
+    "editor.tabSize": 4,
+    "editor.insertSpaces": true,
+    "editor.rulers": [100]
+  },
+
+  "files.trimTrailingWhitespace": true,
+  "files.insertFinalNewline": true
+}

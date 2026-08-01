@@ -1,0 +1,135 @@
+{
+  "version": "2.0.0",
+
+  // Tutti i task girano con l'ambiente Android gia' impostato, quindi
+  // funzionano anche se apri VS Code da una shell "vergine".
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": {
+      "JAVA_HOME": "D:\\Dev\\toolchain\\jdk",
+      "ANDROID_HOME": "D:\\Dev\\toolchain\\android-sdk",
+      "ANDROID_USER_HOME": "D:\\Dev\\toolchain\\.android",
+      "ANDROID_AVD_HOME": "D:\\Dev\\toolchain\\avd",
+      "GRADLE_USER_HOME": "D:\\Dev\\toolchain\\gradle-home"
+    }
+  },
+
+  "tasks": [
+    {
+      // Task di build predefinito: si lancia con Ctrl+Shift+B.
+      "label": "Compila (debug)",
+      "type": "shell",
+      "command": ".\\gradlew.bat",
+      "args": ["assembleDebug", "--console=plain"],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+
+      // Fa comparire gli errori del compilatore Kotlin nel pannello "Problemi",
+      // cliccabili per saltare alla riga. Il compilatore li stampa cosi':
+      //   e: file:///D:/.../File.kt:171:17 messaggio
+      "problemMatcher": [
+        {
+          "owner": "kotlin",
+          "source": "kotlinc",
+          "fileLocation": "absolute",
+          "severity": "error",
+          "pattern": {
+            "regexp": "^e:\\s+file:///(.+):(\\d+):(\\d+)\\s+(.*)$",
+            "file": 1, "line": 2, "column": 3, "message": 4
+          }
+        },
+        {
+          "owner": "kotlin",
+          "source": "kotlinc",
+          "fileLocation": "absolute",
+          "severity": "warning",
+          "pattern": {
+            "regexp": "^w:\\s+file:///(.+):(\\d+):(\\d+)\\s+(.*)$",
+            "file": 1, "line": 2, "column": 3, "message": 4
+          }
+        }
+      ]
+    },
+
+    {
+      "label": "Installa sul dispositivo",
+      "type": "shell",
+      "command": ".\\gradlew.bat",
+      "args": ["installDebug", "--console=plain"],
+      "group": "build",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": [
+        {
+          "owner": "kotlin",
+          "source": "kotlinc",
+          "fileLocation": "absolute",
+          "severity": "error",
+          "pattern": {
+            "regexp": "^e:\\s+file:///(.+):(\\d+):(\\d+)\\s+(.*)$",
+            "file": 1, "line": 2, "column": 3, "message": 4
+          }
+        }
+      ]
+    },
+
+    {
+      // Compila, installa e apre l'app sul dispositivo in un colpo solo.
+      // Nota il suffisso .debug nell'applicationId: e' quello che permette di
+      // tenere installate insieme la versione di sviluppo e quella di release.
+      "label": "Installa e avvia l'app",
+      "type": "shell",
+      "command": ".\\gradlew.bat installDebug --console=plain; if ($?) { adb shell am start -n com.matteo.spese.debug/com.matteo.spese.MainActivity }",
+      "group": "build",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": [
+        {
+          "owner": "kotlin",
+          "source": "kotlinc",
+          "fileLocation": "absolute",
+          "severity": "error",
+          "pattern": {
+            "regexp": "^e:\\s+file:///(.+):(\\d+):(\\d+)\\s+(.*)$",
+            "file": 1, "line": 2, "column": 3, "message": 4
+          }
+        }
+      ]
+    },
+
+    {
+      "label": "Pulisci la build",
+      "type": "shell",
+      "command": ".\\gradlew.bat",
+      "args": ["clean", "--console=plain"],
+      "problemMatcher": []
+    },
+
+    {
+      "label": "Avvia l'emulatore",
+      "type": "shell",
+      "command": "D:\\Dev\\toolchain\\android-sdk\\emulator\\emulator.exe",
+      "args": ["-avd", "Pixel7_API36"],
+      // isBackground: l'emulatore non termina mai, VS Code non deve aspettarlo.
+      "isBackground": true,
+      "presentation": { "reveal": "silent", "panel": "dedicated" },
+      "problemMatcher": []
+    },
+
+    {
+      "label": "Dispositivi collegati",
+      "type": "shell",
+      "command": "adb devices -l",
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true },
+      "problemMatcher": []
+    },
+
+    {
+      "label": "Logcat dell'app",
+      "type": "shell",
+      // Filtra sul PID della tua app: senza, logcat sputa migliaia di righe
+      // di sistema al secondo e i tuoi messaggi si perdono.
+      "command": "adb logcat --pid=$(adb shell pidof -s com.matteo.spese.debug)",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    }
+  ]
+}
