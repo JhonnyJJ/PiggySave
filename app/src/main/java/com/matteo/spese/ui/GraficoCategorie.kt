@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -34,17 +36,19 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private const val GIRO = 360f
-/** Da dove parte il primo settore: -90 gradi = ore 12. */
+/** Da dove parte la prima fetta: -90 gradi = ore 12. */
 private const val PARTENZA = -90f
-/** Spazio fra un settore e l'altro, in gradi. */
-private const val STACCO = 4f
-/** Ampiezza minima della parte piena, perche' una spesa piccola si veda comunque. */
-private const val PIENO_MINIMO = 3f
+/** Spazio fra una fetta e l'altra, in gradi. */
+private const val STACCO = 3f
+/** Ampiezza minima di una fetta, perche' una spesa piccola si veda comunque. */
+private const val FETTA_MINIMA = 2f
 
 private val DIAMETRO_ANELLO = 200.dp
 private val SPESSORE_ANELLO = 22.dp
 private val RAGGIO_ICONE = 144.dp
+private val LATO_ICONA = 48.dp
 private val LATO_TOTALE = 320.dp
+private val SPESSORE_LINEA = 2.dp
 
 /**
  * Quanto spazio ha il testo dentro il buco dell'anello.
@@ -52,29 +56,29 @@ private val LATO_TOTALE = 320.dp
  * Non e' un numero scelto a occhio: il buco misura il diametro meno due volte
  * lo spessore, e da li' si toglie un margine perche' un testo che tocca l'anello
  * si legge male. Senza questo vincolo il testo userebbe tutta la larghezza del
- * riquadro e finirebbe a cavallo dei settori.
+ * riquadro e finirebbe a cavallo delle fette.
  */
 private val LARGHEZZA_CENTRO = DIAMETRO_ANELLO - SPESSORE_ANELLO * 2 - 16.dp
 
 /**
- * L'anello delle uscite del mese, con le icone delle categorie tutt'intorno.
+ * L'anello delle uscite del mese, con le icone delle categorie tutt'intorno e
+ * una linea che collega ogni icona alla propria fetta.
  *
- * Ogni categoria possiede un settore dell'anello sempre suo, largo uguale a
- * tutti gli altri e centrato davanti alla propria icona. Del settore si colora
- * la parte proporzionale a quanto e' stato speso; il resto resta in tinta
- * tenue, la stessa della bollicina dell'icona.
+ * Le fette sono proporzionali al totale e riempiono tutto il cerchio; le icone
+ * invece stanno in posizioni fisse ed equidistanti. Le due cose non combaciano,
+ * ed e' proprio la linea a tenerle insieme: senza, per capire quale fetta sia
+ * quale bisognerebbe ogni volta rifare l'abbinamento con i colori.
  *
- * Il vantaggio di questa forma rispetto a una torta classica e' che la
- * posizione di una categoria non si sposta mai: il rosso della Salute sta
- * sempre davanti al cuore, anche il mese in cui non ci hai speso niente. In una
- * torta proporzionale le fette si riordinano a ogni spesa e per capire quale sia
- * quale devi ogni volta rifare l'abbinamento con i colori.
+ * Grazie alla linea, un'icona che finisce davanti alla fetta di un'altra
+ * categoria non e' un problema: l'abbinamento e' scritto, non dedotto.
  *
- * La parte piena e' rapportata alla categoria che ha speso di piu', non al
- * totale: cosi' la piu' costosa riempie tutto il suo settore e le altre si
- * leggono in rapporto a lei. Rapportarla al totale, con sei categorie piu' o
- * meno pari, lascerebbe ogni settore pieno per un sesto e l'anello sembrerebbe
- * perennemente vuoto.
+ * Le fette seguono l'ordine delle categorie, non quello degli importi: cosi'
+ * ogni fetta nasce gia' vicina alla propria icona e le linee restano corte
+ * senza mai incrociarsi. Ordinarle per importo le farebbe saltare da una parte
+ * all'altra del cerchio a ogni spesa.
+ *
+ * Le categorie in cui non hai speso non hanno fetta e non hanno linea: la loro
+ * icona resta al suo posto, pronta da toccare per registrare.
  */
 @Composable
 fun GraficoCategorie(
@@ -89,21 +93,26 @@ fun GraficoCategorie(
 
     // I colori vanno risolti QUI e non dentro Canvas: il blocco di disegno non
     // e' un contesto @Composable, quindi non puo' leggere il tema.
-    val settori = settoriDi(categorie, uscite, scuro)
+    val fette = fetteDi(categorie, uscite, totaleUsciteCentesimi, scuro)
     val coloreAnelloVuoto = MaterialTheme.colorScheme.surfaceVariant
 
     Box(modifier.size(LATO_TOTALE), contentAlignment = Alignment.Center) {
 
-        Canvas(Modifier.size(DIAMETRO_ANELLO)) {
+        // Un solo Canvas grande quanto tutto il riquadro, non quanto l'anello:
+        // le linee devono arrivare fino alle icone, che stanno piu' in fuori.
+        Canvas(Modifier.fillMaxSize()) {
+            val centro = Offset(size.width / 2, size.height / 2)
             val spessore = SPESSORE_ANELLO.toPx()
+            val raggioEsterno = DIAMETRO_ANELLO.toPx() / 2
             // L'arco viene disegnato sul bordo del rettangolo che gli passi, e
-            // lo stroke deborda di meta' spessore per lato: senza questo rientro
-            // l'anello uscirebbe dal Canvas e verrebbe tagliato.
-            val rientro = spessore / 2
-            val riquadro = Size(size.width - spessore, size.height - spessore)
-            val angolo = Offset(rientro, rientro)
+            // lo stroke deborda di meta' spessore per lato: il rettangolo va
+            // quindi rimpicciolito di meta' spessore, altrimenti l'anello
+            // risulterebbe piu' largo del diametro chiesto.
+            val raggioMediano = raggioEsterno - spessore / 2
+            val riquadro = Size(raggioMediano * 2, raggioMediano * 2)
+            val angolo = Offset(centro.x - raggioMediano, centro.y - raggioMediano)
 
-            if (settori.isEmpty()) {
+            if (fette.isEmpty()) {
                 drawArc(
                     color = coloreAnelloVuoto,
                     startAngle = 0f,
@@ -113,32 +122,29 @@ fun GraficoCategorie(
                     size = riquadro,
                     style = Stroke(width = spessore)
                 )
-                return@Canvas
-            }
-
-            // Prima tutte le tracce, poi tutti i pieni: cosi' un pieno con le
-            // punte arrotondate non finisce mai sotto la traccia del vicino.
-            settori.forEach { settore ->
-                drawArc(
-                    color = settore.colore.copy(alpha = 0.18f),
-                    startAngle = settore.inizio,
-                    sweepAngle = settore.ampiezza,
-                    useCenter = false,
-                    topLeft = angolo,
-                    size = riquadro,
-                    style = Stroke(width = spessore, cap = StrokeCap.Round)
-                )
-            }
-            settori.forEach { settore ->
-                if (settore.ampiezzaPiena > 0f) {
+            } else {
+                fette.forEach { fetta ->
                     drawArc(
-                        color = settore.colore,
-                        startAngle = settore.inizioPieno,
-                        sweepAngle = settore.ampiezzaPiena,
+                        color = fetta.colore,
+                        startAngle = fetta.inizio,
+                        sweepAngle = fetta.ampiezza,
                         useCenter = false,
                         topLeft = angolo,
                         size = riquadro,
-                        style = Stroke(width = spessore, cap = StrokeCap.Round)
+                        style = Stroke(width = spessore)
+                    )
+                }
+
+                // Le linee sopra l'anello, cosi' toccano il bordo della fetta
+                // invece di sparirci sotto.
+                fette.forEach { fetta ->
+                    disegnaCollegamento(
+                        centro = centro,
+                        fetta = fetta,
+                        raggioIcona = RAGGIO_ICONE.toPx(),
+                        raggioAnello = raggioEsterno,
+                        margineIcona = LATO_ICONA.toPx() / 2 + 3.dp.toPx(),
+                        spessore = SPESSORE_LINEA.toPx()
                     )
                 }
             }
@@ -149,7 +155,7 @@ fun GraficoCategorie(
         //
         // Qui dentro ci sta solo il saldo. Il totale speso nel mese sarebbe una
         // riga di troppo: il buco e' largo poco piu' di 150dp e il testo
-        // finirebbe a cavallo dei settori. Sta nella legenda qui sotto.
+        // finirebbe a cavallo delle fette. Sta nella legenda qui sotto.
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.width(LARGHEZZA_CENTRO)
@@ -170,9 +176,9 @@ fun GraficoCategorie(
             )
         }
 
-        // Le icone, ognuna al centro del proprio settore.
+        // Le icone: sempre equidistanti, sempre nello stesso posto.
         categorie.forEachIndexed { posizione, categoria ->
-            val gradi = centroDelSettore(posizione, categorie.size)
+            val gradi = angoloIcona(posizione, categorie.size)
             IconaCategoria(
                 categoria = categoria,
                 colore = categoria.coloreSu(scuro),
@@ -183,6 +189,38 @@ fun GraficoCategorie(
             )
         }
     }
+}
+
+/**
+ * La linea dall'icona al centro della propria fetta.
+ *
+ * Parte dal bordo dell'icona e non dal suo centro, altrimenti spunterebbe da
+ * sotto la bollicina colorata invece che da fuori.
+ */
+private fun DrawScope.disegnaCollegamento(
+    centro: Offset,
+    fetta: Fetta,
+    raggioIcona: Float,
+    raggioAnello: Float,
+    margineIcona: Float,
+    spessore: Float
+) {
+    val daIcona = centro + polare(raggioIcona, fetta.angoloIcona)
+    val allAnello = centro + polare(raggioAnello, fetta.centro)
+
+    val tratta = allAnello - daIcona
+    val lunghezza = tratta.getDistance()
+    // Icona e fetta praticamente sovrapposte: una linea sarebbe un puntino
+    // storto, meglio non disegnarla affatto.
+    if (lunghezza <= margineIcona) return
+
+    drawLine(
+        color = fetta.colore.copy(alpha = 0.55f),
+        start = daIcona + tratta / lunghezza * margineIcona,
+        end = allAnello,
+        strokeWidth = spessore,
+        cap = StrokeCap.Round
+    )
 }
 
 @Composable
@@ -196,7 +234,7 @@ private fun IconaCategoria(
 
     Box(
         modifier
-            .size(48.dp)
+            .size(LATO_ICONA)
             .clip(CircleShape)
             .background(colore.copy(alpha = 0.18f))
             .clickable(onClick = onClick)
@@ -216,57 +254,59 @@ private fun IconaCategoria(
 }
 
 /**
- * Un settore gia' pronto da disegnare: la traccia sempre presente e la parte
- * piena proporzionale alla spesa, entrambe centrate sulla stessa direzione.
+ * Una fetta pronta da disegnare, con anche l'angolo dell'icona da cui parte
+ * la linea di collegamento.
  */
-private data class Settore(
+private data class Fetta(
     val colore: Color,
     val inizio: Float,
     val ampiezza: Float,
-    val inizioPieno: Float,
-    val ampiezzaPiena: Float
+    /** Meta' della fetta: dove arriva la linea. */
+    val centro: Float,
+    /** Dove sta l'icona di questa categoria: da dove parte la linea. */
+    val angoloIcona: Float
 )
 
-/** Dove guarda la categoria in posizione data: e' anche dove sta la sua icona. */
-private fun centroDelSettore(posizione: Int, quante: Int): Float =
+/** Dove sta l'icona della categoria in posizione data. Non dipende dalle spese. */
+private fun angoloIcona(posizione: Int, quante: Int): Float =
     PARTENZA + posizione * GIRO / quante
 
-private fun settoriDi(
+private fun fetteDi(
     categorie: List<Categoria>,
     uscite: List<TotaleCategoria>,
+    totaleCentesimi: Long,
     sfondoScuro: Boolean
-): List<Settore> {
-    if (categorie.isEmpty()) return emptyList()
+): List<Fetta> {
+    if (categorie.isEmpty() || totaleCentesimi <= 0L) return emptyList()
 
     val spesaPerCategoria = uscite.associate { it.categoria.id to it.totaleCentesimi }
-    val massimo = spesaPerCategoria.values.maxOrNull() ?: 0L
 
-    val ampiezzaSettore = GIRO / categorie.size - STACCO
+    var inizio = PARTENZA
+    val fette = mutableListOf<Fetta>()
 
-    return categorie.mapIndexed { posizione, categoria ->
-        val centro = centroDelSettore(posizione, categorie.size)
-        val spesa = spesaPerCategoria[categoria.id] ?: 0L
+    // Si scorrono le CATEGORIE in ordine, non le uscite ordinate per importo:
+    // e' cio' che tiene ogni fetta vicina alla propria icona.
+    categorie.forEachIndexed { posizione, categoria ->
+        val spesa = spesaPerCategoria[categoria.id] ?: return@forEachIndexed
 
-        val ampiezzaPiena = when {
-            spesa <= 0L || massimo <= 0L -> 0f
-            else -> (ampiezzaSettore * spesa.toFloat() / massimo.toFloat())
-                // Una spesa da un euro contro un massimo da mille darebbe un
-                // arco di frazioni di grado, cioe' niente. Meglio un segno
-                // piccolo ma visibile che l'apparenza di non aver speso nulla.
-                .coerceIn(PIENO_MINIMO, ampiezzaSettore)
-        }
-
-        Settore(
+        val ampiezza = GIRO * spesa.toFloat() / totaleCentesimi.toFloat()
+        fette += Fetta(
             colore = categoria.coloreSu(sfondoScuro),
-            inizio = centro - ampiezzaSettore / 2,
-            ampiezza = ampiezzaSettore,
-            // Il pieno cresce dal centro verso i due lati, cosi' resta sempre
-            // davanti all'icona invece di allontanarsene crescendo.
-            inizioPieno = centro - ampiezzaPiena / 2,
-            ampiezzaPiena = ampiezzaPiena
+            // Lo stacco si toglie dall'ampiezza disegnata ma non
+            // dall'avanzamento, altrimenti le fette non chiuderebbero il giro.
+            inizio = inizio + STACCO / 2,
+            ampiezza = (ampiezza - STACCO).coerceAtLeast(FETTA_MINIMA),
+            centro = inizio + ampiezza / 2,
+            angoloIcona = angoloIcona(posizione, categorie.size)
         )
+        inizio += ampiezza
     }
+
+    return fette
 }
+
+private fun polare(raggio: Float, gradi: Float): Offset =
+    Offset(raggio * cosDi(gradi), raggio * sinDi(gradi))
 
 private fun cosDi(gradi: Float): Float = cos(Math.toRadians(gradi.toDouble())).toFloat()
 private fun sinDi(gradi: Float): Float = sin(Math.toRadians(gradi.toDouble())).toFloat()
