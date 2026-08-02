@@ -27,7 +27,7 @@ app/src/main/java/com/matteo/spese/
     ├── SpeseViewModel.kt     stato della schermata + calcolo dei totali
     ├── SpeseScreen.kt        lista, riepilogo del mese, swipe per eliminare
     ├── AggiungiSpesaSheet.kt il form di inserimento
-    ├── Colori.kt             colore di ogni categoria
+    ├── Categorie.kt          colore ed etichetta di ogni categoria
     └── theme/Theme.kt        palette Material 3
 ```
 
@@ -49,9 +49,19 @@ nessuna parte un "aggiorna la lista": succede da solo.
 mobile `0.1 + 0.2` fa `0.30000000000000004`; su un'app di soldi questo produce
 totali sbagliati di qualche centesimo, impossibili da spiegare all'utente.
 
-**Il layer `data` non importa niente da Compose.** Anche il colore delle
-categorie sta in `ui/Colori.kt` e non dentro l'enum. Così il modello dati resta
-riutilizzabile (test, widget, export su file) senza trascinarsi dietro la UI.
+**Il layer `data` non importa niente da Compose.** Il colore e il nome visibile
+delle categorie stanno in `ui/Categorie.kt`, non dentro l'enum: nell'enum ci
+sono solo i nomi tecnici, quelli che finiscono scritti nel database. Così il
+modello dati resta riutilizzabile (test, widget, export su file) senza
+trascinarsi dietro la UI.
+
+**Il `ViewModel` si fa passare il DAO, non se lo apre da solo.** È ciò che rende
+possibile `SpeseViewModelTest`: girano sulla JVM in un istante, con un DAO finto
+in memoria, senza telefono acceso. Chi costruisce l'oggetto vero è la `Factory`
+dentro `SpeseViewModel`, unico punto del layer `ui` che conosce Room.
+
+**I testi visibili stanno in `res/values/strings.xml`.** Non nel codice: così si
+possono tradurre aggiungendo una cartella `values-xx/`, senza toccare Kotlin.
 
 **Lo schema del DB viene esportato in `app/schemas/`.** Serve quando cambierai
 la struttura delle tabelle: consente di scrivere una migrazione invece di

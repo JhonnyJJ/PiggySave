@@ -27,16 +27,21 @@ data class Spesa(
 )
 
 /**
- * Nota: qui c'e' solo l'etichetta, nessun colore. I colori sono un fatto di
- * interfaccia e stanno nel package ui (vedi Colori.kt). Tenere il layer dati
- * libero da dipendenze su Compose ti permette un domani di riusarlo altrove
+ * Nota: qui ci sono solo i nomi, senza colore e senza etichetta da mostrare.
+ * Sia il colore sia il testo visibile sono fatti di interfaccia e stanno nel
+ * package ui (vedi Categorie.kt). Tenere il layer dati libero da dipendenze su
+ * Compose e sulle risorse Android ti permette un domani di riusarlo altrove
  * (un widget, un test, un backup su file) senza trascinarti dietro la UI.
+ *
+ * Attenzione a questi nomi: finiscono scritti tali e quali nel database
+ * (vedi Convertitori in AppDatabase.kt). Rinominarne uno significa che i dati
+ * gia' salvati non lo troveranno piu'.
  */
-enum class Categoria(val etichetta: String) {
-    SPESA("Spesa"),
-    CASA("Casa"),
-    TRASPORTI("Trasporti"),
-    SVAGO("Svago"),
-    SALUTE("Salute"),
-    ALTRO("Altro")
+enum class Categoria {
+    SPESA,
+    CASA,
+    TRASPORTI,
+    SVAGO,
+    SALUTE,
+    ALTRO
 }

@@ -89,4 +89,5 @@ dependencies {
 
     // Test JVM: si lanciano con .\gradlew test, non serve un dispositivo.
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

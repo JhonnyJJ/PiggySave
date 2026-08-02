@@ -3,7 +3,7 @@
 # Cosi' aggiornare una libreria significa cambiare una riga qui e basta.
 
 [versions]
-agp = "9.3.0"
+agp = "9.3.1"
 kotlin = "2.4.10"
 ksp = "2.3.10"
 
@@ -13,6 +13,9 @@ activityCompose = "1.13.0"
 composeBom = "2026.06.01"
 room = "2.8.4"
 junit = "4.13.2"
+# Deve combaciare con la versione delle coroutine che le altre librerie si
+# tirano dietro (verificabile con: gradlew :app:dependencies).
+coroutines = "1.9.0"
 
 [libraries]
 androidx-core-ktx        = { group = "androidx.core",      name = "core-ktx",      version.ref = "coreKtx" }
@@ -39,6 +42,8 @@ androidx-room-compiler = { group = "androidx.room", name = "room-compiler", vers
 # Test che girano sulla JVM del PC, senza telefono ne' emulatore: partono in
 # un secondo. Vanno bene per la logica pura (Denaro.kt), non per Room o Compose.
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+# Dispatcher a tempo virtuale: una delay di 24 ore nel test finisce in un istante.
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 
 [plugins]
 android-application = { id = "com.android.application",             version.ref = "agp" }

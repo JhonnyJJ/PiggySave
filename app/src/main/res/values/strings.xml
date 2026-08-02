@@ -1,4 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Tutti i testi che l'utente legge stanno qui, non dentro il codice Kotlin.
+
+    Due motivi. Il primo, pratico: per tradurre l'app basta aggiungere una
+    cartella values-en/ con questo stesso file tradotto, senza toccare una riga
+    di codice. Il secondo, piu' immediato: se la stessa parola compare in tre
+    schermate e devi cambiarla, qui la cambi una volta sola.
+-->
 <resources>
     <string name="app_name">Spese</string>
+
+    <!-- Schermata principale -->
+    <string name="titolo_spese">Spese</string>
+    <string name="azione_aggiungi">Aggiungi</string>
+    <string name="totale_del_mese">Totale di questo mese</string>
+    <string name="giorno_oggi">Oggi</string>
+    <string name="giorno_ieri">Ieri</string>
+    <string name="azione_elimina">Elimina</string>
+    <string name="spesa_eliminata">Spesa eliminata</string>
+    <string name="azione_annulla">Annulla</string>
+    <string name="vuoto_titolo">Nessuna spesa</string>
+    <string name="vuoto_messaggio">Tocca Aggiungi per registrare la prima.</string>
+
+    <!-- Form di inserimento -->
+    <string name="nuova_spesa">Nuova spesa</string>
+    <string name="campo_importo">Importo</string>
+    <string name="simbolo_euro">€</string>
+    <string name="importo_non_valido">Importo non valido</string>
+    <string name="campo_categoria">Categoria</string>
+    <string name="campo_nota">Nota (facoltativa)</string>
+    <!-- %1$s = la data scelta, gia' formattata. Il segnaposto numerato serve
+         alle traduzioni: in un'altra lingua l'ordine delle parti puo' cambiare. -->
+    <string name="data_scelta">Data: %1$s</string>
+    <string name="azione_salva">Salva</string>
+    <string name="azione_ok">OK</string>
+
+    <!-- Categorie. Stanno qui e non dentro l'enum Categoria per lo stesso
+         motivo dei colori: il layer data non deve dipendere da Android. -->
+    <string name="categoria_spesa">Spesa</string>
+    <string name="categoria_casa">Casa</string>
+    <string name="categoria_trasporti">Trasporti</string>
+    <string name="categoria_svago">Svago</string>
+    <string name="categoria_salute">Salute</string>
+    <string name="categoria_altro">Altro</string>
 </resources>

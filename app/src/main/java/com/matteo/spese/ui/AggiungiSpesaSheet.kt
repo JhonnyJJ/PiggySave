@@ -27,11 +27,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import com.matteo.spese.R
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.parseImportoInCentesimi
 import java.time.Instant
@@ -74,7 +76,7 @@ fun AggiungiSpesaSheet(
                 .padding(bottom = 32.dp)
         ) {
             Text(
-                "Nuova spesa",
+                stringResource(R.string.nuova_spesa),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold
             )
@@ -83,20 +85,25 @@ fun AggiungiSpesaSheet(
             OutlinedTextField(
                 value = importo,
                 onValueChange = { importo = it },
-                label = { Text("Importo") },
-                suffix = { Text("€") },
+                label = { Text(stringResource(R.string.campo_importo)) },
+                suffix = { Text(stringResource(R.string.simbolo_euro)) },
                 singleLine = true,
                 // Fa comparire il tastierino numerico invece della tastiera intera.
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 isError = importo.isNotBlank() && centesimi == null,
                 supportingText = {
-                    if (importo.isNotBlank() && centesimi == null) Text("Importo non valido")
+                    if (importo.isNotBlank() && centesimi == null) {
+                        Text(stringResource(R.string.importo_non_valido))
+                    }
                 },
                 modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(Modifier.height(16.dp))
-            Text("Categoria", style = MaterialTheme.typography.labelLarge)
+            Text(
+                stringResource(R.string.campo_categoria),
+                style = MaterialTheme.typography.labelLarge
+            )
             Spacer(Modifier.height(8.dp))
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -104,7 +111,7 @@ fun AggiungiSpesaSheet(
                     FilterChip(
                         selected = categoria == c,
                         onClick = { categoria = c },
-                        label = { Text(c.etichetta) },
+                        label = { Text(stringResource(c.etichetta)) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = c.colore.copy(alpha = 0.20f)
                         )
@@ -117,7 +124,7 @@ fun AggiungiSpesaSheet(
             OutlinedTextField(
                 value = nota,
                 onValueChange = { nota = it },
-                label = { Text("Nota (facoltativa)") },
+                label = { Text(stringResource(R.string.campo_nota)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -125,7 +132,7 @@ fun AggiungiSpesaSheet(
             Spacer(Modifier.height(12.dp))
 
             TextButton(onClick = { calendarioAperto = true }) {
-                Text("Data: ${dataScelta.format(formatoData)}")
+                Text(stringResource(R.string.data_scelta, dataScelta.format(formatoData)))
             }
 
             Spacer(Modifier.height(12.dp))
@@ -135,7 +142,7 @@ fun AggiungiSpesaSheet(
                 enabled = puoSalvare,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Salva")
+                Text(stringResource(R.string.azione_salva))
             }
         }
     }
@@ -175,10 +182,12 @@ fun AggiungiSpesaSheet(
                             .toEpochMilli()
                     }
                     calendarioAperto = false
-                }) { Text("OK") }
+                }) { Text(stringResource(R.string.azione_ok)) }
             },
             dismissButton = {
-                TextButton(onClick = { calendarioAperto = false }) { Text("Annulla") }
+                TextButton(onClick = { calendarioAperto = false }) {
+                    Text(stringResource(R.string.azione_annulla))
+                }
             }
         ) {
             DatePicker(state = statoCalendario)

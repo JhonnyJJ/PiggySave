@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,25 +47,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.matteo.spese.R
 import com.matteo.spese.data.Spesa
 import com.matteo.spese.data.formattaEuro
 import kotlinx.coroutines.launch
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val zona: ZoneId = ZoneId.systemDefault()
 private val formatoGiorno = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ITALY)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SpeseScreen(vm: SpeseViewModel = viewModel()) {
+fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)) {
 
     // collectAsStateWithLifecycle (e non collectAsState) sospende la raccolta
     // quando l'app va in background: niente lavoro inutile a schermo spento.
@@ -74,27 +74,34 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel()) {
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    // stringResource e' una funzione @Composable: si puo' chiamare solo mentre
+    // Compose sta disegnando, non dentro una coroutine o una callback. I testi
+    // dello snackbar servono piu' tardi, dentro scope.launch, quindi vanno
+    // letti adesso e tenuti da parte.
+    val messaggioEliminata = stringResource(R.string.spesa_eliminata)
+    val etichettaAnnulla = stringResource(R.string.azione_annulla)
+
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("Spese", fontWeight = FontWeight.SemiBold) })
+            TopAppBar(
+                title = {
+                    Text(stringResource(R.string.titolo_spese), fontWeight = FontWeight.SemiBold)
+                }
+            )
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { formAperto = true },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("Aggiungi") }
+                text = { Text(stringResource(R.string.azione_aggiungi)) }
             )
         },
         snackbarHost = { SnackbarHost(snackbarHost) }
     ) { padding ->
 
-        if (stato.spese.isEmpty()) {
+        if (stato.giorni.isEmpty()) {
             StatoVuoto(Modifier.padding(padding))
             return@Scaffold
-        }
-
-        val perGiorno = stato.spese.groupBy {
-            Instant.ofEpochMilli(it.data).atZone(zona).toLocalDate()
         }
 
         LazyColumn(
@@ -110,30 +117,40 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel()) {
         ) {
             item { RiepilogoMese(stato) }
 
-            perGiorno.forEach { (giorno, speseDelGiorno) ->
-                item(key = "header-$giorno") {
-                    IntestazioneGiorno(giorno, speseDelGiorno.sumOf { it.importoCentesimi })
+            stato.giorni.forEach { gruppo ->
+                item(key = "header-${gruppo.giorno}") {
+                    IntestazioneGiorno(gruppo.giorno, gruppo.totaleCentesimi, stato.oggi)
                 }
 
                 // La 'key' e' importante: dice a Compose quale riga e' quale.
                 // Senza, cancellando un elemento le animazioni impazziscono.
-                items(speseDelGiorno, key = { it.id }) { spesa ->
+                items(gruppo.spese, key = { it.id }) { spesa ->
                     RigaSpesa(
                         spesa = spesa,
                         onElimina = {
                             vm.elimina(spesa)
                             scope.launch {
+                                // Chiude lo snackbar eventualmente ancora a
+                                // schermo prima di aprire il proprio.
+                                //
+                                // showSnackbar si mette in coda: se cancelli due
+                                // righe di fila, il secondo messaggio aspetta che
+                                // il primo finisca, e nel frattempo l'"Annulla"
+                                // che vedi appartiene ancora alla riga di prima.
+                                // Premendolo ti tornerebbe indietro la spesa
+                                // sbagliata. Cosi' invece l'ultimo messaggio
+                                // sostituisce il precedente, che e' quello che
+                                // l'utente si aspetta.
+                                snackbarHost.currentSnackbarData?.dismiss()
+
                                 val esito = snackbarHost.showSnackbar(
-                                    message = "Spesa eliminata",
-                                    actionLabel = "Annulla"
+                                    message = messaggioEliminata,
+                                    actionLabel = etichettaAnnulla
                                 )
                                 if (esito == SnackbarResult.ActionPerformed) {
-                                    vm.aggiungi(
-                                        spesa.importoCentesimi,
-                                        spesa.categoria,
-                                        spesa.nota,
-                                        spesa.data
-                                    )
+                                    // ripristina, non aggiungi: rimette la
+                                    // stessa riga con lo stesso id.
+                                    vm.ripristina(spesa)
                                 }
                             }
                         }
@@ -164,7 +181,7 @@ private fun RiepilogoMese(stato: StatoSpese) {
     ) {
         Column(Modifier.padding(20.dp)) {
             Text(
-                "Totale di questo mese",
+                stringResource(R.string.totale_del_mese),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
@@ -185,7 +202,7 @@ private fun RiepilogoMese(stato: StatoSpese) {
                         modifier = Modifier.padding(vertical = 3.dp)
                     ) {
                         Text(
-                            categoria.etichetta,
+                            stringResource(categoria.etichetta),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.width(80.dp)
@@ -221,10 +238,13 @@ private fun RiepilogoMese(stato: StatoSpese) {
 }
 
 @Composable
-private fun IntestazioneGiorno(giorno: LocalDate, totale: Long) {
+private fun IntestazioneGiorno(giorno: LocalDate, totale: Long, oggi: LocalDate) {
+    // 'oggi' arriva dallo stato invece di essere letto qui con LocalDate.now().
+    // Cosi' a mezzanotte le etichette si aggiornano da sole, ed e' possibile
+    // provare questa funzione fingendo che sia un giorno qualsiasi.
     val etichetta = when (giorno) {
-        LocalDate.now() -> "Oggi"
-        LocalDate.now().minusDays(1) -> "Ieri"
+        oggi -> stringResource(R.string.giorno_oggi)
+        oggi.minusDays(1) -> stringResource(R.string.giorno_ieri)
         else -> giorno.format(formatoGiorno).replaceFirstChar { it.uppercase() }
     }
 
@@ -252,16 +272,19 @@ private fun IntestazioneGiorno(giorno: LocalDate, totale: Long) {
 @Composable
 private fun RigaSpesa(spesa: Spesa, onElimina: () -> Unit) {
 
-    val statoSwipe = rememberSwipeToDismissBoxState(
-        confirmValueChange = { valore ->
-            if (valore == SwipeToDismissBoxValue.EndToStart) {
-                onElimina()
-                true
-            } else {
-                false
-            }
+    val statoSwipe = rememberSwipeToDismissBoxState()
+
+    // L'eliminazione va fatta qui, non dentro confirmValueChange.
+    // Quella funzione serve a Compose per chiedere "accetto questo swipe?"
+    // mentre il dito e' ancora sullo schermo, e puo' essere invocata piu' volte
+    // durante il gesto: e' il posto sbagliato per un'azione che cancella dati.
+    // LaunchedEffect invece parte una volta sola, quando currentValue cambia
+    // davvero, cioe' a gesto concluso e animazione finita.
+    LaunchedEffect(statoSwipe.currentValue) {
+        if (statoSwipe.currentValue == SwipeToDismissBoxValue.EndToStart) {
+            onElimina()
         }
-    )
+    }
 
     SwipeToDismissBox(
         state = statoSwipe,
@@ -277,7 +300,7 @@ private fun RigaSpesa(spesa: Spesa, onElimina: () -> Unit) {
             ) {
                 Icon(
                     Icons.Default.Delete,
-                    contentDescription = "Elimina",
+                    contentDescription = stringResource(R.string.azione_elimina),
                     tint = MaterialTheme.colorScheme.onErrorContainer
                 )
             }
@@ -302,7 +325,7 @@ private fun RigaSpesa(spesa: Spesa, onElimina: () -> Unit) {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        spesa.categoria.etichetta,
+                        stringResource(spesa.categoria.etichetta),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium
                     )
@@ -328,10 +351,13 @@ private fun RigaSpesa(spesa: Spesa, onElimina: () -> Unit) {
 private fun StatoVuoto(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Nessuna spesa", style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(R.string.vuoto_titolo),
+                style = MaterialTheme.typography.titleLarge
+            )
             Spacer(Modifier.height(6.dp))
             Text(
-                "Tocca Aggiungi per registrare la prima.",
+                stringResource(R.string.vuoto_messaggio),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
