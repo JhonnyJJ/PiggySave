@@ -14,6 +14,12 @@
     <string name="titolo_spese">Spese</string>
     <string name="saldo_attuale">Saldo attuale</string>
     <string name="uscite_del_mese">Uscite di questo mese</string>
+    <!-- %1$s = totale gia' formattato. Compare nel buco dell'anello. -->
+    <string name="uscite_mese_totale">%1$s spesi questo mese</string>
+    <!-- %1$s = nome della categoria. Non e' un testo visibile: e' quello che
+         legge il lettore di schermo toccando un'icona, che altrimenti sarebbe
+         muta perche' il nome non e' scritto da nessuna parte. -->
+    <string name="registra_in_categoria">Registra una spesa in %1$s</string>
     <string name="azione_entrata">Entrata</string>
     <string name="azione_uscita">Uscita</string>
     <string name="giorno_oggi">Oggi</string>
@@ -22,7 +28,7 @@
     <string name="movimento_eliminato">Movimento eliminato</string>
     <string name="azione_annulla">Annulla</string>
     <string name="vuoto_titolo">Nessun movimento</string>
-    <string name="vuoto_messaggio">Tocca + o − per registrare il primo.</string>
+    <string name="vuoto_messaggio">Tocca l\'icona di una categoria qui sopra, oppure i pulsanti in basso.</string>
     <string name="senza_categoria">Senza categoria</string>
     <!-- %1$s = l'importo gia' formattato. Il segno lo mette il segnaposto,
          cosi' non si concatenano stringhe nel codice. -->

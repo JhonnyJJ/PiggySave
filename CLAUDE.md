@@ -142,6 +142,30 @@ nel database.
 Senza, cancellando un elemento le animazioni si confondono e lo stato finisce
 sulla riga sbagliata.
 
+### 11. Nessun colore scritto a mano
+
+I colori si prendono da `MaterialTheme.colorScheme`. Un
+`Color.Black.copy(alpha = 0.08f)` si vede benissimo sul tema chiaro ed e' nero
+su nero su quello scuro: e' successo davvero, sulle barre delle categorie, e se
+n'e' accorto solo uno screenshot col tema scuro attivo.
+
+L'unica eccezione sono i colori delle categorie, che sono **dati dell'utente** e
+non parte del tema. Quelli non si sostituiscono, si adattano: vedi
+`Categoria.coloreSu(sfondoScuro)` in `ui/Categorie.kt`.
+
+Per sapere se il tema in uso e' scuro si usa `sfondoScuro()`, che guarda la
+luminanza della superficie vera, **non** `isSystemInDarkTheme()`: quella dice
+com'e' messo il sistema, e appena l'utente potra' forzare chiaro o scuro dalle
+impostazioni le due cose divergeranno.
+
+### 12. Il testo dentro una forma va vincolato alla forma
+
+Un `Column` centrato dentro un `Box` prende tutta la larghezza del Box, non
+quella del buco dell'anello in cui sembra stare: il testo esce e finisce sopra
+il disegno. Se un contenuto deve stare dentro una figura, la sua larghezza va
+calcolata dalle misure della figura (vedi `LARGHEZZA_CENTRO` in
+`ui/GraficoCategorie.kt`), non lasciata al caso.
+
 ---
 
 ## Test

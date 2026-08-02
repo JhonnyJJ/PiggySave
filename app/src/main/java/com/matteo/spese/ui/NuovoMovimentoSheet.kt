@@ -59,17 +59,20 @@ private val formatoData = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ITAL
 fun NuovoMovimentoSheet(
     tipo: Tipo,
     categorie: List<Categoria>,
+    /** Gia' scelta quando il form lo apre un'icona del grafico. */
+    categoriaIniziale: Long? = null,
     onChiudi: () -> Unit,
     onSalva: (centesimi: Long, categoriaId: Long?, nota: String, data: Long) -> Unit
 ) {
     val statoSheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isUscita = tipo == Tipo.USCITA
+    val scuro = sfondoScuro()
 
     // rememberSaveable e non remember: se ruoti il telefono col form aperto,
     // quello che hai gia' digitato non va perso.
     var importo by rememberSaveable { mutableStateOf("") }
     var nota by rememberSaveable { mutableStateOf("") }
-    var categoriaId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var categoriaId by rememberSaveable { mutableStateOf(categoriaIniziale) }
     var dataMillis by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
     var calendarioAperto by rememberSaveable { mutableStateOf(false) }
 
@@ -138,12 +141,12 @@ fun NuovoMovimentoSheet(
                                 Icon(
                                     iconaDi(c.icona),
                                     contentDescription = null,
-                                    tint = c.colore,
+                                    tint = c.coloreSu(scuro),
                                     modifier = Modifier.size(18.dp)
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = c.colore.copy(alpha = 0.20f)
+                                selectedContainerColor = c.coloreSu(scuro).copy(alpha = 0.20f)
                             )
                         )
                     }

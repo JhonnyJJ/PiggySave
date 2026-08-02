@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FabPosition
@@ -48,9 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -72,9 +71,10 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
     // quando l'app va in background: niente lavoro inutile a schermo spento.
     val stato by vm.stato.collectAsStateWithLifecycle()
 
-    // Quale form e' aperto: null = nessuno. Tiene anche il verso del movimento,
-    // cosi' i due pulsanti aprono lo stesso form configurato in modo diverso.
-    var formAperto by rememberSaveable { mutableStateOf<Tipo?>(null) }
+    // Quale form e' aperto: null = nessuno. Il tipo dice il verso del movimento,
+    // la categoria serve quando il form lo apre un'icona del grafico.
+    var formTipo by rememberSaveable { mutableStateOf<Tipo?>(null) }
+    var formCategoriaId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -86,6 +86,11 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
     val messaggioEliminato = stringResource(R.string.movimento_eliminato)
     val etichettaAnnulla = stringResource(R.string.azione_annulla)
 
+    val chiudiForm = {
+        formTipo = null
+        formCategoriaId = null
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -96,79 +101,104 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
         },
         floatingActionButton = {
             PulsantiMovimento(
-                onEntrata = { formAperto = Tipo.ENTRATA },
-                onUscita = { formAperto = Tipo.USCITA }
+                onEntrata = { formTipo = Tipo.ENTRATA },
+                onUscita = { formTipo = Tipo.USCITA }
             )
         },
         floatingActionButtonPosition = FabPosition.Center,
         snackbarHost = { SnackbarHost(snackbarHost) }
     ) { padding ->
 
-        if (stato.giorni.isEmpty()) {
-            StatoVuoto(Modifier.padding(padding))
-            return@Scaffold
-        }
-
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 top = padding.calculateTopPadding() + 8.dp,
                 // spazio extra in fondo, altrimenti i pulsanti coprono l'ultima riga
-                bottom = padding.calculateBottomPadding() + 96.dp,
+                bottom = padding.calculateBottomPadding() + 120.dp,
                 start = 16.dp,
                 end = 16.dp
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            item { Riepilogo(stato) }
 
-            stato.giorni.forEach { gruppo ->
-                item(key = "header-${gruppo.giorno}") {
-                    IntestazioneGiorno(gruppo.giorno, gruppo.nettoCentesimi, stato.oggi)
-                }
-
-                // La 'key' e' importante: dice a Compose quale riga e' quale.
-                // Senza, cancellando un elemento le animazioni impazziscono.
-                items(gruppo.voci, key = { it.movimento.id }) { voce ->
-                    RigaMovimento(
-                        voce = voce,
-                        onElimina = {
-                            vm.elimina(voce.movimento)
-                            scope.launch {
-                                // Chiude lo snackbar eventualmente ancora a
-                                // schermo prima di aprire il proprio.
-                                //
-                                // showSnackbar si mette in coda: se cancelli due
-                                // righe di fila, il secondo messaggio aspetta che
-                                // il primo finisca, e nel frattempo l'"Annulla"
-                                // che vedi appartiene ancora alla riga di prima.
-                                snackbarHost.currentSnackbarData?.dismiss()
-
-                                val esito = snackbarHost.showSnackbar(
-                                    message = messaggioEliminato,
-                                    actionLabel = etichettaAnnulla
-                                )
-                                if (esito == SnackbarResult.ActionPerformed) {
-                                    // ripristina, non registra: rimette la
-                                    // stessa riga con lo stesso id.
-                                    vm.ripristina(voce.movimento)
-                                }
-                            }
+            // Il grafico c'e' sempre, anche a mese vuoto: le sue icone sono il
+            // modo principale per registrare una spesa, quindi nasconderle
+            // quando non c'e' ancora nulla renderebbe la schermata inutilizzabile
+            // proprio nel momento in cui serve di piu'.
+            item(key = "grafico") {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    GraficoCategorie(
+                        categorie = stato.categorie,
+                        uscite = stato.usciteDelMese,
+                        totaleUsciteCentesimi = stato.totaleUsciteMese,
+                        saldoCentesimi = stato.saldoCentesimi,
+                        onCategoria = { categoria ->
+                            formCategoriaId = categoria.id
+                            formTipo = Tipo.USCITA
                         }
                     )
+                }
+            }
+
+            if (stato.giorni.isEmpty()) {
+                item(key = "vuoto") { MessaggioVuoto() }
+            } else {
+                if (stato.usciteDelMese.isNotEmpty()) {
+                    item(key = "legenda") {
+                        LegendaUscite(stato.usciteDelMese, stato.totaleUsciteMese)
+                    }
+                }
+
+                stato.giorni.forEach { gruppo ->
+                    item(key = "header-${gruppo.giorno}") {
+                        IntestazioneGiorno(gruppo.giorno, gruppo.nettoCentesimi, stato.oggi)
+                    }
+
+                    // La 'key' e' importante: dice a Compose quale riga e' quale.
+                    // Senza, cancellando un elemento le animazioni impazziscono.
+                    items(gruppo.voci, key = { it.movimento.id }) { voce ->
+                        RigaMovimento(
+                            voce = voce,
+                            onElimina = {
+                                vm.elimina(voce.movimento)
+                                scope.launch {
+                                    // Chiude lo snackbar eventualmente ancora a
+                                    // schermo prima di aprire il proprio.
+                                    //
+                                    // showSnackbar si mette in coda: se cancelli
+                                    // due righe di fila, il secondo messaggio
+                                    // aspetta che il primo finisca, e nel
+                                    // frattempo l'"Annulla" che vedi appartiene
+                                    // ancora alla riga di prima.
+                                    snackbarHost.currentSnackbarData?.dismiss()
+
+                                    val esito = snackbarHost.showSnackbar(
+                                        message = messaggioEliminato,
+                                        actionLabel = etichettaAnnulla
+                                    )
+                                    if (esito == SnackbarResult.ActionPerformed) {
+                                        // ripristina, non registra: rimette la
+                                        // stessa riga con lo stesso id.
+                                        vm.ripristina(voce.movimento)
+                                    }
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
     }
 
-    formAperto?.let { tipo ->
+    formTipo?.let { tipo ->
         NuovoMovimentoSheet(
             tipo = tipo,
             categorie = stato.categorie,
-            onChiudi = { formAperto = null },
+            categoriaIniziale = formCategoriaId,
+            onChiudi = chiudiForm,
             onSalva = { centesimi, categoriaId, nota, data ->
                 vm.registra(centesimi, tipo, categoriaId, nota, data)
-                formAperto = null
+                chiudiForm()
             }
         )
     }
@@ -196,81 +226,62 @@ private fun PulsantiMovimento(onEntrata: () -> Unit, onUscita: () -> Unit) {
     }
 }
 
+/**
+ * I numeri che l'anello non puo' dire: quanto e' costata ogni categoria.
+ * Niente barre proporzionali, quelle ormai le fa il grafico.
+ */
 @Composable
-private fun Riepilogo(stato: StatoConto) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
-    ) {
-        Column(Modifier.padding(20.dp)) {
-            Text(
-                stringResource(R.string.saldo_attuale),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-            Text(
-                stato.saldoCentesimi.formattaEuro(),
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
+private fun LegendaUscite(uscite: List<TotaleCategoria>, totaleCentesimi: Long) {
+    val scuro = sfondoScuro()
 
-            if (stato.usciteDelMese.isNotEmpty()) {
-                Spacer(Modifier.height(16.dp))
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+        Column(Modifier.padding(vertical = 10.dp)) {
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     stringResource(R.string.uscite_del_mese),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
                 )
-                Spacer(Modifier.height(8.dp))
+                Text(
+                    totaleCentesimi.formattaEuro(),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(4.dp))
 
-                val massimo = stato.usciteDelMese.first().totaleCentesimi.coerceAtLeast(1)
-                stato.usciteDelMese.forEach { voce ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(vertical = 3.dp)
-                    ) {
-                        Icon(
-                            iconaDi(voce.categoria.icona),
-                            contentDescription = null,
-                            tint = voce.categoria.colore,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            voce.categoria.nome,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.width(76.dp)
-                        )
-                        // Barra proporzionale: larghezza = quota sul massimo.
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .height(8.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.08f))
-                        ) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth(
-                                        voce.totaleCentesimi.toFloat() / massimo.toFloat()
-                                    )
-                                    .height(8.dp)
-                                    .clip(CircleShape)
-                                    .background(voce.categoria.colore)
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            voce.totaleCentesimi.formattaEuro(),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
+            uscite.forEach { voce ->
+                val colore = voce.categoria.coloreSu(scuro)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        iconaDi(voce.categoria.icona),
+                        contentDescription = null,
+                        tint = colore,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        voce.categoria.nome,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        voce.totaleCentesimi.formattaEuro(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
         }
@@ -327,7 +338,7 @@ private fun RigaMovimento(voce: VoceMovimento, onElimina: () -> Unit) {
     }
 
     val entrata = voce.movimento.tipo == Tipo.ENTRATA
-    val coloreCategoria = voce.categoria?.colore
+    val colore = voce.categoria?.coloreSu(sfondoScuro())
         ?: MaterialTheme.colorScheme.onSurfaceVariant
 
     SwipeToDismissBox(
@@ -364,13 +375,13 @@ private fun RigaMovimento(voce: VoceMovimento, onElimina: () -> Unit) {
                     Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(coloreCategoria.copy(alpha = 0.15f)),
+                        .background(colore.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         if (entrata) Icons.Default.Add else iconaDi(voce.categoria?.icona ?: ""),
                         contentDescription = null,
-                        tint = coloreCategoria,
+                        tint = colore,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -412,19 +423,23 @@ private fun RigaMovimento(voce: VoceMovimento, onElimina: () -> Unit) {
 }
 
 @Composable
-private fun StatoVuoto(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                stringResource(R.string.vuoto_titolo),
-                style = MaterialTheme.typography.titleLarge
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.vuoto_messaggio),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+private fun MessaggioVuoto() {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            stringResource(R.string.vuoto_titolo),
+            style = MaterialTheme.typography.titleMedium
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            stringResource(R.string.vuoto_messaggio),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
