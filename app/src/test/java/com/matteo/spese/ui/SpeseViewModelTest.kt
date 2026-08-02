@@ -1,8 +1,10 @@
 package com.matteo.spese.ui
 
 import com.matteo.spese.data.Categoria
-import com.matteo.spese.data.Spesa
-import com.matteo.spese.data.SpesaDao
+import com.matteo.spese.data.CategoriaDao
+import com.matteo.spese.data.Movimento
+import com.matteo.spese.data.MovimentoDao
+import com.matteo.spese.data.Tipo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -10,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -17,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
@@ -26,21 +30,16 @@ import java.time.ZoneId
 /**
  * Test del ViewModel, sulla JVM del PC: niente telefono, niente emulatore.
  *
- * Sono possibili solo perche' SpeseViewModel si fa passare il DAO dall'esterno.
- * Finche' se lo apriva da solo con AppDatabase.get(context), per provarlo
- * serviva un dispositivo acceso e un test da qualche secondo l'uno: in pratica
- * non lo provava nessuno.
- *
- * Il DAO e' un'interfaccia, quindi qui gliene passiamo una versione finta che
- * tiene le righe in una lista in memoria.
+ * Sono possibili solo perche' SpeseViewModel si fa passare i DAO dall'esterno.
+ * I DAO sono interfacce, quindi qui gliene passiamo versioni finte che tengono
+ * le righe in memoria.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SpeseViewModelTest {
 
-    // UnconfinedTestDispatcher: esegue tutto subito, senza saltare fra thread,
-    // e usa un orologio virtuale. E' quello che passiamo sia al ViewModel sia
-    // a Dispatchers.Main, che nei test JVM altrimenti non esiste proprio
-    // (fuori da Android non c'e' nessun thread principale).
+    // UnconfinedTestDispatcher: esegue tutto subito e usa un orologio virtuale.
+    // Lo passiamo sia al ViewModel sia a Dispatchers.Main, che nei test JVM
+    // altrimenti non esiste proprio (fuori da Android non c'e' un main thread).
     private val dispatcher = UnconfinedTestDispatcher()
 
     @Before
@@ -53,130 +52,220 @@ class SpeseViewModelTest {
         Dispatchers.resetMain()
     }
 
-    // --- raggruppamento e ordinamento ---
+    // --- saldo ---
 
     @Test
-    fun `raggruppa le spese per giorno, dalla piu recente alla piu vecchia`() = runTest(dispatcher) {
-        val dao = DaoFinto(
+    fun `il saldo e' le entrate meno le uscite`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
             listOf(
-                spesa(id = 1, centesimi = 1000, giorno = giornoDelMese(3)),
-                spesa(id = 2, centesimi = 2000, giorno = giornoDelMese(3)),
-                spesa(id = 3, centesimi = 500, giorno = giornoDelMese(1))
+                entrata(id = 1, centesimi = 150_000, giorno = giornoDelMese(1)),
+                uscita(id = 2, centesimi = 4_580, giorno = giornoDelMese(2), categoria = CASA),
+                uscita(id = 3, centesimi = 1_250, giorno = giornoDelMese(3), categoria = SVAGO)
             )
         )
 
-        val stato = statoDi(dao)
+        val stato = statoDi(movimenti)
 
-        assertEquals(2, stato.giorni.size)
-        assertEquals(giornoDelMese(3), stato.giorni[0].giorno)
-        assertEquals(giornoDelMese(1), stato.giorni[1].giorno)
+        assertEquals(150_000L - 4_580L - 1_250L, stato.saldoCentesimi)
     }
 
     @Test
-    fun `ogni giorno porta con se il proprio totale`() = runTest(dispatcher) {
-        val dao = DaoFinto(
+    fun `il saldo puo' andare sotto zero`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(uscita(id = 1, centesimi = 5_000, giorno = giornoDelMese(1), categoria = CASA))
+        )
+
+        assertEquals(-5_000L, statoDi(movimenti).saldoCentesimi)
+    }
+
+    @Test
+    fun `senza movimenti il saldo e' zero e la lista e' vuota`() = runTest(dispatcher) {
+        val stato = statoDi(MovimentiFinti())
+
+        assertEquals(0L, stato.saldoCentesimi)
+        assertEquals(emptyList<GiornoDiMovimenti>(), stato.giorni)
+    }
+
+    // --- raggruppamento per giorno ---
+
+    @Test
+    fun `raggruppa i movimenti per giorno, dal piu recente al piu vecchio`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(
+                listOf(
+                    uscita(id = 1, centesimi = 1_000, giorno = giornoDelMese(3), categoria = CASA),
+                    uscita(id = 2, centesimi = 2_000, giorno = giornoDelMese(3), categoria = CASA),
+                    uscita(id = 3, centesimi = 500, giorno = giornoDelMese(1), categoria = SVAGO)
+                )
+            )
+
+            val stato = statoDi(movimenti)
+
+            assertEquals(2, stato.giorni.size)
+            assertEquals(giornoDelMese(3), stato.giorni[0].giorno)
+            assertEquals(giornoDelMese(1), stato.giorni[1].giorno)
+        }
+
+    @Test
+    fun `il netto del giorno tiene conto del verso dei movimenti`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
             listOf(
-                spesa(id = 1, centesimi = 1000, giorno = giornoDelMese(3)),
-                spesa(id = 2, centesimi = 2050, giorno = giornoDelMese(3))
+                entrata(id = 1, centesimi = 10_000, giorno = giornoDelMese(3)),
+                uscita(id = 2, centesimi = 2_500, giorno = giornoDelMese(3), categoria = CASA)
             )
         )
 
-        val stato = statoDi(dao)
-
-        assertEquals(3050L, stato.giorni.single().totaleCentesimi)
+        assertEquals(7_500L, statoDi(movimenti).giorni.single().nettoCentesimi)
     }
 
     @Test
-    fun `senza spese lo stato e' vuoto, non nullo`() = runTest(dispatcher) {
-        val stato = statoDi(DaoFinto())
+    fun `ogni voce porta con se la categoria gia' risolta`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(uscita(id = 1, centesimi = 1_000, giorno = giornoDelMese(2), categoria = SALUTE))
+        )
 
-        assertEquals(emptyList<GiornoDiSpese>(), stato.giorni)
-        assertEquals(0L, stato.totaleMeseCentesimi)
+        val voce = statoDi(movimenti).giorni.single().voci.single()
+
+        assertEquals(SALUTE, voce.categoria)
     }
 
-    // --- totali del mese ---
+    @Test
+    fun `un'entrata non ha categoria e la cosa non rompe niente`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(entrata(id = 1, centesimi = 10_000, giorno = giornoDelMese(2)))
+        )
+
+        val voce = statoDi(movimenti).giorni.single().voci.single()
+
+        assertNull(voce.categoria)
+    }
+
+    // --- uscite del mese ---
 
     @Test
-    fun `il totale del mese ignora le spese dei mesi precedenti`() = runTest(dispatcher) {
-        val dao = DaoFinto(
+    fun `le uscite del mese sono ordinate dalla categoria piu costosa`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
             listOf(
-                spesa(id = 1, centesimi = 1000, giorno = giornoDelMese(5)),
-                spesa(id = 2, centesimi = 2000, giorno = giornoDelMese(6)),
-                // Questa e' del mese scorso: compare nella lista ma non nel totale.
-                spesa(id = 3, centesimi = 9999, giorno = giornoDelMesePrecedente(15))
+                uscita(id = 1, centesimi = 500, giorno = giornoDelMese(2), categoria = SVAGO),
+                uscita(id = 2, centesimi = 4_000, giorno = giornoDelMese(2), categoria = CASA),
+                uscita(id = 3, centesimi = 1_500, giorno = giornoDelMese(2), categoria = SALUTE),
+                uscita(id = 4, centesimi = 1_000, giorno = giornoDelMese(2), categoria = CASA)
             )
         )
 
-        val stato = statoDi(dao)
-
-        assertEquals(3000L, stato.totaleMeseCentesimi)
-        assertEquals(3, stato.giorni.size)
-    }
-
-    @Test
-    fun `i totali per categoria vanno dal piu alto al piu basso`() = runTest(dispatcher) {
-        val dao = DaoFinto(
-            listOf(
-                spesa(id = 1, centesimi = 500, giorno = giornoDelMese(2), categoria = Categoria.SVAGO),
-                spesa(id = 2, centesimi = 4000, giorno = giornoDelMese(2), categoria = Categoria.CASA),
-                spesa(id = 3, centesimi = 1500, giorno = giornoDelMese(2), categoria = Categoria.SPESA),
-                spesa(id = 4, centesimi = 1000, giorno = giornoDelMese(2), categoria = Categoria.CASA)
-            )
-        )
-
-        val stato = statoDi(dao)
+        val stato = statoDi(movimenti)
 
         assertEquals(
             listOf(
-                Categoria.CASA to 5000L,     // 4000 + 1000, sommate insieme
-                Categoria.SPESA to 1500L,
-                Categoria.SVAGO to 500L
+                CASA to 5_000L,      // 4000 + 1000, sommate insieme
+                SALUTE to 1_500L,
+                SVAGO to 500L
             ),
-            stato.totaliPerCategoria
+            stato.usciteDelMese.map { it.categoria to it.totaleCentesimi }
         )
+        assertEquals(7_000L, stato.totaleUsciteMese)
     }
 
-    // --- eliminazione e annullamento ---
+    @Test
+    fun `le entrate non compaiono fra le uscite del mese`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                entrata(id = 1, centesimi = 200_000, giorno = giornoDelMese(1)),
+                uscita(id = 2, centesimi = 3_000, giorno = giornoDelMese(1), categoria = CASA)
+            )
+        )
+
+        val stato = statoDi(movimenti)
+
+        // Se l'entrata finisse nel grafico, il mese sembrerebbe costato 203 euro.
+        assertEquals(3_000L, stato.totaleUsciteMese)
+        assertEquals(1, stato.usciteDelMese.size)
+    }
 
     @Test
-    fun `ripristina rimette la spesa con lo stesso id`() = runTest(dispatcher) {
-        val originale = spesa(id = 7, centesimi = 1234, giorno = giornoDelMese(4))
-        val dao = DaoFinto(listOf(originale))
-        val vm = SpeseViewModel(dao, dispatcher)
+    fun `le uscite dei mesi precedenti restano nella lista ma non nel totale`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(
+                listOf(
+                    uscita(id = 1, centesimi = 1_000, giorno = giornoDelMese(5), categoria = CASA),
+                    uscita(
+                        id = 2,
+                        centesimi = 9_999,
+                        giorno = giornoDelMesePrecedente(15),
+                        categoria = CASA
+                    )
+                )
+            )
+
+            val stato = statoDi(movimenti)
+
+            assertEquals(1_000L, stato.totaleUsciteMese)
+            assertEquals(2, stato.giorni.size)
+        }
+
+    @Test
+    fun `un'uscita la cui categoria e' stata cancellata non finisce nel grafico`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(
+                listOf(
+                    Movimento(
+                        id = 1,
+                        importoCentesimi = 2_000,
+                        tipo = Tipo.USCITA,
+                        categoriaId = 999,        // categoria che non esiste piu'
+                        data = millisDi(giornoDelMese(2))
+                    )
+                )
+            )
+
+            val stato = statoDi(movimenti)
+
+            // Resta visibile fra i movimenti: i soldi sono usciti davvero.
+            assertEquals(1, stato.giorni.single().voci.size)
+            // Ma non ha una fetta: non saprebbe che colore e che icona avere.
+            assertEquals(emptyList<TotaleCategoria>(), stato.usciteDelMese)
+        }
+
+    // --- scritture ---
+
+    @Test
+    fun `registrare un'entrata non le attacca una categoria di spesa`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti()
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), dispatcher)
+
+        vm.registra(
+            importoCentesimi = 50_000,
+            tipo = Tipo.ENTRATA,
+            categoriaId = CASA.id,          // anche se gliela passi...
+            nota = "   stipendio   ",
+            data = millisDi(giornoDelMese(1))
+        )
+        runCurrent()
+
+        val creato = movimenti.righe.value.single()
+        assertNull(creato.categoriaId)      // ...viene ignorata
+        assertEquals("stipendio", creato.nota)
+        assertEquals(0L, creato.id)         // id 0 = "l'id lo decidi tu, Room"
+    }
+
+    @Test
+    fun `ripristina rimette il movimento con lo stesso id`() = runTest(dispatcher) {
+        val originale = uscita(id = 7, centesimi = 1_234, giorno = giornoDelMese(4), categoria = CASA)
+        val movimenti = MovimentiFinti(listOf(originale))
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), dispatcher)
 
         vm.elimina(originale)
         runCurrent()
-        assertEquals(emptyList<Spesa>(), dao.righe.value)
+        assertEquals(emptyList<Movimento>(), movimenti.righe.value)
 
         vm.ripristina(originale)
         runCurrent()
 
         // Stesso id, non una copia: e' questa la differenza fra annullare
-        // un'eliminazione e reinserire una spesa uguale.
-        assertEquals(listOf(originale), dao.righe.value)
-        assertEquals(7L, dao.righe.value.single().id)
+        // un'eliminazione e registrare un movimento uguale.
+        assertEquals(listOf(originale), movimenti.righe.value)
+        assertEquals(7L, movimenti.righe.value.single().id)
     }
-
-    @Test
-    fun `aggiungi crea una riga nuova, ecco perche' non va bene per annullare`() =
-        runTest(dispatcher) {
-            val dao = DaoFinto()
-            val vm = SpeseViewModel(dao, dispatcher)
-
-            vm.aggiungi(
-                importoCentesimi = 1000,
-                categoria = Categoria.CASA,
-                nota = "   affitto   ",
-                data = millisDi(giornoDelMese(4))
-            )
-            runCurrent()
-
-            val creata = dao.righe.value.single()
-            // id 0 significa "l'id lo decidi tu, Room": e' esattamente cio' che
-            // NON vuoi quando stai annullando un'eliminazione.
-            assertEquals(0L, creata.id)
-            assertEquals("affitto", creata.nota)
-        }
 
     // ------------------------------------------------------------------
     // Impalcatura dei test
@@ -185,17 +274,16 @@ class SpeseViewModelTest {
     /**
      * Fa partire il ViewModel, aspetta il primo stato calcolato e lo restituisce.
      *
-     * Il collect serve perche' stato usa SharingStarted.WhileSubscribed: senza
-     * nessuno in ascolto il flusso non parte nemmeno, e leggeremmo per sempre
-     * il valore iniziale vuoto. backgroundScope viene chiuso da runTest a fine
-     * test, quindi non resta niente appeso.
+     * Il collect serve perche' 'stato' usa SharingStarted.WhileSubscribed: senza
+     * nessuno in ascolto il flusso non parte nemmeno, e leggeremmo per sempre il
+     * valore iniziale vuoto. backgroundScope viene chiuso da runTest a fine test.
      *
      * runCurrent() e non advanceUntilIdle(): quest'ultimo manderebbe avanti
-     * l'orologio virtuale all'infinito, perche' il flusso del giorno corrente
-     * si risveglia a ogni mezzanotte e non finisce mai.
+     * l'orologio virtuale all'infinito, perche' il flusso del giorno corrente si
+     * risveglia a ogni mezzanotte e non finisce mai.
      */
-    private fun kotlinx.coroutines.test.TestScope.statoDi(dao: SpesaDao): StatoSpese {
-        val vm = SpeseViewModel(dao, dispatcher)
+    private fun TestScope.statoDi(movimenti: MovimentoDao): StatoConto {
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), dispatcher)
         backgroundScope.launch { vm.stato.collect { } }
         runCurrent()
         return vm.stato.value
@@ -206,32 +294,60 @@ class SpeseViewModelTest {
      * Riproduce pero' l'ordinamento della query vera (data DESC, id DESC),
      * altrimenti il test darebbe per buono un ordine che sul telefono non c'e'.
      */
-    private class DaoFinto(iniziali: List<Spesa> = emptyList()) : SpesaDao {
+    private class MovimentiFinti(iniziali: List<Movimento> = emptyList()) : MovimentoDao {
 
         val righe = MutableStateFlow(iniziali)
 
-        override fun osservaTutte(): Flow<List<Spesa>> = righe.map { lista ->
-            lista.sortedWith(compareByDescending<Spesa> { it.data }.thenByDescending { it.id })
+        override fun osservaTutti(): Flow<List<Movimento>> = righe.map { lista ->
+            lista.sortedWith(
+                compareByDescending<Movimento> { it.data }.thenByDescending { it.id }
+            )
         }
 
-        override suspend fun inserisci(spesa: Spesa) {
-            righe.update { it + spesa }
+        override suspend fun inserisci(movimento: Movimento) {
+            righe.update { it + movimento }
         }
 
-        override suspend fun elimina(spesa: Spesa) {
-            righe.update { lista -> lista.filterNot { it.id == spesa.id } }
+        override suspend fun elimina(movimento: Movimento) {
+            righe.update { lista -> lista.filterNot { it.id == movimento.id } }
+        }
+    }
+
+    private class CategorieFinte(
+        iniziali: List<Categoria> = listOf(CASA, SVAGO, SALUTE)
+    ) : CategoriaDao {
+
+        val righe = MutableStateFlow(iniziali)
+
+        override fun osservaTutte(): Flow<List<Categoria>> = righe
+
+        override suspend fun inserisci(categoria: Categoria): Long {
+            val id = (righe.value.maxOfOrNull { it.id } ?: 0L) + 1
+            righe.update { it + categoria.copy(id = id) }
+            return id
+        }
+
+        override suspend fun aggiorna(categoria: Categoria) {
+            righe.update { lista -> lista.map { if (it.id == categoria.id) categoria else it } }
+        }
+
+        override suspend fun elimina(categoria: Categoria) {
+            righe.update { lista -> lista.filterNot { it.id == categoria.id } }
         }
     }
 }
 
-// --- date di comodo -----------------------------------------------------
+// --- dati di comodo -----------------------------------------------------
 //
 // I test si ancorano al mese corrente vero, perche' e' quello che il ViewModel
 // considera "questo mese". Usare date fisse tipo il 2024 farebbe fallire il
 // test sui totali appena cambia l'anno.
 
-private fun giornoDelMese(giorno: Int): LocalDate =
-    YearMonth.now().atDay(giorno)
+private val CASA = Categoria(id = 1, nome = "Casa", icona = "casa", coloreArgb = 0xFF1565C0.toInt())
+private val SVAGO = Categoria(id = 2, nome = "Svago", icona = "bicchiere", coloreArgb = 0xFF6A1B9A.toInt())
+private val SALUTE = Categoria(id = 3, nome = "Salute", icona = "salute", coloreArgb = 0xFFC62828.toInt())
+
+private fun giornoDelMese(giorno: Int): LocalDate = YearMonth.now().atDay(giorno)
 
 private fun giornoDelMesePrecedente(giorno: Int): LocalDate =
     YearMonth.now().minusMonths(1).atDay(giorno)
@@ -239,14 +355,20 @@ private fun giornoDelMesePrecedente(giorno: Int): LocalDate =
 private fun millisDi(giorno: LocalDate): Long =
     giorno.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-private fun spesa(
-    id: Long,
-    centesimi: Long,
-    giorno: LocalDate,
-    categoria: Categoria = Categoria.SPESA
-) = Spesa(
-    id = id,
-    importoCentesimi = centesimi,
-    categoria = categoria,
-    data = millisDi(giorno)
-)
+private fun uscita(id: Long, centesimi: Long, giorno: LocalDate, categoria: Categoria) =
+    Movimento(
+        id = id,
+        importoCentesimi = centesimi,
+        tipo = Tipo.USCITA,
+        categoriaId = categoria.id,
+        data = millisDi(giorno)
+    )
+
+private fun entrata(id: Long, centesimi: Long, giorno: LocalDate) =
+    Movimento(
+        id = id,
+        importoCentesimi = centesimi,
+        tipo = Tipo.ENTRATA,
+        categoriaId = null,
+        data = millisDi(giorno)
+    )

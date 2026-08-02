@@ -15,14 +15,14 @@ import kotlinx.coroutines.flow.Flow
  * si ridisegna da sola. Non devi mai ricaricare i dati a mano.
  */
 @Dao
-interface SpesaDao {
+interface MovimentoDao {
 
-    @Query("SELECT * FROM spese ORDER BY data DESC, id DESC")
-    fun osservaTutte(): Flow<List<Spesa>>
+    @Query("SELECT * FROM movimenti ORDER BY data DESC, id DESC")
+    fun osservaTutti(): Flow<List<Movimento>>
 
     @Insert
-    suspend fun inserisci(spesa: Spesa)
+    suspend fun inserisci(movimento: Movimento)
 
     @Delete
-    suspend fun elimina(spesa: Spesa)
+    suspend fun elimina(movimento: Movimento)
 }

@@ -12,18 +12,26 @@
 
     <!-- Schermata principale -->
     <string name="titolo_spese">Spese</string>
-    <string name="azione_aggiungi">Aggiungi</string>
-    <string name="totale_del_mese">Totale di questo mese</string>
+    <string name="saldo_attuale">Saldo attuale</string>
+    <string name="uscite_del_mese">Uscite di questo mese</string>
+    <string name="azione_entrata">Entrata</string>
+    <string name="azione_uscita">Uscita</string>
     <string name="giorno_oggi">Oggi</string>
     <string name="giorno_ieri">Ieri</string>
     <string name="azione_elimina">Elimina</string>
-    <string name="spesa_eliminata">Spesa eliminata</string>
+    <string name="movimento_eliminato">Movimento eliminato</string>
     <string name="azione_annulla">Annulla</string>
-    <string name="vuoto_titolo">Nessuna spesa</string>
-    <string name="vuoto_messaggio">Tocca Aggiungi per registrare la prima.</string>
+    <string name="vuoto_titolo">Nessun movimento</string>
+    <string name="vuoto_messaggio">Tocca + o − per registrare il primo.</string>
+    <string name="senza_categoria">Senza categoria</string>
+    <!-- %1$s = l'importo gia' formattato. Il segno lo mette il segnaposto,
+         cosi' non si concatenano stringhe nel codice. -->
+    <string name="importo_entrata">+ %1$s</string>
+    <string name="importo_uscita">− %1$s</string>
 
     <!-- Form di inserimento -->
-    <string name="nuova_spesa">Nuova spesa</string>
+    <string name="nuova_entrata">Nuova entrata</string>
+    <string name="nuova_uscita">Nuova uscita</string>
     <string name="campo_importo">Importo</string>
     <string name="simbolo_euro">€</string>
     <string name="importo_non_valido">Importo non valido</string>
@@ -34,13 +42,4 @@
     <string name="data_scelta">Data: %1$s</string>
     <string name="azione_salva">Salva</string>
     <string name="azione_ok">OK</string>
-
-    <!-- Categorie. Stanno qui e non dentro l'enum Categoria per lo stesso
-         motivo dei colori: il layer data non deve dipendere da Android. -->
-    <string name="categoria_spesa">Spesa</string>
-    <string name="categoria_casa">Casa</string>
-    <string name="categoria_trasporti">Trasporti</string>
-    <string name="categoria_svago">Svago</string>
-    <string name="categoria_salute">Salute</string>
-    <string name="categoria_altro">Altro</string>
 </resources>

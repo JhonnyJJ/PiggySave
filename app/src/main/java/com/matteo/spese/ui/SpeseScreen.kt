@@ -20,10 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -53,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.matteo.spese.R
-import com.matteo.spese.data.Spesa
+import com.matteo.spese.data.Tipo
 import com.matteo.spese.data.formattaEuro
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -70,7 +72,10 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
     // quando l'app va in background: niente lavoro inutile a schermo spento.
     val stato by vm.stato.collectAsStateWithLifecycle()
 
-    var formAperto by rememberSaveable { mutableStateOf(false) }
+    // Quale form e' aperto: null = nessuno. Tiene anche il verso del movimento,
+    // cosi' i due pulsanti aprono lo stesso form configurato in modo diverso.
+    var formAperto by rememberSaveable { mutableStateOf<Tipo?>(null) }
+
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -78,7 +83,7 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
     // Compose sta disegnando, non dentro una coroutine o una callback. I testi
     // dello snackbar servono piu' tardi, dentro scope.launch, quindi vanno
     // letti adesso e tenuti da parte.
-    val messaggioEliminata = stringResource(R.string.spesa_eliminata)
+    val messaggioEliminato = stringResource(R.string.movimento_eliminato)
     val etichettaAnnulla = stringResource(R.string.azione_annulla)
 
     Scaffold(
@@ -90,12 +95,12 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { formAperto = true },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.azione_aggiungi)) }
+            PulsantiMovimento(
+                onEntrata = { formAperto = Tipo.ENTRATA },
+                onUscita = { formAperto = Tipo.USCITA }
             )
         },
+        floatingActionButtonPosition = FabPosition.Center,
         snackbarHost = { SnackbarHost(snackbarHost) }
     ) { padding ->
 
@@ -108,27 +113,27 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 top = padding.calculateTopPadding() + 8.dp,
-                // spazio extra in fondo, altrimenti il FAB copre l'ultima riga
+                // spazio extra in fondo, altrimenti i pulsanti coprono l'ultima riga
                 bottom = padding.calculateBottomPadding() + 96.dp,
                 start = 16.dp,
                 end = 16.dp
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            item { RiepilogoMese(stato) }
+            item { Riepilogo(stato) }
 
             stato.giorni.forEach { gruppo ->
                 item(key = "header-${gruppo.giorno}") {
-                    IntestazioneGiorno(gruppo.giorno, gruppo.totaleCentesimi, stato.oggi)
+                    IntestazioneGiorno(gruppo.giorno, gruppo.nettoCentesimi, stato.oggi)
                 }
 
                 // La 'key' e' importante: dice a Compose quale riga e' quale.
                 // Senza, cancellando un elemento le animazioni impazziscono.
-                items(gruppo.spese, key = { it.id }) { spesa ->
-                    RigaSpesa(
-                        spesa = spesa,
+                items(gruppo.voci, key = { it.movimento.id }) { voce ->
+                    RigaMovimento(
+                        voce = voce,
                         onElimina = {
-                            vm.elimina(spesa)
+                            vm.elimina(voce.movimento)
                             scope.launch {
                                 // Chiude lo snackbar eventualmente ancora a
                                 // schermo prima di aprire il proprio.
@@ -137,20 +142,16 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
                                 // righe di fila, il secondo messaggio aspetta che
                                 // il primo finisca, e nel frattempo l'"Annulla"
                                 // che vedi appartiene ancora alla riga di prima.
-                                // Premendolo ti tornerebbe indietro la spesa
-                                // sbagliata. Cosi' invece l'ultimo messaggio
-                                // sostituisce il precedente, che e' quello che
-                                // l'utente si aspetta.
                                 snackbarHost.currentSnackbarData?.dismiss()
 
                                 val esito = snackbarHost.showSnackbar(
-                                    message = messaggioEliminata,
+                                    message = messaggioEliminato,
                                     actionLabel = etichettaAnnulla
                                 )
                                 if (esito == SnackbarResult.ActionPerformed) {
-                                    // ripristina, non aggiungi: rimette la
+                                    // ripristina, non registra: rimette la
                                     // stessa riga con lo stesso id.
-                                    vm.ripristina(spesa)
+                                    vm.ripristina(voce.movimento)
                                 }
                             }
                         }
@@ -160,19 +161,43 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
         }
     }
 
-    if (formAperto) {
-        AggiungiSpesaSheet(
-            onChiudi = { formAperto = false },
-            onSalva = { centesimi, categoria, nota, data ->
-                vm.aggiungi(centesimi, categoria, nota, data)
-                formAperto = false
+    formAperto?.let { tipo ->
+        NuovoMovimentoSheet(
+            tipo = tipo,
+            categorie = stato.categorie,
+            onChiudi = { formAperto = null },
+            onSalva = { centesimi, categoriaId, nota, data ->
+                vm.registra(centesimi, tipo, categoriaId, nota, data)
+                formAperto = null
             }
         )
     }
 }
 
+/**
+ * I due pulsanti al centro in basso: soldi che entrano, soldi che escono.
+ * Sono l'azione principale dell'app, per questo stanno dove il pollice arriva.
+ */
 @Composable
-private fun RiepilogoMese(stato: StatoSpese) {
+private fun PulsantiMovimento(onEntrata: () -> Unit, onUscita: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ExtendedFloatingActionButton(
+            onClick = onUscita,
+            icon = { Icon(Icons.Default.Remove, contentDescription = null) },
+            text = { Text(stringResource(R.string.azione_uscita)) },
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer
+        )
+        ExtendedFloatingActionButton(
+            onClick = onEntrata,
+            icon = { Icon(Icons.Default.Add, contentDescription = null) },
+            text = { Text(stringResource(R.string.azione_entrata)) }
+        )
+    }
+}
+
+@Composable
+private fun Riepilogo(stato: StatoConto) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -181,31 +206,44 @@ private fun RiepilogoMese(stato: StatoSpese) {
     ) {
         Column(Modifier.padding(20.dp)) {
             Text(
-                stringResource(R.string.totale_del_mese),
+                stringResource(R.string.saldo_attuale),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Text(
-                stato.totaleMeseCentesimi.formattaEuro(),
+                stato.saldoCentesimi.formattaEuro(),
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
 
-            if (stato.totaliPerCategoria.isNotEmpty()) {
+            if (stato.usciteDelMese.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
+                Text(
+                    stringResource(R.string.uscite_del_mese),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Spacer(Modifier.height(8.dp))
 
-                val massimo = stato.totaliPerCategoria.first().second.coerceAtLeast(1)
-                stato.totaliPerCategoria.forEach { (categoria, totale) ->
+                val massimo = stato.usciteDelMese.first().totaleCentesimi.coerceAtLeast(1)
+                stato.usciteDelMese.forEach { voce ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(vertical = 3.dp)
                     ) {
+                        Icon(
+                            iconaDi(voce.categoria.icona),
+                            contentDescription = null,
+                            tint = voce.categoria.colore,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            stringResource(categoria.etichetta),
+                            voce.categoria.nome,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.width(80.dp)
+                            modifier = Modifier.width(76.dp)
                         )
                         // Barra proporzionale: larghezza = quota sul massimo.
                         Box(
@@ -217,15 +255,17 @@ private fun RiepilogoMese(stato: StatoSpese) {
                         ) {
                             Box(
                                 Modifier
-                                    .fillMaxWidth(totale.toFloat() / massimo.toFloat())
+                                    .fillMaxWidth(
+                                        voce.totaleCentesimi.toFloat() / massimo.toFloat()
+                                    )
                                     .height(8.dp)
                                     .clip(CircleShape)
-                                    .background(categoria.colore)
+                                    .background(voce.categoria.colore)
                             )
                         }
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            totale.formattaEuro(),
+                            voce.totaleCentesimi.formattaEuro(),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -238,7 +278,7 @@ private fun RiepilogoMese(stato: StatoSpese) {
 }
 
 @Composable
-private fun IntestazioneGiorno(giorno: LocalDate, totale: Long, oggi: LocalDate) {
+private fun IntestazioneGiorno(giorno: LocalDate, netto: Long, oggi: LocalDate) {
     // 'oggi' arriva dallo stato invece di essere letto qui con LocalDate.now().
     // Cosi' a mezzanotte le etichette si aggiornano da sole, ed e' possibile
     // provare questa funzione fingendo che sia un giorno qualsiasi.
@@ -261,7 +301,7 @@ private fun IntestazioneGiorno(giorno: LocalDate, totale: Long, oggi: LocalDate)
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            totale.formattaEuro(),
+            netto.formattaEuro(),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -270,7 +310,7 @@ private fun IntestazioneGiorno(giorno: LocalDate, totale: Long, oggi: LocalDate)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RigaSpesa(spesa: Spesa, onElimina: () -> Unit) {
+private fun RigaMovimento(voce: VoceMovimento, onElimina: () -> Unit) {
 
     val statoSwipe = rememberSwipeToDismissBoxState()
 
@@ -285,6 +325,10 @@ private fun RigaSpesa(spesa: Spesa, onElimina: () -> Unit) {
             onElimina()
         }
     }
+
+    val entrata = voce.movimento.tipo == Tipo.ENTRATA
+    val coloreCategoria = voce.categoria?.colore
+        ?: MaterialTheme.colorScheme.onSurfaceVariant
 
     SwipeToDismissBox(
         state = statoSwipe,
@@ -318,29 +362,49 @@ private fun RigaSpesa(spesa: Spesa, onElimina: () -> Unit) {
             ) {
                 Box(
                     Modifier
-                        .size(10.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(spesa.categoria.colore)
-                )
+                        .background(coloreCategoria.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (entrata) Icons.Default.Add else iconaDi(voce.categoria?.icona ?: ""),
+                        contentDescription = null,
+                        tint = coloreCategoria,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        stringResource(spesa.categoria.etichetta),
+                        voce.categoria?.nome
+                            ?: stringResource(
+                                if (entrata) R.string.azione_entrata
+                                else R.string.senza_categoria
+                            ),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium
                     )
-                    if (spesa.nota.isNotBlank()) {
+                    if (voce.movimento.nota.isNotBlank()) {
                         Text(
-                            spesa.nota,
+                            voce.movimento.nota,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 Text(
-                    spesa.importoCentesimi.formattaEuro(),
+                    stringResource(
+                        if (entrata) R.string.importo_entrata else R.string.importo_uscita,
+                        voce.movimento.importoCentesimi.formattaEuro()
+                    ),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (entrata) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
                 )
             }
         }

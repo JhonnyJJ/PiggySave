@@ -7,8 +7,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.matteo.spese.data.AppDatabase
 import com.matteo.spese.data.Categoria
-import com.matteo.spese.data.Spesa
-import com.matteo.spese.data.SpesaDao
+import com.matteo.spese.data.CategoriaDao
+import com.matteo.spese.data.Movimento
+import com.matteo.spese.data.MovimentoDao
+import com.matteo.spese.data.Tipo
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -27,35 +29,54 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /**
- * Le spese di un singolo giorno, gia' raggruppate e sommate.
+ * I movimenti di un singolo giorno, gia' raggruppati e sommati.
  *
- * Esiste perche' la lista mostra un'intestazione per ogni giorno col suo totale.
+ * Esiste perche' la lista mostra un'intestazione per ogni giorno col suo saldo.
  * Preparare qui questa struttura, invece di raggrupparla dentro il composable,
  * fa si' che il lavoro venga fatto una volta per ogni cambio dei dati e non a
- * ogni ridisegno dello schermo (che puo' capitare decine di volte al secondo,
- * per esempio mentre scorri o mentre parte un'animazione).
+ * ogni ridisegno dello schermo.
  */
-data class GiornoDiSpese(
+/**
+ * Un movimento con la sua categoria gia' risolta.
+ *
+ * Nel database il movimento porta solo un categoriaId. Se la traduzione la
+ * facesse il composable, ogni riga cercherebbe dentro la lista delle categorie
+ * a ogni ridisegno. Qui invece si costruisce un indice una volta sola.
+ *
+ * La categoria e' nullable: le entrate non ne hanno, e un'uscita puo' averla
+ * persa se l'utente ha cancellato quella categoria (ON DELETE SET NULL).
+ */
+data class VoceMovimento(
+    val movimento: Movimento,
+    val categoria: Categoria?
+)
+
+data class GiornoDiMovimenti(
     val giorno: LocalDate,
-    val spese: List<Spesa>,
+    val voci: List<VoceMovimento>,
+    /** Entrate meno uscite del giorno: puo' essere negativo. */
+    val nettoCentesimi: Long
+)
+
+/** Quanto e' stato speso in una categoria, con la categoria gia' risolta. */
+data class TotaleCategoria(
+    val categoria: Categoria,
     val totaleCentesimi: Long
 )
 
 /**
  * Tutto quello che la schermata deve disegnare, in un oggetto solo.
  * La UI legge questo e nient'altro: non fa calcoli, non tocca il database.
- *
- * I giorni arrivano gia' in ordine dal piu' recente al piu' vecchio, perche'
- * la query del DAO ordina per data DESC e groupBy conserva l'ordine di lettura.
- *
- * 'oggi' fa parte dello stato e non viene letto dalla UI con LocalDate.now():
- * cosi' la schermata non ha un'idea sua di che giorno sia, e il momento in cui
- * quel giorno cambia lo decide una sola parte del programma (vedi giornoCorrente).
  */
-data class StatoSpese(
-    val giorni: List<GiornoDiSpese> = emptyList(),
-    val totaleMeseCentesimi: Long = 0,
-    val totaliPerCategoria: List<Pair<Categoria, Long>> = emptyList(),
+data class StatoConto(
+    /** Entrate meno uscite, da sempre. E' il saldo del conto. */
+    val saldoCentesimi: Long = 0,
+    val giorni: List<GiornoDiMovimenti> = emptyList(),
+    /** Solo le USCITE del mese corrente, dalla categoria piu' costosa in giu'. */
+    val usciteDelMese: List<TotaleCategoria> = emptyList(),
+    val totaleUsciteMese: Long = 0,
+    /** Serve al form per far scegliere la categoria. */
+    val categorie: List<Categoria> = emptyList(),
     val oggi: LocalDate = LocalDate.now()
 )
 
@@ -64,49 +85,38 @@ data class StatoSpese(
  * configurazione: se tenessi questi dati dentro l'Activity, ruotando il
  * telefono perderesti tutto.
  *
- * Riceve il DAO dall'esterno invece di aprirsi il database da solo. E' la
- * differenza fra una classe che si puo' provare sulla JVM in un millisecondo,
- * passandole un DAO finto, e una che per essere provata pretende un telefono
- * acceso. Chi costruisce l'oggetto vero e' la Factory qui sotto.
- *
- * Stesso discorso per il dispatcher: di default e' quello vero, ma nei test
- * gli si passa un dispatcher a tempo virtuale per non dover aspettare davvero.
+ * Riceve i DAO dall'esterno invece di aprirsi il database da solo: e' cio' che
+ * permette di provarlo sulla JVM in un millisecondo con dei DAO finti, invece
+ * che con un telefono acceso. Chi costruisce l'oggetto vero e' la Factory.
  */
 class SpeseViewModel(
-    private val dao: SpesaDao,
+    private val movimentoDao: MovimentoDao,
+    private val categoriaDao: CategoriaDao,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
 
-    val stato: StateFlow<StatoSpese> =
-        combine(dao.osservaTutte(), giornoCorrente()) { lista, oggi ->
-            calcola(lista, oggi)
+    val stato: StateFlow<StatoConto> =
+        combine(
+            movimentoDao.osservaTutti(),
+            categoriaDao.osservaTutte(),
+            giornoCorrente()
+        ) { movimenti, categorie, oggi ->
+            calcola(movimenti, categorie, oggi)
         }
             // I raggruppamenti e le somme girano su un thread di lavoro.
-            // flowOn agisce all'indietro: tocca tutto cio' che sta SOPRA di lui
-            // (la query, il combine, calcola), non cio' che sta sotto.
-            // Con trenta spese non si nota; con qualche migliaio la differenza
-            // fra scorrimento fluido e scatti e' tutta qui.
+            // flowOn agisce all'indietro: tocca tutto cio' che sta SOPRA di lui.
             .flowOn(dispatcher)
             .stateIn(
                 scope = viewModelScope,
                 // Smette di osservare il DB 5 secondi dopo che la UI sparisce.
-                // Se l'utente torna subito (o ruota lo schermo) non si ricarica nulla.
                 started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = StatoSpese()
+                initialValue = StatoConto()
             )
 
     /**
      * Emette il giorno corrente, e poi lo riemette allo scoccare di ogni
-     * mezzanotte.
-     *
-     * Serve perche' la lista scrive "Oggi" e "Ieri" sopra i gruppi. Leggendo
-     * LocalDate.now() al momento del disegno, un'app lasciata aperta durante la
-     * notte continuerebbe a chiamare "Oggi" il giorno prima finche' qualcosa non
-     * la costringe a ridisegnarsi. Qui invece a mezzanotte parte una nuova
-     * emissione, lo stato si ricalcola e le etichette si sistemano da sole.
-     *
-     * Il flusso non finisce mai, ma non e' un problema: stateIn lo tiene vivo
-     * solo finche' qualcuno guarda la schermata, e la delay non consuma CPU.
+     * mezzanotte, cosi' le etichette "Oggi" e "Ieri" si aggiornano da sole
+     * anche in un'app lasciata aperta durante la notte.
      */
     private fun giornoCorrente(): Flow<LocalDate> = flow {
         while (true) {
@@ -114,52 +124,88 @@ class SpeseViewModel(
             emit(oggi)
 
             val mezzanotte = oggi.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant()
-            // coerceAtLeast(1): senza, un orologio che va all'indietro (cambio
-            // di fuso, ora legale) darebbe una attesa negativa e il while
-            // girerebbe a vuoto bruciando batteria.
+            // coerceAtLeast(1): un orologio che va all'indietro (cambio di fuso,
+            // ora legale) darebbe un'attesa negativa e il while girerebbe a
+            // vuoto bruciando batteria.
             delay(ChronoUnit.MILLIS.between(Instant.now(), mezzanotte).coerceAtLeast(1))
         }
     }
 
-    private fun calcola(lista: List<Spesa>, oggi: LocalDate): StatoSpese {
+    private fun calcola(
+        movimenti: List<Movimento>,
+        categorie: List<Categoria>,
+        oggi: LocalDate
+    ): StatoConto {
         val meseCorrente = YearMonth.from(oggi)
         val zona = ZoneId.systemDefault()
 
-        // Un solo raggruppamento per giorno, riusato due volte: per la lista e
-        // (filtrandolo) per i totali del mese. Prima la conversione da millis a
-        // data avveniva due volte per ogni spesa, in due file diversi.
-        val perGiorno = lista.groupBy { spesa ->
-            Instant.ofEpochMilli(spesa.data).atZone(zona).toLocalDate()
+        // Una sola conversione da millis a data per movimento, riusata sia per
+        // la lista sia per il filtro del mese.
+        val perGiorno = movimenti.groupBy { movimento ->
+            Instant.ofEpochMilli(movimento.data).atZone(zona).toLocalDate()
         }
 
-        val delMese = perGiorno
+        val usciteDelMese = perGiorno
             .filterKeys { YearMonth.from(it) == meseCorrente }
             .values
             .flatten()
+            .filter { it.tipo == Tipo.USCITA }
 
-        return StatoSpese(
-            giorni = perGiorno.map { (giorno, speseDelGiorno) ->
-                GiornoDiSpese(
+        // Indice per id: senza, per ogni gruppo si riscorrerebbe tutta la lista
+        // delle categorie.
+        val categoriaPerId = categorie.associateBy { it.id }
+
+        return StatoConto(
+            saldoCentesimi = movimenti.sumOf { it.conSegno() },
+            giorni = perGiorno.map { (giorno, delGiorno) ->
+                GiornoDiMovimenti(
                     giorno = giorno,
-                    spese = speseDelGiorno,
-                    totaleCentesimi = speseDelGiorno.sumOf { it.importoCentesimi }
+                    voci = delGiorno.map { movimento ->
+                        VoceMovimento(
+                            movimento = movimento,
+                            categoria = movimento.categoriaId?.let { categoriaPerId[it] }
+                        )
+                    },
+                    nettoCentesimi = delGiorno.sumOf { it.conSegno() }
                 )
             },
-            totaleMeseCentesimi = delMese.sumOf { it.importoCentesimi },
-            totaliPerCategoria = delMese
-                .groupBy { it.categoria }
-                .map { (categoria, spese) -> categoria to spese.sumOf { it.importoCentesimi } }
-                .sortedByDescending { it.second },
+            usciteDelMese = usciteDelMese
+                .groupBy { it.categoriaId }
+                .mapNotNull { (categoriaId, movimentiCategoria) ->
+                    // Le uscite senza categoria (o con una categoria cancellata)
+                    // restano nella lista dei movimenti ma non hanno una fetta
+                    // nel grafico: non saprebbero che colore e che icona avere.
+                    val categoria = categoriaId?.let { categoriaPerId[it] }
+                        ?: return@mapNotNull null
+                    TotaleCategoria(categoria, movimentiCategoria.sumOf { it.importoCentesimi })
+                }
+                .sortedByDescending { it.totaleCentesimi },
+            totaleUsciteMese = usciteDelMese.sumOf { it.importoCentesimi },
+            categorie = categorie,
             oggi = oggi
         )
     }
 
-    fun aggiungi(importoCentesimi: Long, categoria: Categoria, nota: String, data: Long) {
+    /** L'importo salvato e' sempre positivo: il verso lo da' il tipo. */
+    private fun Movimento.conSegno(): Long =
+        if (tipo == Tipo.ENTRATA) importoCentesimi else -importoCentesimi
+
+    fun registra(
+        importoCentesimi: Long,
+        tipo: Tipo,
+        categoriaId: Long?,
+        nota: String,
+        data: Long
+    ) {
         viewModelScope.launch {
-            dao.inserisci(
-                Spesa(
+            movimentoDao.inserisci(
+                Movimento(
                     importoCentesimi = importoCentesimi,
-                    categoria = categoria,
+                    tipo = tipo,
+                    // Un'entrata non ha una categoria di spesa: se ne arrivasse
+                    // una la ignoriamo, altrimenti finirebbe nel grafico delle
+                    // uscite falsandolo.
+                    categoriaId = if (tipo == Tipo.USCITA) categoriaId else null,
                     nota = nota.trim(),
                     data = data
                 )
@@ -167,41 +213,39 @@ class SpeseViewModel(
         }
     }
 
-    fun elimina(spesa: Spesa) {
-        viewModelScope.launch { dao.elimina(spesa) }
+    fun elimina(movimento: Movimento) {
+        viewModelScope.launch { movimentoDao.elimina(movimento) }
     }
 
     /**
-     * Rimette nel database una spesa appena eliminata, con lo stesso id che
+     * Rimette nel database un movimento appena eliminato, con lo stesso id che
      * aveva prima. E' quello che deve fare il pulsante "Annulla" dello snackbar.
      *
-     * Non e' la stessa cosa di aggiungi(): quella costruisce una Spesa nuova,
-     * con id 0, e Room le assegna un id mai visto. Il risultato sullo schermo
-     * sembra identico, ma non e' un annullamento, e' una copia. La differenza
-     * si vede appena qualcosa si appoggia all'id: la posizione nella lista (la
-     * query ordina anche per id), la key di LazyColumn, e domani un eventuale
-     * export o una spesa ricorrente che punta a quella riga.
+     * Non e' la stessa cosa di registra(): quella costruisce un movimento nuovo,
+     * con id 0, e Room gli assegna un id mai visto. Sullo schermo sembra
+     * identico, ma non e' un annullamento, e' una copia.
      *
      * Il trucco per cui funziona: con autoGenerate Room scrive nella INSERT un
-     * nullif(?, 0), cioe' "se ti passo 0 arrangiati tu a generare l'id, se ti
-     * passo un numero vero usa quello".
+     * nullif(?, 0), cioe' "se ti passo 0 genera tu l'id, se ti passo un numero
+     * vero usa quello".
      */
-    fun ripristina(spesa: Spesa) {
-        viewModelScope.launch { dao.inserisci(spesa) }
+    fun ripristina(movimento: Movimento) {
+        viewModelScope.launch { movimentoDao.inserisci(movimento) }
     }
 
     companion object {
         /**
-         * Insegna al sistema come costruire questo ViewModel, visto che ora ha
-         * un parametro nel costruttore e non basta piu' chiamarlo a vuoto.
-         * E' l'unico punto di tutto il layer ui che sa dell'esistenza di Room.
+         * Insegna al sistema come costruire questo ViewModel, visto che ha dei
+         * parametri nel costruttore. E' l'unico punto del layer ui che sa
+         * dell'esistenza di Room.
          */
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val application = checkNotNull(
                     this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
                 )
-                SpeseViewModel(AppDatabase.get(application).spesaDao())
+                val db = AppDatabase.get(application)
+                SpeseViewModel(db.movimentoDao(), db.categoriaDao())
             }
         }
     }

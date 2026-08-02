@@ -7,12 +7,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
@@ -28,13 +32,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
 import com.matteo.spese.R
 import com.matteo.spese.data.Categoria
+import com.matteo.spese.data.Tipo
 import com.matteo.spese.data.parseImportoInCentesimi
 import java.time.Instant
 import java.time.LocalDate
@@ -44,21 +47,35 @@ import java.util.Locale
 
 private val formatoData = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ITALY)
 
+/**
+ * Il form di inserimento, uguale per entrate e uscite salvo due dettagli: il
+ * titolo e la scelta della categoria, che per un'entrata non ha senso.
+ *
+ * Un form solo invece di due schermate quasi identiche: se domani si aggiunge
+ * un campo, si aggiunge una volta sola.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AggiungiSpesaSheet(
+fun NuovoMovimentoSheet(
+    tipo: Tipo,
+    categorie: List<Categoria>,
     onChiudi: () -> Unit,
-    onSalva: (centesimi: Long, categoria: Categoria, nota: String, data: Long) -> Unit
+    onSalva: (centesimi: Long, categoriaId: Long?, nota: String, data: Long) -> Unit
 ) {
     val statoSheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isUscita = tipo == Tipo.USCITA
 
     // rememberSaveable e non remember: se ruoti il telefono col form aperto,
     // quello che hai gia' digitato non va perso.
     var importo by rememberSaveable { mutableStateOf("") }
     var nota by rememberSaveable { mutableStateOf("") }
-    var categoria by rememberSaveable { mutableStateOf(Categoria.SPESA) }
+    var categoriaId by rememberSaveable { mutableStateOf<Long?>(null) }
     var dataMillis by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
     var calendarioAperto by rememberSaveable { mutableStateOf(false) }
+
+    // La prima categoria e' preselezionata, ma solo finche' l'utente non tocca
+    // nulla: cosi' salvare un'uscita al volo resta questione di due gesti.
+    val categoriaScelta = categoriaId ?: categorie.firstOrNull()?.id
 
     // Il pulsante Salva resta spento finche' l'importo non e' valido e > 0.
     val centesimi = parseImportoInCentesimi(importo)
@@ -76,7 +93,9 @@ fun AggiungiSpesaSheet(
                 .padding(bottom = 32.dp)
         ) {
             Text(
-                stringResource(R.string.nuova_spesa),
+                stringResource(
+                    if (isUscita) R.string.nuova_uscita else R.string.nuova_entrata
+                ),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold
             )
@@ -99,23 +118,35 @@ fun AggiungiSpesaSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(Modifier.height(16.dp))
-            Text(
-                stringResource(R.string.campo_categoria),
-                style = MaterialTheme.typography.labelLarge
-            )
-            Spacer(Modifier.height(8.dp))
+            // Un'entrata non ha una categoria di spesa: mostrarne il selettore
+            // sarebbe solo un campo in piu' da ignorare.
+            if (isUscita) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    stringResource(R.string.campo_categoria),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Spacer(Modifier.height(8.dp))
 
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Categoria.entries.forEach { c ->
-                    FilterChip(
-                        selected = categoria == c,
-                        onClick = { categoria = c },
-                        label = { Text(stringResource(c.etichetta)) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = c.colore.copy(alpha = 0.20f)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    categorie.forEach { c ->
+                        FilterChip(
+                            selected = categoriaScelta == c.id,
+                            onClick = { categoriaId = c.id },
+                            label = { Text(c.nome) },
+                            leadingIcon = {
+                                Icon(
+                                    iconaDi(c.icona),
+                                    contentDescription = null,
+                                    tint = c.colore,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = c.colore.copy(alpha = 0.20f)
+                            )
                         )
-                    )
+                    }
                 }
             }
 
@@ -138,7 +169,14 @@ fun AggiungiSpesaSheet(
             Spacer(Modifier.height(12.dp))
 
             Button(
-                onClick = { onSalva(centesimi!!, categoria, nota, dataMillis) },
+                onClick = {
+                    onSalva(
+                        centesimi!!,
+                        if (isUscita) categoriaScelta else null,
+                        nota,
+                        dataMillis
+                    )
+                },
                 enabled = puoSalvare,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -150,7 +188,7 @@ fun AggiungiSpesaSheet(
     if (calendarioAperto) {
         val statoCalendario = rememberDatePickerState(
             initialSelectedDateMillis = dataMillis,
-            // Nessuno registra spese future: le date successive a oggi
+            // Nessuno registra movimenti futuri: le date successive a oggi
             // restano visibili ma non selezionabili.
             selectableDates = object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long): Boolean {
@@ -172,7 +210,7 @@ fun AggiungiSpesaSheet(
                     statoCalendario.selectedDateMillis?.let { scelto ->
                         // Il DatePicker restituisce mezzanotte UTC. Lo riconverto
                         // alla data locale, altrimenti chi sta in fuso orario
-                        // negativo si vedrebbe la spesa registrata il giorno prima.
+                        // negativo si vedrebbe il movimento registrato il giorno prima.
                         val giorno = Instant.ofEpochMilli(scelto)
                             .atZone(ZoneId.of("UTC"))
                             .toLocalDate()
