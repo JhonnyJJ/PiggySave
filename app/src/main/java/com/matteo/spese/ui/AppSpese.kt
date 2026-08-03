@@ -1,13 +1,39 @@
 package com.matteo.spese.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.matteo.spese.R
 import com.matteo.spese.data.TemaScelto
 
 /**
- * I nomi delle schermate.
+ * I nomi delle schermate dentro il pannello.
  *
  * Sono stringhe e non oggetti serializzabili (la navigazione "type-safe" che
  * Navigation offre da qualche versione) perche' qui non si passa nessun
@@ -16,18 +42,28 @@ import com.matteo.spese.data.TemaScelto
  * il suo costo, cioe' il plugin di serializzazione. Il giorno in cui servira'
  * aprire "la categoria numero 3" si cambia.
  */
-private const val ROTTA_PRINCIPALE = "principale"
 private const val ROTTA_IMPOSTAZIONI = "impostazioni"
 private const val ROTTA_CATEGORIE = "categorie"
 private const val ROTTA_RICORRENZE = "ricorrenze"
 
+/** Quanta larghezza prende il pannello. Il resto e' schermata principale scurita. */
+private const val LARGHEZZA_PANNELLO = 0.9f
+
+/** Durata dello scorrimento. Abbastanza da vedersi, poco da non farsi aspettare. */
+private const val DURATA = 260
+
 /**
- * L'app vera e propria: decide quale schermata e' a schermo.
+ * L'app vera e propria.
  *
- * Navigation Compose per due sole schermate sembra troppo, e infatti oggi un
- * semplice `var schermata by remember` basterebbe. Vale comunque la pena
- * introdurlo adesso: e' lui che fa funzionare da solo il gesto "indietro" del
- * sistema, e alla prossima schermata sarebbe da rifare tutto daccapo.
+ * La schermata principale non se ne va mai: tutto il resto — impostazioni,
+ * categorie, ricorrenze — scorre da destra come un pannello che ci si appoggia
+ * sopra, e quello che resta scoperto viene scurito.
+ *
+ * Non e' solo una questione di gusto. Con le schermate impilate una sull'altra
+ * si perde di vista da dove si e' partiti; con il pannello la schermata
+ * principale resta li' sotto, visibile, e si capisce a colpo d'occhio che quella
+ * aperta e' una parentesi da chiudere. Toccare la parte scoperta la chiude,
+ * come il gesto indietro.
  *
  * Il tema arriva da fuori invece di essere letto qui perche' MainActivity lo
  * conosce gia': lo ha dovuto leggere prima di disegnare qualunque cosa.
@@ -37,35 +73,99 @@ fun AppSpese(
     tema: TemaScelto,
     onTema: (TemaScelto) -> Unit
 ) {
+    var pannelloAperto by rememberSaveable { mutableStateOf(false) }
     val navController = rememberNavController()
 
-    NavHost(navController = navController, startDestination = ROTTA_PRINCIPALE) {
+    val apri = {
+        // Riporta il pannello alla sua prima schermata PRIMA di mostrarlo: se lo
+        // si facesse alla chiusura, si vedrebbe cambiare schermata mentre esce.
+        // Qui invece succede mentre e' ancora fuori campo.
+        navController.popBackStack(ROTTA_IMPOSTAZIONI, inclusive = false)
+        pannelloAperto = true
+    }
 
-        composable(ROTTA_PRINCIPALE) {
-            SpeseScreen(
-                onImpostazioni = { navController.navigate(ROTTA_IMPOSTAZIONI) }
+    // Indietro dal pannello: prima si torna alla schermata precedente dentro il
+    // pannello, e solo quando non ce n'e' piu' nessuna si chiude tutto.
+    val indietro = {
+        if (!navController.popBackStack()) {
+            pannelloAperto = false
+        }
+        Unit
+    }
+
+    Box(Modifier.fillMaxSize()) {
+
+        SpeseScreen(onImpostazioni = apri)
+
+        // La velina che scurisce. Compare in dissolvenza mentre il pannello
+        // scorre: e' cio' che sposta l'attenzione, piu' del movimento stesso.
+        AnimatedVisibility(
+            visible = pannelloAperto,
+            enter = fadeIn(tween(DURATA)),
+            exit = fadeOut(tween(DURATA))
+        ) {
+            val descrizioneVelina = stringResource(R.string.azione_chiudi_pannello)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
+                    // Niente alone al tocco: la velina non e' un pulsante da
+                    // guardare, e un cerchietto che si allarga su mezzo schermo
+                    // sarebbe solo rumore.
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = descrizioneVelina,
+                        onClick = { pannelloAperto = false }
+                    )
             )
         }
 
-        composable(ROTTA_IMPOSTAZIONI) {
-            ImpostazioniScreen(
-                tema = tema,
-                onTema = onTema,
-                onCategorie = { navController.navigate(ROTTA_CATEGORIE) },
-                onRicorrenze = { navController.navigate(ROTTA_RICORRENZE) },
-                // popBackStack e non navigate(ROTTA_PRINCIPALE): tornare
-                // indietro deve togliere una schermata dalla pila, non
-                // impilarne una terza sopra le altre due.
-                onIndietro = { navController.popBackStack() }
-            )
-        }
+        AnimatedVisibility(
+            visible = pannelloAperto,
+            // Entra ed esce dal bordo destro: initialOffsetX = larghezza intera
+            // del pannello, cioe' "parti da appena fuori".
+            enter = slideInHorizontally(tween(DURATA)) { it },
+            exit = slideOutHorizontally(tween(DURATA)) { it },
+            modifier = Modifier.align(Alignment.CenterEnd)
+        ) {
+            Surface(
+                Modifier
+                    .fillMaxWidth(LARGHEZZA_PANNELLO)
+                    .fillMaxHeight(),
+                color = MaterialTheme.colorScheme.surface,
+                // Un po' di rilievo: dice che il pannello sta SOPRA, non accanto.
+                tonalElevation = 2.dp,
+                shadowElevation = 8.dp
+            ) {
+                NavHost(
+                    navController = navController,
+                    startDestination = ROTTA_IMPOSTAZIONI
+                ) {
+                    composable(ROTTA_IMPOSTAZIONI) {
+                        ImpostazioniScreen(
+                            tema = tema,
+                            onTema = onTema,
+                            onCategorie = { navController.navigate(ROTTA_CATEGORIE) },
+                            onRicorrenze = { navController.navigate(ROTTA_RICORRENZE) },
+                            onIndietro = indietro
+                        )
+                    }
 
-        composable(ROTTA_CATEGORIE) {
-            CategorieScreen(onIndietro = { navController.popBackStack() })
-        }
+                    composable(ROTTA_CATEGORIE) {
+                        CategorieScreen(onIndietro = indietro)
+                    }
 
-        composable(ROTTA_RICORRENZE) {
-            RicorrenzeScreen(onIndietro = { navController.popBackStack() })
+                    composable(ROTTA_RICORRENZE) {
+                        RicorrenzeScreen(onIndietro = indietro)
+                    }
+                }
+            }
         }
     }
+
+    // Il gesto indietro del sistema deve fare la stessa cosa della freccia.
+    // enabled = pannelloAperto: a pannello chiuso il gesto torna a significare
+    // "esci dall'app", che e' giusto sulla schermata principale.
+    BackHandler(enabled = pannelloAperto) { indietro() }
 }

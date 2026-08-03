@@ -32,6 +32,10 @@
     <!-- Non e' un testo visibile: e' quello che legge il lettore di schermo
          sul pulsante del calendario in alto a sinistra. -->
     <string name="azione_cambia_periodo">Cambia periodo</string>
+    <!-- Non e' un testo visibile: e' cosa succede toccando la parte scurita
+         accanto al pannello. Senza, un lettore di schermo direbbe solo che
+         mezzo schermo si puo' toccare, non a che serve. -->
+    <string name="azione_chiudi_pannello">Chiudi</string>
     <!-- %1$s = nome della categoria. Non e' un testo visibile: e' quello che
          legge il lettore di schermo toccando un'icona, che altrimenti sarebbe
          muta perche' il nome non e' scritto da nessuna parte. -->
