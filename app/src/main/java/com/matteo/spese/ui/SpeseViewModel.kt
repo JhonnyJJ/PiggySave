@@ -78,6 +78,25 @@ data class TotaleCategoria(
 )
 
 /**
+ * Un periodo pronto da disegnare come anello.
+ *
+ * Ne servono tre alla volta e non uno: sui lati si intravedono il periodo prima
+ * e quello dopo, e per disegnarli bisogna averne i conti. Fare i conti solo di
+ * quello al centro vorrebbe dire mostrare due cerchi vuoti ai lati, cioe' dire
+ * una cosa falsa proprio mentre si invita a scorrere.
+ */
+data class VistaPeriodo(
+    /** Quanti periodi indietro rispetto a oggi. 0 = quello corrente. */
+    val scostamento: Int,
+    /** Il primo giorno del periodo: serve alla schermata per dargli un nome. */
+    val riferimento: LocalDate,
+    /** Le uscite nell'ordine delle categorie, come le vuole il grafico. */
+    val uscite: List<TotaleCategoria>,
+    val totaleUscite: Long,
+    val totaleAccrediti: Long
+)
+
+/**
  * Tutto quello che la schermata deve disegnare, in un oggetto solo.
  * La UI legge questo e nient'altro: non fa calcoli, non tocca il database.
  */
@@ -123,7 +142,14 @@ data class StatoConto(
      * dal solo scostamento non si potrebbe ricavare senza rifare i conti sul
      * calendario nel corpo di un composable.
      */
-    val riferimento: LocalDate = LocalDate.now()
+    val riferimento: LocalDate = LocalDate.now(),
+    /**
+     * Il periodo mostrato e i suoi vicini, in ordine dal piu' vecchio.
+     *
+     * Contiene sempre quello corrente; il successivo manca quando si e' gia'
+     * sul periodo di oggi, perche' in avanti non c'e' niente da vedere.
+     */
+    val viste: List<VistaPeriodo> = emptyList()
 )
 
 /**
@@ -219,29 +245,25 @@ class SpeseViewModel(
             Instant.ofEpochMilli(movimento.data).atZone(zona).toLocalDate()
         }
 
-        val delPeriodo = perGiorno
-            .filterKeys { periodo.contiene(it, riferimento) }
-            .values
-            .flatten()
-
-        val usciteDelPeriodo = delPeriodo.filter { it.tipo == Tipo.USCITA }
-
         // Indice per id: senza, per ogni gruppo si riscorrerebbe tutta la lista
         // delle categorie.
         val categoriaPerId = categorie.associateBy { it.id }
         val ricorrenzaPerId = ricorrenze.associateBy { it.id }
 
-        val totaliPerCategoria = usciteDelPeriodo
-            .groupBy { it.categoriaId }
-            .mapNotNull { (categoriaId, movimentiCategoria) ->
-                // Le uscite senza categoria (o con una categoria cancellata)
-                // restano nella lista dei movimenti ma non hanno una fetta nel
-                // grafico: non saprebbero che colore e che icona avere.
-                val categoria = categoriaId?.let { categoriaPerId[it] }
-                    ?: return@mapNotNull null
-                TotaleCategoria(categoria, movimentiCategoria.sumOf { it.importoCentesimi })
-            }
+        // Il periodo mostrato e i suoi vicini. Quello dopo manca se si e' gia'
+        // su oggi: in avanti non c'e' niente da vedere.
+        val scostamentiVisibili = buildList {
+            add(scostamento - 1)
+            add(scostamento)
+            if (scostamento < 0) add(scostamento + 1)
+        }
 
+        val viste = scostamentiVisibili.map { quanti ->
+            vistaDi(perGiorno, categoriaPerId, periodo, periodo.sposta(oggi, quanti), quanti)
+        }
+        val vistaCorrente = viste.first { it.scostamento == scostamento }
+
+        val totaliPerCategoria = vistaCorrente.uscite
         val conUscite = totaliPerCategoria.mapTo(mutableSetOf()) { it.categoria.id }
 
         return StatoConto(
@@ -260,17 +282,61 @@ class SpeseViewModel(
                 )
             },
             usciteDelPeriodo = totaliPerCategoria.sortedByDescending { it.totaleCentesimi },
-            usciteInOrdine = totaliPerCategoria.sortedBy { it.categoria.ordine },
+            usciteInOrdine = vistaCorrente.uscite,
             categorieSenzaUscite = categorie.filterNot { it.id in conUscite },
-            totaleUscitePeriodo = usciteDelPeriodo.sumOf { it.importoCentesimi },
-            totaleAccreditiPeriodo = delPeriodo
-                .filter { it.tipo == Tipo.ENTRATA }
-                .sumOf { it.importoCentesimi },
+            totaleUscitePeriodo = vistaCorrente.totaleUscite,
+            totaleAccreditiPeriodo = vistaCorrente.totaleAccrediti,
             categorie = categorie,
             oggi = oggi,
             periodo = periodo,
             scostamento = scostamento,
-            riferimento = riferimento
+            riferimento = riferimento,
+            viste = viste
+        )
+    }
+
+    /**
+     * I conti di un solo periodo: quanto e' uscito per categoria, e i due totali.
+     *
+     * Sta a parte perche' viene chiamata tre volte, una per il periodo mostrato
+     * e una per ciascun vicino. Riceve i movimenti gia' raggruppati per giorno,
+     * cosi' la conversione da millis a data si fa una volta sola per tutti e tre.
+     */
+    private fun vistaDi(
+        perGiorno: Map<LocalDate, List<Movimento>>,
+        categoriaPerId: Map<Long, Categoria>,
+        periodo: Periodo,
+        riferimento: LocalDate,
+        scostamento: Int
+    ): VistaPeriodo {
+        val delPeriodo = perGiorno
+            .filterKeys { periodo.contiene(it, riferimento) }
+            .values
+            .flatten()
+
+        val uscite = delPeriodo.filter { it.tipo == Tipo.USCITA }
+
+        val perCategoria = uscite
+            .groupBy { it.categoriaId }
+            .mapNotNull { (categoriaId, movimentiCategoria) ->
+                // Le uscite senza categoria (o con una categoria cancellata)
+                // restano nella lista dei movimenti ma non hanno una fetta nel
+                // grafico: non saprebbero che colore e che icona avere.
+                val categoria = categoriaId?.let { categoriaPerId[it] }
+                    ?: return@mapNotNull null
+                TotaleCategoria(categoria, movimentiCategoria.sumOf { it.importoCentesimi })
+            }
+
+        return VistaPeriodo(
+            scostamento = scostamento,
+            riferimento = riferimento,
+            // Nell'ordine delle categorie e non per importo: e' cosi' che il
+            // grafico tiene ferme le fette da un periodo all'altro.
+            uscite = perCategoria.sortedBy { it.categoria.ordine },
+            totaleUscite = uscite.sumOf { it.importoCentesimi },
+            totaleAccrediti = delPeriodo
+                .filter { it.tipo == Tipo.ENTRATA }
+                .sumOf { it.importoCentesimi }
         )
     }
 

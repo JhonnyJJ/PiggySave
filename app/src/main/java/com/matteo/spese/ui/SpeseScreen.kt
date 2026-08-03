@@ -1,5 +1,7 @@
 package com.matteo.spese.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.clickable
@@ -68,7 +70,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -295,8 +299,7 @@ fun SpeseScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp),
+                .padding(padding),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.weight(1f))
@@ -316,44 +319,17 @@ fun SpeseScreen(
             // il modo principale per registrare una spesa, quindi nasconderle
             // quando non c'e' ancora nulla renderebbe la schermata inutilizzabile
             // proprio nel momento in cui serve di piu'.
-            GraficoCategorie(
-                uscite = stato.usciteInOrdine,
-                totaleUsciteCentesimi = stato.totaleUscitePeriodo,
-                totaleAccreditiCentesimi = stato.totaleAccreditiPeriodo,
+            CaroselloPeriodi(
+                stato = stato,
                 onCategoria = apriUscitaIn,
-                // Trascinando il cerchio si scorre nel tempo. La chiave e' il
-                // periodo: cambiandolo, il gesto in corso viene dimenticato
-                // invece di completarsi sulla scala sbagliata.
-                modifier = Modifier.pointerInput(stato.periodo) {
-                    var accumulato = 0f
-                    val soglia = SOGLIA_TRASCINAMENTO.toPx()
-                    detectHorizontalDragGestures(
-                        // Un gesto, un passo. La prima versione contava i passi
-                        // durante il trascinamento e ne faceva uno ogni volta
-                        // che superava la soglia: un normale colpo di pollice
-                        // ne faceva due, e da agosto si finiva a giugno.
-                        onDragEnd = {
-                            if (accumulato >= soglia) {
-                                // Il dito va a destra: il contenuto scorre a
-                                // destra e scopre cio' che sta a sinistra,
-                                // cioe' il passato. E' il verso di una linea
-                                // del tempo.
-                                vm.spostaPeriodo(-1)
-                            } else if (accumulato <= -soglia) {
-                                vm.spostaPeriodo(1)
-                            }
-                            accumulato = 0f
-                        },
-                        onDragCancel = { accumulato = 0f }
-                    ) { _, spostamento ->
-                        accumulato += spostamento
-                    }
-                }
+                onSposta = vm::spostaPeriodo
             )
 
             if (stato.categorieSenzaUscite.isNotEmpty()) {
                 Spacer(Modifier.height(20.dp))
-                CategorieSenzaSpese(stato.categorieSenzaUscite, apriUscitaIn)
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    CategorieSenzaSpese(stato.categorieSenzaUscite, apriUscitaIn)
+                }
             }
 
             Spacer(Modifier.weight(1f))
@@ -421,6 +397,142 @@ fun SpeseScreen(
         )
     }
 }
+
+/**
+ * I tre anelli affiancati: il periodo mostrato e i suoi vicini.
+ *
+ * Quello al centro e' a piena opacita', i due ai lati sono smorzati e spuntano
+ * appena oltre il bordo. Non sono decorazione: dicono che c'e' altro da vedere e
+ * da che parte, cosa che una schermata ferma non puo' dire in nessun altro modo
+ * se non scrivendola.
+ *
+ * La pagina e' piu' STRETTA dello schermo, ed e' proprio questo che fa spuntare
+ * i vicini: con la pagina larga quanto lo schermo starebbero esattamente fuori
+ * campo. Il prezzo e' un cerchio un po' piu' piccolo, ed e' inevitabile —
+ * intravedere qualcosa ai lati vuol dire lasciargli dello spazio.
+ */
+@Composable
+private fun CaroselloPeriodi(
+    stato: StatoConto,
+    onCategoria: (Categoria) -> Unit,
+    onSposta: (Int) -> Unit
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val larghezza = maxWidth
+        val larghezzaPagina = larghezza * QUOTA_PAGINA
+        // Il passo e' PIU' CORTO della pagina, e non e' un caso: l'anello
+        // occupa solo il 62% del riquadro (il resto sono le icone in orbita),
+        // quindi con un passo largo quanto la pagina il cerchio del vicino
+        // finirebbe tutto fuori campo e ai lati si vedrebbero solo le sue
+        // icone. Accorciandolo, i vicini si sovrappongono un po' e la loro
+        // torta spunta davvero.
+        val passo = with(LocalDensity.current) { (larghezza * QUOTA_PASSO).toPx() }
+
+        // Lo scostamento del gesto, in pixel. Animatable e non un semplice
+        // Float: al rilascio deve poter tornare a posto da solo, con
+        // un'animazione invece che con un salto.
+        val trascinamento = remember { Animatable(0f) }
+        val scope = rememberCoroutineScope()
+
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(larghezzaPagina)
+                // La chiave e' il periodo: cambiandolo, un gesto a meta' viene
+                // dimenticato invece di completarsi sulla scala sbagliata.
+                .pointerInput(stato.periodo, stato.scostamento) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val quanto = trascinamento.value
+                            // Un gesto, un passo: si guarda quanto si e' andati
+                            // in tutto, non quante volte si e' superata la
+                            // soglia strada facendo.
+                            val verso = when {
+                                quanto >= SOGLIA_TRASCINAMENTO.toPx() -> -1
+                                quanto <= -SOGLIA_TRASCINAMENTO.toPx() -> 1
+                                else -> 0
+                            }
+                            scope.launch {
+                                if (verso == 0) {
+                                    // Non abbastanza: torna da dov'e' venuto.
+                                    trascinamento.animateTo(0f, ASSESTAMENTO)
+                                } else {
+                                    // Finisce di scorrere fino a mettere al
+                                    // centro il vicino, POI cambia i dati e
+                                    // rimette lo scostamento a zero. Le due
+                                    // cose sono di fila e senza sospensioni in
+                                    // mezzo: se ci fosse un fotogramma fra
+                                    // l'una e l'altra, si vedrebbe il nuovo
+                                    // periodo comparire di lato e saltare al
+                                    // centro.
+                                    trascinamento.animateTo(-verso * passo, ASSESTAMENTO)
+                                    trascinamento.snapTo(0f)
+                                    onSposta(verso)
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch { trascinamento.animateTo(0f, ASSESTAMENTO) }
+                        }
+                    ) { cambiamento, spostamento ->
+                        cambiamento.consume()
+                        scope.launch {
+                            // In avanti oltre il periodo corrente non c'e'
+                            // niente: il gesto si puo' fare, ma frena subito,
+                            // come una lista che ha finito gli elementi.
+                            val grezzo = trascinamento.value + spostamento
+                            val limite =
+                                if (stato.scostamento >= 0) -passo * QUOTA_RESISTENZA
+                                else -passo
+                            trascinamento.snapTo(grezzo.coerceIn(limite, passo))
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            stato.viste.forEach { vista ->
+                val distanza = vista.scostamento - stato.scostamento
+                val corrente = distanza == 0
+
+                GraficoCategorie(
+                    uscite = vista.uscite,
+                    totaleUsciteCentesimi = vista.totaleUscite,
+                    totaleAccreditiCentesimi = vista.totaleAccrediti,
+                    // I vicini non si toccano: sono li' per essere guardati, e
+                    // un'icona che apre il form per un mese che non stai
+                    // guardando registrerebbe la spesa nel posto sbagliato.
+                    onCategoria = if (corrente) onCategoria else { _ -> },
+                    modifier = Modifier
+                        .width(larghezzaPagina)
+                        .graphicsLayer {
+                            translationX = distanza * passo + trascinamento.value
+                            alpha = if (corrente) 1f else OPACITA_VICINI
+                        }
+                )
+            }
+        }
+    }
+}
+
+/** Quanto della larghezza prende il riquadro di ogni periodo. */
+private const val QUOTA_PAGINA = 0.86f
+
+/**
+ * Di quanto si sposta il carosello per cambiare periodo.
+ *
+ * Alzandolo i vicini si allontanano fino a sparire; abbassandolo entrano di
+ * piu' e a un certo punto vanno a coprire le icone di quello al centro. A 0.70
+ * la torta del vicino spunta di una ventina di dp e resta appena oltre le icone.
+ */
+private const val QUOTA_PASSO = 0.70f
+
+/** Quanto restano smorzati i periodi ai lati. */
+private const val OPACITA_VICINI = 0.30f
+
+/** Di quanto ci si puo' spingere in avanti quando non c'e' un periodo dopo. */
+private const val QUOTA_RESISTENZA = 0.15f
+
+private val ASSESTAMENTO = tween<Float>(durationMillis = 280)
 
 private val formatoGiornoBreve = DateTimeFormatter.ofPattern("d MMMM", Locale.ITALY)
 private val formatoGiornoConAnno = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ITALY)

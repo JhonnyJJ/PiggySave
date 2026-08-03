@@ -438,6 +438,69 @@ class SpeseViewModelTest {
         assertEquals(-1, vm.stato.value.scostamento)
     }
 
+    // --- i periodi vicini, quelli che si intravedono ai lati ---
+
+    @Test
+    fun `sul periodo corrente ci sono due viste, non tre`() = runTest(dispatcher) {
+        val stato = statoDi(MovimentiFinti())
+
+        // Quello prima e quello corrente. Il successivo non esiste: in avanti
+        // non c'e' niente, e mostrarne uno vuoto inviterebbe a scorrere verso
+        // il nulla.
+        assertEquals(listOf(-1, 0), stato.viste.map { it.scostamento })
+    }
+
+    @Test
+    fun `tornando indietro compare anche la vista successiva`() = runTest(dispatcher) {
+        val vm = SpeseViewModel(MovimentiFinti(), CategorieFinte(), RicorrenzeFinte(), dispatcher)
+        backgroundScope.launch { vm.stato.collect { } }
+        runCurrent()
+
+        vm.spostaPeriodo(-1)
+        runCurrent()
+
+        assertEquals(listOf(-2, -1, 0), vm.stato.value.viste.map { it.scostamento })
+    }
+
+    @Test
+    fun `ogni vista porta i conti del proprio periodo`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                uscita(id = 1, centesimi = 1_000, giorno = giornoDelMese(1), categoria = CASA),
+                uscita(
+                    id = 2,
+                    centesimi = 9_000,
+                    giorno = giornoDelMesePrecedente(15),
+                    categoria = CASA
+                )
+            )
+        )
+
+        val stato = statoDi(movimenti)
+
+        // Senza conti propri, ai lati si vedrebbero due cerchi vuoti: si
+        // direbbe che nei mesi vicini non si e' speso niente, che e' falso.
+        val precedente = stato.viste.first { it.scostamento == -1 }
+        val corrente = stato.viste.first { it.scostamento == 0 }
+        assertEquals(9_000L, precedente.totaleUscite)
+        assertEquals(1_000L, corrente.totaleUscite)
+    }
+
+    @Test
+    fun `la vista corrente e' quella che alimenta legenda e centro`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(
+                listOf(uscita(id = 1, centesimi = 1_000, giorno = giornoDelMese(1), categoria = CASA))
+            )
+
+            val stato = statoDi(movimenti)
+            val corrente = stato.viste.first { it.scostamento == stato.scostamento }
+
+            assertEquals(corrente.totaleUscite, stato.totaleUscitePeriodo)
+            assertEquals(corrente.totaleAccrediti, stato.totaleAccreditiPeriodo)
+            assertEquals(corrente.uscite, stato.usciteInOrdine)
+        }
+
     @Test
     fun `cambiare periodo riporta a quello corrente`() = runTest(dispatcher) {
         val vm = SpeseViewModel(MovimentiFinti(), CategorieFinte(), RicorrenzeFinte(), dispatcher)
