@@ -100,7 +100,7 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
     // Compose sta disegnando, non dentro una coroutine o una callback. I testi
     // dello snackbar servono piu' tardi, dentro scope.launch, quindi vanno
     // letti adesso e tenuti da parte.
-    val messaggioEliminato = stringResource(R.string.movimento_eliminato)
+    val messaggioEliminato = stringResource(R.string.operazione_eliminata)
     val etichettaAnnulla = stringResource(R.string.azione_annulla)
 
     val chiudiForm = {
@@ -254,14 +254,14 @@ private fun PulsantiMovimento(onEntrata: () -> Unit, onUscita: () -> Unit) {
         ExtendedFloatingActionButton(
             onClick = onUscita,
             icon = { Icon(Icons.Default.Remove, contentDescription = null) },
-            text = { Text(stringResource(R.string.azione_uscita)) },
+            text = { Text(stringResource(R.string.azione_addebito)) },
             containerColor = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer
         )
         ExtendedFloatingActionButton(
             onClick = onEntrata,
             icon = { Icon(Icons.Default.Add, contentDescription = null) },
-            text = { Text(stringResource(R.string.azione_entrata)) }
+            text = { Text(stringResource(R.string.azione_accredito)) }
         )
     }
 }
@@ -319,7 +319,7 @@ private fun LegendaUscite(uscite: List<TotaleCategoria>, totaleCentesimi: Long) 
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    stringResource(R.string.uscite_del_mese),
+                    stringResource(R.string.addebiti_del_mese),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
@@ -465,7 +465,7 @@ private fun RigaMovimento(voce: VoceMovimento, onElimina: () -> Unit) {
                     Text(
                         voce.categoria?.nome
                             ?: stringResource(
-                                if (entrata) R.string.azione_entrata
+                                if (entrata) R.string.azione_accredito
                                 else R.string.senza_categoria
                             ),
                         style = MaterialTheme.typography.bodyLarge,
@@ -481,7 +481,7 @@ private fun RigaMovimento(voce: VoceMovimento, onElimina: () -> Unit) {
                 }
                 Text(
                     stringResource(
-                        if (entrata) R.string.importo_entrata else R.string.importo_uscita,
+                        if (entrata) R.string.importo_accredito else R.string.importo_addebito,
                         voce.movimento.importoCentesimi.formattaEuro()
                     ),
                     style = MaterialTheme.typography.titleMedium,

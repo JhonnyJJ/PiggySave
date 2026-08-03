@@ -97,7 +97,7 @@ fun NuovoMovimentoSheet(
         ) {
             Text(
                 stringResource(
-                    if (isUscita) R.string.nuova_uscita else R.string.nuova_entrata
+                    if (isUscita) R.string.nuovo_addebito else R.string.nuovo_accredito
                 ),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold

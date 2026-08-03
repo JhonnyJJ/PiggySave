@@ -6,6 +6,12 @@
     cartella values-en/ con questo stesso file tradotto, senza toccare una riga
     di codice. Il secondo, piu' immediato: se la stessa parola compare in tre
     schermate e devi cambiarla, qui la cambi una volta sola.
+
+    NOTA SUL LESSICO. I soldi che entrano sono ACCREDITI, quelli che escono
+    ADDEBITI, e una riga registrata e' un'OPERAZIONE. Nel codice l'enum si
+    chiama pero' ancora Tipo.ENTRATA / Tipo.USCITA, e resta cosi': quei nomi
+    finiscono scritti dentro il database, e cambiarli costerebbe una migrazione
+    per rinominare dei valori che l'utente non vede nemmeno.
 -->
 <resources>
     <string name="app_name">Spese</string>
@@ -13,32 +19,30 @@
     <!-- Schermata principale -->
     <string name="titolo_spese">Spese</string>
     <string name="saldo_attuale">Saldo attuale</string>
-    <string name="uscite_del_mese">Uscite di questo mese</string>
-    <!-- %1$s = totale gia' formattato. Compare nel buco dell'anello. -->
-    <string name="uscite_mese_totale">%1$s spesi questo mese</string>
+    <string name="addebiti_del_mese">Addebiti di questo mese</string>
     <!-- %1$s = nome della categoria. Non e' un testo visibile: e' quello che
          legge il lettore di schermo toccando un'icona, che altrimenti sarebbe
          muta perche' il nome non e' scritto da nessuna parte. -->
-    <string name="registra_in_categoria">Registra una spesa in %1$s</string>
+    <string name="registra_in_categoria">Registra un addebito in %1$s</string>
     <string name="non_usate_questo_mese">Non ancora usate questo mese</string>
-    <string name="azione_entrata">Entrata</string>
-    <string name="azione_uscita">Uscita</string>
+    <string name="azione_accredito">Accredito</string>
+    <string name="azione_addebito">Addebito</string>
     <string name="giorno_oggi">Oggi</string>
     <string name="giorno_ieri">Ieri</string>
     <string name="azione_elimina">Elimina</string>
-    <string name="movimento_eliminato">Movimento eliminato</string>
+    <string name="operazione_eliminata">Operazione eliminata</string>
     <string name="azione_annulla">Annulla</string>
-    <string name="vuoto_titolo">Nessun movimento</string>
+    <string name="vuoto_titolo">Nessuna operazione</string>
     <string name="vuoto_messaggio">Tocca l\'icona di una categoria qui sopra, oppure i pulsanti in basso.</string>
     <string name="senza_categoria">Senza categoria</string>
     <!-- %1$s = l'importo gia' formattato. Il segno lo mette il segnaposto,
          cosi' non si concatenano stringhe nel codice. -->
-    <string name="importo_entrata">+ %1$s</string>
-    <string name="importo_uscita">− %1$s</string>
+    <string name="importo_accredito">+ %1$s</string>
+    <string name="importo_addebito">− %1$s</string>
 
     <!-- Form di inserimento -->
-    <string name="nuova_entrata">Nuova entrata</string>
-    <string name="nuova_uscita">Nuova uscita</string>
+    <string name="nuovo_accredito">Nuovo accredito</string>
+    <string name="nuovo_addebito">Nuovo addebito</string>
     <string name="campo_importo">Importo</string>
     <string name="simbolo_euro">€</string>
     <string name="importo_non_valido">Importo non valido</string>
