@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.matteo.spese.R
 import com.matteo.spese.data.Categoria
@@ -41,24 +43,36 @@ private const val PARTENZA = -90f
 /** Ampiezza minima di una fetta, perche' una spesa piccola si veda comunque. */
 private const val FETTA_MINIMA = 2f
 
-private val DIAMETRO_ANELLO = 188.dp
-private val SPESSORE_ANELLO = 18.dp
-private val RAGGIO_ICONE = 146.dp
-private val LATO_ICONA = 48.dp
-private val LATO_TOTALE = 344.dp
+/**
+ * Le misure del grafico, tutte espresse come frazione del suo lato.
+ *
+ * Prima erano dp fissi (riquadro 344.dp), e non andava bene per due motivi. Su
+ * uno schermo da 360dp quel riquadro piu' i margini sborda; e sugli schermi
+ * normali era gia' l'87% della larghezza, quindi il cerchio non poteva crescere
+ * di un millimetro. Con le frazioni il disegno si adatta invece di rompersi, e
+ * ingrandirlo e' questione di passargli un lato piu' grande.
+ *
+ * Il vincolo che tiene insieme i numeri: le icone devono stare dentro il
+ * riquadro, cioe' RAGGIO_ICONE + LATO_ICONA/2 non puo' superare 0.5. Lo verifica
+ * un test, perche' sforarlo taglia le icone e non lo si nota fino a che una
+ * categoria non finisce proprio in cima.
+ */
+private const val F_DIAMETRO_ANELLO = 0.62f
+private const val F_SPESSORE_ANELLO = 0.058f
+private const val F_RAGGIO_ICONE = 0.425f
+private const val F_LATO_ICONA = 0.145f
+/** Margine fra il testo e l'anello: un testo che lo tocca si legge male. */
+private const val F_MARGINE_CENTRO = 0.05f
+
+/** Oltre questo il grafico non cresce: su un tablet diventerebbe un manifesto. */
+private val LATO_MASSIMO = 420.dp
+
 private val SPESSORE_LINEA = 2.dp
 /** Quanto la linea si stacca dall'icona prima di partire. */
 private val STACCO_DA_ICONA = 3.dp
 
-/**
- * Quanto spazio ha il testo dentro il buco dell'anello.
- *
- * Non e' un numero scelto a occhio: il buco misura il diametro meno due volte
- * lo spessore, e da li' si toglie un margine perche' un testo che tocca l'anello
- * si legge male. Senza questo vincolo il testo userebbe tutta la larghezza del
- * riquadro e finirebbe a cavallo delle fette.
- */
-private val LARGHEZZA_CENTRO = DIAMETRO_ANELLO - SPESSORE_ANELLO * 2 - 16.dp
+/** Il lato oltre il quale le icone uscirebbero dal riquadro. Vedi il test. */
+internal const val F_INGOMBRO_ICONE = F_RAGGIO_ICONE + F_LATO_ICONA / 2
 
 /**
  * L'anello delle uscite del mese, con l'icona di ogni categoria davanti alla
@@ -86,7 +100,7 @@ private val LARGHEZZA_CENTRO = DIAMETRO_ANELLO - SPESSORE_ANELLO * 2 - 16.dp
 fun GraficoCategorie(
     uscite: List<TotaleCategoria>,
     totaleUsciteCentesimi: Long,
-    saldoCentesimi: Long,
+    totaleAccreditiCentesimi: Long,
     onCategoria: (Categoria) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -97,14 +111,25 @@ fun GraficoCategorie(
     val fette = fetteDi(uscite, totaleUsciteCentesimi, scuro)
     val coloreAnelloVuoto = MaterialTheme.colorScheme.surfaceVariant
 
-    Box(modifier.size(LATO_TOTALE), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier) {
+        // Il grafico prende tutta la larghezza che gli danno, entro un massimo.
+        // Le misure vere nascono tutte da qui.
+        val lato = minOf(maxWidth, LATO_MASSIMO)
+        val diametroAnello = lato * F_DIAMETRO_ANELLO
+        val spessoreAnello = lato * F_SPESSORE_ANELLO
+        val raggioIcone = lato * F_RAGGIO_ICONE
+        val latoIcona = lato * F_LATO_ICONA
+        val larghezzaCentro =
+            lato * (F_DIAMETRO_ANELLO - F_SPESSORE_ANELLO * 2 - F_MARGINE_CENTRO)
+
+        Box(Modifier.size(lato), contentAlignment = Alignment.Center) {
 
         // Un solo Canvas grande quanto tutto il riquadro, non quanto l'anello:
         // le linee devono arrivare fino alle icone, che stanno piu' in fuori.
         Canvas(Modifier.fillMaxSize()) {
             val centro = Offset(size.width / 2, size.height / 2)
-            val spessore = SPESSORE_ANELLO.toPx()
-            val raggioEsterno = DIAMETRO_ANELLO.toPx() / 2
+            val spessore = spessoreAnello.toPx()
+            val raggioEsterno = diametroAnello.toPx() / 2
             // L'arco viene disegnato sul bordo del rettangolo che gli passi, e
             // lo stroke deborda di meta' spessore per lato: il rettangolo va
             // quindi rimpicciolito di meta' spessore, altrimenti l'anello
@@ -143,8 +168,8 @@ fun GraficoCategorie(
                         centro = centro,
                         gradi = fetta.centro,
                         colore = fetta.colore,
-                        daRaggio = RAGGIO_ICONE.toPx() -
-                            LATO_ICONA.toPx() / 2 - STACCO_DA_ICONA.toPx(),
+                        daRaggio = raggioIcone.toPx() -
+                            latoIcona.toPx() / 2 - STACCO_DA_ICONA.toPx(),
                         aRaggio = raggioEsterno,
                         spessore = SPESSORE_LINEA.toPx()
                     )
@@ -152,29 +177,40 @@ fun GraficoCategorie(
             }
         }
 
-        // Il saldo sta nel buco dell'anello: e' il numero piu' importante
-        // dell'app, e nel mezzo di un cerchio l'occhio ci finisce da solo.
+        // Nel buco dell'anello i due totali del mese: quanto e' uscito e quanto
+        // e' entrato. Il saldo, che stava qui, e' andato sulla linguetta del
+        // pannello, perche' non e' un numero del mese: viene da sempre, e
+        // metterlo in mezzo a due totali mensili lo faceva leggere come se lo
+        // fosse anche lui.
         //
-        // Qui dentro ci sta solo il saldo. Il totale speso nel mese sarebbe una
-        // riga di troppo: il buco e' largo poco piu' di 150dp e il testo
-        // finirebbe a cavallo delle fette. Sta nella legenda qui sotto.
+        // Niente etichette "Addebiti"/"Accrediti": il segno e il colore dicono
+        // gia' quale e' quale, e quattro righe di testo non ci starebbero senza
+        // ingrandire l'anello oltre la larghezza dello schermo.
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.width(LARGHEZZA_CENTRO)
+            modifier = Modifier.width(larghezzaCentro)
         ) {
             Text(
-                stringResource(R.string.saldo_attuale),
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                saldoCentesimi.formattaEuro(),
+                stringResource(
+                    R.string.importo_addebito,
+                    totaleUsciteCentesimi.formattaEuro()
+                ),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.error
+            )
+            Text(
+                stringResource(
+                    R.string.importo_accredito,
+                    totaleAccreditiCentesimi.formattaEuro()
+                ),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                color = MaterialTheme.colorScheme.primary
             )
         }
 
@@ -184,13 +220,15 @@ fun GraficoCategorie(
                 categoria = fetta.categoria,
                 colore = fetta.colore,
                 onClick = { onCategoria(fetta.categoria) },
+                lato = latoIcona,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .offset(
-                        x = RAGGIO_ICONE * cosDi(fetta.centro),
-                        y = RAGGIO_ICONE * sinDi(fetta.centro)
+                        x = raggioIcone * cosDi(fetta.centro),
+                        y = raggioIcone * sinDi(fetta.centro)
                     )
             )
+        }
         }
     }
 }
@@ -226,7 +264,7 @@ internal fun IconaCategoria(
     colore: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    lato: androidx.compose.ui.unit.Dp = LATO_ICONA
+    lato: Dp = 48.dp
 ) {
     val descrizione = stringResource(R.string.registra_in_categoria, categoria.nome)
 

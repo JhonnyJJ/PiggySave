@@ -3,16 +3,21 @@ package com.matteo.spese.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,14 +28,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -39,6 +44,8 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberBottomSheetScaffoldState
+import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -82,6 +90,32 @@ private val formatoGiorno = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.IT
  */
 private const val DURATA_MESSAGGIO = 4_000L
 
+/**
+ * Quanto del pannello resta visibile da chiuso.
+ *
+ * Deve bastare alla maniglia piu' la riga del saldo, e quasi niente di piu':
+ * ogni dp speso qui e' un dp tolto al cerchio, che e' esattamente cio' che il
+ * pannello serviva a guadagnare.
+ *
+ * Il "quasi" e' voluto: sotto il saldo si intravede il bordo arrotondato della
+ * prima scheda, e quel bordo dice "qui sotto c'e' altro". A 116.dp invece
+ * spuntava anche la prima riga di testo tagliata a meta', che non si legge come
+ * un invito ma come un difetto.
+ */
+private val ALTEZZA_LINGUETTA = 104.dp
+
+/** L'altezza della TopAppBar di Material 3: serve per non farcisi coprire. */
+private val ALTEZZA_BARRA = 64.dp
+
+/**
+ * L'altezza della maniglia che il pannello si disegna da solo.
+ *
+ * Va sottratta perche' non fa parte del contenuto che gli passiamo: il pannello
+ * e' alto quanto la maniglia PIU' il nostro Column. Dimenticarsene lo faceva
+ * salire di 48dp piu' del previsto, fin sopra la barra in alto.
+ */
+private val ALTEZZA_MANIGLIA = 48.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpeseScreen(
@@ -100,6 +134,14 @@ fun SpeseScreen(
 
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    // Il pannello parte chiuso: all'apertura si vuole vedere il cerchio, non un
+    // elenco. Il saldo resta comunque leggibile perche' sta sulla linguetta.
+    val statoPannello = rememberBottomSheetScaffoldState(
+        bottomSheetState = rememberStandardBottomSheetState(
+            initialValue = SheetValue.PartiallyExpanded
+        )
+    )
 
     // stringResource e' una funzione @Composable: si puo' chiamare solo mentre
     // Compose sta disegnando, non dentro una coroutine o una callback. I testi
@@ -120,7 +162,55 @@ fun SpeseScreen(
         formTipo = Tipo.USCITA
     }
 
-    Scaffold(
+    val eliminaConAnnulla: (VoceMovimento) -> Unit = { voce ->
+        vm.elimina(voce.movimento)
+        scope.launch {
+            // Chiude lo snackbar eventualmente ancora a schermo prima di aprire
+            // il proprio.
+            //
+            // showSnackbar si mette in coda: se cancelli due righe di fila, il
+            // secondo messaggio aspetta che il primo finisca, e nel frattempo
+            // l'"Annulla" che vedi appartiene ancora alla riga di prima.
+            snackbarHost.currentSnackbarData?.dismiss()
+
+            // Chiude il messaggio da solo dopo qualche secondo (vedi
+            // DURATA_MESSAGGIO). Il timer viene annullato appena showSnackbar
+            // ritorna, cosi' se nel frattempo e' comparso un messaggio piu'
+            // recente non chiudiamo quello sbagliato.
+            val timer = launch {
+                delay(DURATA_MESSAGGIO)
+                snackbarHost.currentSnackbarData?.dismiss()
+            }
+
+            val esito = snackbarHost.showSnackbar(
+                message = messaggioEliminato,
+                actionLabel = etichettaAnnulla,
+                duration = SnackbarDuration.Short
+            )
+            timer.cancel()
+
+            if (esito == SnackbarResult.ActionPerformed) {
+                // ripristina, non registra: rimette la stessa riga con lo
+                // stesso id.
+                vm.ripristina(voce.movimento)
+            }
+        }
+    }
+
+    // Quanto puo' diventare alto il pannello.
+    //
+    // Senza un limite si prende tutta la finestra: la maniglia finisce sotto la
+    // status bar (visto sull'emulatore, sembra rotto) e la barra in alto sparisce,
+    // quindi da pannello aperto non si raggiungono piu' le impostazioni.
+    // Lasciandogli tutto tranne la status bar e la barra in alto, il pannello si
+    // ferma dove deve e quelle due restano sempre a disposizione.
+    val insetInAlto = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+    BoxWithConstraints {
+    val altezzaPannello = maxHeight - insetInAlto - ALTEZZA_BARRA - ALTEZZA_MANIGLIA
+
+    BottomSheetScaffold(
+        scaffoldState = statoPannello,
         topBar = {
             TopAppBar(
                 title = {
@@ -139,49 +229,137 @@ fun SpeseScreen(
                 }
             )
         },
-        floatingActionButton = {
-            PulsantiMovimento(
-                onEntrata = { formTipo = Tipo.ENTRATA },
-                onUscita = { formTipo = Tipo.USCITA }
+        sheetPeekHeight = ALTEZZA_LINGUETTA,
+        sheetContent = {
+            PannelloNumeri(
+                stato = stato,
+                altezza = altezzaPannello,
+                onElimina = eliminaConAnnulla
             )
         },
-        floatingActionButtonPosition = FabPosition.Center,
         snackbarHost = { SnackbarHost(snackbarHost) }
     ) { padding ->
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = padding.calculateTopPadding() + 8.dp,
-                // spazio extra in fondo, altrimenti i pulsanti coprono l'ultima riga
-                bottom = padding.calculateBottomPadding() + 120.dp,
-                start = 16.dp,
-                end = 16.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        // Il contenuto sopra il pannello non scorre: e' fatto per starci tutto.
+        // E' proprio questo che permette al cerchio di essere grande, invece di
+        // essere il primo elemento di una lista lunga.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Spacer(Modifier.weight(1f))
 
             // Il grafico c'e' sempre, anche a mese vuoto: le sue icone sono il
             // modo principale per registrare una spesa, quindi nasconderle
             // quando non c'e' ancora nulla renderebbe la schermata inutilizzabile
             // proprio nel momento in cui serve di piu'.
-            item(key = "grafico") {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    GraficoCategorie(
-                        uscite = stato.usciteInOrdine,
-                        totaleUsciteCentesimi = stato.totaleUsciteMese,
-                        saldoCentesimi = stato.saldoCentesimi,
-                        onCategoria = apriUscitaIn
-                    )
-                }
-            }
+            GraficoCategorie(
+                uscite = stato.usciteInOrdine,
+                totaleUsciteCentesimi = stato.totaleUsciteMese,
+                totaleAccreditiCentesimi = stato.totaleAccreditiMese,
+                onCategoria = apriUscitaIn
+            )
 
             if (stato.categorieSenzaUscite.isNotEmpty()) {
-                item(key = "senza-uscite") {
-                    CategorieSenzaSpese(stato.categorieSenzaUscite, apriUscitaIn)
-                }
+                Spacer(Modifier.height(20.dp))
+                CategorieSenzaSpese(stato.categorieSenzaUscite, apriUscitaIn)
             }
 
+            Spacer(Modifier.weight(1f))
+
+            PulsantiMovimento(
+                onEntrata = { formTipo = Tipo.ENTRATA },
+                onUscita = { formTipo = Tipo.USCITA }
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+    }
+
+    formTipo?.let { tipo ->
+        NuovoMovimentoSheet(
+            tipo = tipo,
+            categorie = stato.categorie,
+            categoriaIniziale = formCategoriaId,
+            onChiudi = chiudiForm,
+            onSalva = { centesimi, categoriaId, nota, data ->
+                vm.registra(centesimi, tipo, categoriaId, nota, data)
+                chiudiForm()
+            }
+        )
+    }
+}
+
+/**
+ * Il pannello che si tira su dal basso: saldo, legenda ed elenco operazioni.
+ *
+ * Sta qui tutto cio' che e' un numero da consultare, mentre sopra resta solo
+ * cio' su cui si agisce. E' il motivo per cui il cerchio ha potuto crescere: la
+ * schermata principale non deve piu' fare spazio a una lista che puo' essere
+ * lunga mille righe.
+ *
+ * Il saldo e' in cima e ricade dentro l'altezza della linguetta, quindi si legge
+ * anche a pannello chiuso, senza fare nessun gesto.
+ */
+@Composable
+private fun PannelloNumeri(
+    stato: StatoConto,
+    altezza: Dp,
+    onElimina: (VoceMovimento) -> Unit
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            // Altezza fissa e non fillMaxSize: e' cosi' che il pannello sa dove
+            // fermarsi da aperto, invece di prendersi tutta la finestra.
+            .height(altezza)
+            .padding(horizontal = 16.dp)
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                stringResource(R.string.saldo_attuale),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                stato.saldoCentesimi.formattaEuro(),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                // Un saldo negativo non e' un errore, ma va visto a colpo
+                // d'occhio: e' l'unico caso in cui il colore dice qualcosa che
+                // il numero da solo direbbe piu' piano.
+                color = if (stato.saldoCentesimi < 0) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                }
+            )
+        }
+
+        // weight(1f): la lista prende tutta l'altezza che resta, e scorre al
+        // proprio interno. Senza, il pannello aperto proverebbe a essere alto
+        // quanto tutte le operazioni messe insieme.
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            // Lo spazio in fondo tiene conto della barra dei gesti: senza,
+            // l'ultima operazione finisce sotto la lineetta di sistema e non si
+            // riesce ne' a leggerla ne' a farci lo swipe.
+            contentPadding = PaddingValues(
+                bottom = 24.dp + WindowInsets.navigationBars
+                    .asPaddingValues()
+                    .calculateBottomPadding()
+            ),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             if (stato.giorni.isEmpty()) {
                 item(key = "vuoto") { MessaggioVuoto() }
             } else {
@@ -199,64 +377,11 @@ fun SpeseScreen(
                     // La 'key' e' importante: dice a Compose quale riga e' quale.
                     // Senza, cancellando un elemento le animazioni impazziscono.
                     items(gruppo.voci, key = { it.movimento.id }) { voce ->
-                        RigaMovimento(
-                            voce = voce,
-                            onElimina = {
-                                vm.elimina(voce.movimento)
-                                scope.launch {
-                                    // Chiude lo snackbar eventualmente ancora a
-                                    // schermo prima di aprire il proprio.
-                                    //
-                                    // showSnackbar si mette in coda: se cancelli
-                                    // due righe di fila, il secondo messaggio
-                                    // aspetta che il primo finisca, e nel
-                                    // frattempo l'"Annulla" che vedi appartiene
-                                    // ancora alla riga di prima.
-                                    snackbarHost.currentSnackbarData?.dismiss()
-
-                                    // Chiude il messaggio da solo dopo qualche
-                                    // secondo (vedi DURATA_MESSAGGIO).
-                                    // Il timer viene annullato appena
-                                    // showSnackbar ritorna, cosi' se nel
-                                    // frattempo e' comparso un messaggio piu'
-                                    // recente non chiudiamo quello sbagliato.
-                                    val timer = launch {
-                                        delay(DURATA_MESSAGGIO)
-                                        snackbarHost.currentSnackbarData?.dismiss()
-                                    }
-
-                                    val esito = snackbarHost.showSnackbar(
-                                        message = messaggioEliminato,
-                                        actionLabel = etichettaAnnulla,
-                                        duration = SnackbarDuration.Short
-                                    )
-                                    timer.cancel()
-
-                                    if (esito == SnackbarResult.ActionPerformed) {
-                                        // ripristina, non registra: rimette la
-                                        // stessa riga con lo stesso id.
-                                        vm.ripristina(voce.movimento)
-                                    }
-                                }
-                            }
-                        )
+                        RigaMovimento(voce = voce, onElimina = { onElimina(voce) })
                     }
                 }
             }
         }
-    }
-
-    formTipo?.let { tipo ->
-        NuovoMovimentoSheet(
-            tipo = tipo,
-            categorie = stato.categorie,
-            categoriaIniziale = formCategoriaId,
-            onChiudi = chiudiForm,
-            onSalva = { centesimi, categoriaId, nota, data ->
-                vm.registra(centesimi, tipo, categoriaId, nota, data)
-                chiudiForm()
-            }
-        )
     }
 }
 

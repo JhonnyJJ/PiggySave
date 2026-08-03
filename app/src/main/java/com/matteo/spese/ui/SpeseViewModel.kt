@@ -85,6 +85,12 @@ data class StatoConto(
     /** Categorie in cui questo mese non e' uscito nulla: non hanno una fetta. */
     val categorieSenzaUscite: List<Categoria> = emptyList(),
     val totaleUsciteMese: Long = 0,
+    /**
+     * Gli accrediti di questo mese. Sta accanto alle uscite al centro
+     * dell'anello: sono due grandezze dello stesso periodo, mentre il saldo
+     * viene da sempre ed e' un'altra cosa.
+     */
+    val totaleAccreditiMese: Long = 0,
     /** Serve al form per far scegliere la categoria. */
     val categorie: List<Categoria> = emptyList(),
     val oggi: LocalDate = LocalDate.now()
@@ -155,11 +161,12 @@ class SpeseViewModel(
             Instant.ofEpochMilli(movimento.data).atZone(zona).toLocalDate()
         }
 
-        val usciteDelMese = perGiorno
+        val delMese = perGiorno
             .filterKeys { YearMonth.from(it) == meseCorrente }
             .values
             .flatten()
-            .filter { it.tipo == Tipo.USCITA }
+
+        val usciteDelMese = delMese.filter { it.tipo == Tipo.USCITA }
 
         // Indice per id: senza, per ogni gruppo si riscorrerebbe tutta la lista
         // delle categorie.
@@ -196,6 +203,9 @@ class SpeseViewModel(
             usciteInOrdine = totaliPerCategoria.sortedBy { it.categoria.ordine },
             categorieSenzaUscite = categorie.filterNot { it.id in conUscite },
             totaleUsciteMese = usciteDelMese.sumOf { it.importoCentesimi },
+            totaleAccreditiMese = delMese
+                .filter { it.tipo == Tipo.ENTRATA }
+                .sumOf { it.importoCentesimi },
             categorie = categorie,
             oggi = oggi
         )

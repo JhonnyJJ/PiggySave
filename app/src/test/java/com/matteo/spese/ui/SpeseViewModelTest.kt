@@ -226,6 +226,42 @@ class SpeseViewModelTest {
     }
 
     @Test
+    fun `gli accrediti del mese hanno un totale loro, separato dalle uscite`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(
+                listOf(
+                    entrata(id = 1, centesimi = 150_000, giorno = giornoDelMese(1)),
+                    entrata(id = 2, centesimi = 50_000, giorno = giornoDelMese(2)),
+                    uscita(id = 3, centesimi = 3_000, giorno = giornoDelMese(2), categoria = CASA)
+                )
+            )
+
+            val stato = statoDi(movimenti)
+
+            // I due numeri stanno affiancati al centro dell'anello: se si
+            // mescolassero, li' comparirebbe una cifra che non vuol dire niente.
+            assertEquals(200_000L, stato.totaleAccreditiMese)
+            assertEquals(3_000L, stato.totaleUsciteMese)
+        }
+
+    @Test
+    fun `gli accrediti dei mesi precedenti non entrano nel totale del mese`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(
+                listOf(
+                    entrata(id = 1, centesimi = 10_000, giorno = giornoDelMese(2)),
+                    entrata(id = 2, centesimi = 99_000, giorno = giornoDelMesePrecedente(15))
+                )
+            )
+
+            val stato = statoDi(movimenti)
+
+            assertEquals(10_000L, stato.totaleAccreditiMese)
+            // Il saldo invece li conta entrambi: viene da sempre, non dal mese.
+            assertEquals(109_000L, stato.saldoCentesimi)
+        }
+
+    @Test
     fun `le uscite dei mesi precedenti restano nella lista ma non nel totale`() =
         runTest(dispatcher) {
             val movimenti = MovimentiFinti(
