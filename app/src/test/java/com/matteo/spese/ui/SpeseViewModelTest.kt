@@ -4,6 +4,7 @@ import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
 import com.matteo.spese.data.Movimento
 import com.matteo.spese.data.MovimentoDao
+import com.matteo.spese.data.Periodo
 import com.matteo.spese.data.Frequenza
 import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.RicorrenzaDao
@@ -164,9 +165,9 @@ class SpeseViewModelTest {
                 SALUTE to 1_500L,
                 SVAGO to 500L
             ),
-            stato.usciteDelMese.map { it.categoria to it.totaleCentesimi }
+            stato.usciteDelPeriodo.map { it.categoria to it.totaleCentesimi }
         )
-        assertEquals(7_000L, stato.totaleUsciteMese)
+        assertEquals(7_000L, stato.totaleUscitePeriodo)
     }
 
     @Test
@@ -208,7 +209,7 @@ class SpeseViewModelTest {
             // La legenda: classifica per importo.
             assertEquals(
                 listOf(SALUTE, SVAGO, CASA),
-                stato.usciteDelMese.map { it.categoria }
+                stato.usciteDelPeriodo.map { it.categoria }
             )
         }
 
@@ -224,8 +225,8 @@ class SpeseViewModelTest {
         val stato = statoDi(movimenti)
 
         // Se l'entrata finisse nel grafico, il mese sembrerebbe costato 203 euro.
-        assertEquals(3_000L, stato.totaleUsciteMese)
-        assertEquals(1, stato.usciteDelMese.size)
+        assertEquals(3_000L, stato.totaleUscitePeriodo)
+        assertEquals(1, stato.usciteDelPeriodo.size)
     }
 
     @Test
@@ -243,8 +244,8 @@ class SpeseViewModelTest {
 
             // I due numeri stanno affiancati al centro dell'anello: se si
             // mescolassero, li' comparirebbe una cifra che non vuol dire niente.
-            assertEquals(200_000L, stato.totaleAccreditiMese)
-            assertEquals(3_000L, stato.totaleUsciteMese)
+            assertEquals(200_000L, stato.totaleAccreditiPeriodo)
+            assertEquals(3_000L, stato.totaleUscitePeriodo)
         }
 
     @Test
@@ -259,7 +260,7 @@ class SpeseViewModelTest {
 
             val stato = statoDi(movimenti)
 
-            assertEquals(10_000L, stato.totaleAccreditiMese)
+            assertEquals(10_000L, stato.totaleAccreditiPeriodo)
             // Il saldo invece li conta entrambi: viene da sempre, non dal mese.
             assertEquals(109_000L, stato.saldoCentesimi)
         }
@@ -281,7 +282,7 @@ class SpeseViewModelTest {
 
             val stato = statoDi(movimenti)
 
-            assertEquals(1_000L, stato.totaleUsciteMese)
+            assertEquals(1_000L, stato.totaleUscitePeriodo)
             assertEquals(2, stato.giorni.size)
         }
 
@@ -305,7 +306,7 @@ class SpeseViewModelTest {
             // Resta visibile fra i movimenti: i soldi sono usciti davvero.
             assertEquals(1, stato.giorni.single().voci.size)
             // Ma non ha una fetta: non saprebbe che colore e che icona avere.
-            assertEquals(emptyList<TotaleCategoria>(), stato.usciteDelMese)
+            assertEquals(emptyList<TotaleCategoria>(), stato.usciteDelPeriodo)
         }
 
     // --- scritture ---
@@ -328,6 +329,57 @@ class SpeseViewModelTest {
         assertNull(creato.categoriaId)      // ...viene ignorata
         assertEquals("stipendio", creato.nota)
         assertEquals(0L, creato.id)         // id 0 = "l'id lo decidi tu, Room"
+    }
+
+    // --- periodo ---
+
+    @Test
+    fun `il periodo restringe l'anello ma non l'elenco`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                uscita(id = 1, centesimi = 1_000, giorno = oggi(), categoria = CASA),
+                uscita(id = 2, centesimi = 9_000, giorno = oggi().minusDays(10), categoria = CASA)
+            )
+        )
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
+        backgroundScope.launch { vm.stato.collect { } }
+        runCurrent()
+
+        vm.cambiaPeriodo(Periodo.GIORNO)
+        runCurrent()
+
+        val stato = vm.stato.value
+        // L'anello guarda solo oggi...
+        assertEquals(1_000L, stato.totaleUscitePeriodo)
+        // ...ma le operazioni restano tutte: il filtro serve a capire quanto si
+        // e' speso, non a nascondere righe. Un elenco che si accorcia sembrerebbe
+        // che le altre siano sparite.
+        assertEquals(2, stato.giorni.sumOf { it.voci.size })
+    }
+
+    @Test
+    fun `il saldo non segue il periodo`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                entrata(id = 1, centesimi = 100_000, giorno = oggi().minusDays(20)),
+                uscita(id = 2, centesimi = 1_000, giorno = oggi(), categoria = CASA)
+            )
+        )
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
+        backgroundScope.launch { vm.stato.collect { } }
+        runCurrent()
+
+        vm.cambiaPeriodo(Periodo.GIORNO)
+        runCurrent()
+
+        // Cambiare periodo non cambia quanto hai sul conto: il saldo viene da
+        // sempre, ed e' il motivo per cui sta fuori dall'anello.
+        assertEquals(99_000L, vm.stato.value.saldoCentesimi)
+    }
+
+    @Test
+    fun `si parte dal mese`() = runTest(dispatcher) {
+        assertEquals(Periodo.MESE, statoDi(MovimentiFinti()).periodo)
     }
 
     // --- modifica ---
@@ -592,6 +644,10 @@ private val AFFITTO = Ricorrenza(
 )
 
 private fun giornoDelMese(giorno: Int): LocalDate = YearMonth.now().atDay(giorno)
+
+// I test sul periodo hanno bisogno di "oggi" vero, non di un giorno qualsiasi
+// del mese: il filtro si misura rispetto al giorno corrente.
+private fun oggi(): LocalDate = LocalDate.now()
 
 private fun giornoDelMesePrecedente(giorno: Int): LocalDate =
     YearMonth.now().minusMonths(1).atDay(giorno)

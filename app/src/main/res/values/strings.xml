@@ -20,11 +20,25 @@
     <string name="titolo_spese">Spese</string>
     <string name="saldo_attuale">Saldo attuale</string>
     <string name="addebiti_del_mese">Addebiti di questo mese</string>
+    <string name="addebiti_di_oggi">Addebiti di oggi</string>
+    <string name="addebiti_della_settimana">Addebiti di questa settimana</string>
+    <string name="addebiti_dell_anno">Addebiti di quest\'anno</string>
+    <!-- Il periodo su cui si guardano anello, cifre al centro e legenda. -->
+    <string name="periodo_titolo">Mostra le spese di</string>
+    <string name="periodo_giorno">Oggi</string>
+    <string name="periodo_settimana">Questa settimana</string>
+    <string name="periodo_mese">Questo mese</string>
+    <string name="periodo_anno">Quest\'anno</string>
+    <!-- Non e' un testo visibile: e' quello che legge il lettore di schermo
+         sul pulsante del calendario in alto a sinistra. -->
+    <string name="azione_cambia_periodo">Cambia periodo</string>
     <!-- %1$s = nome della categoria. Non e' un testo visibile: e' quello che
          legge il lettore di schermo toccando un'icona, che altrimenti sarebbe
          muta perche' il nome non e' scritto da nessuna parte. -->
     <string name="registra_in_categoria">Registra un addebito in %1$s</string>
-    <string name="non_usate_questo_mese">Non ancora usate questo mese</string>
+    <!-- Il periodo lo dice gia' l'etichetta sopra il cerchio: ripeterlo qui
+         costringerebbe a quattro varianti che direbbero la stessa cosa. -->
+    <string name="non_usate_questo_mese">Non ancora usate</string>
     <string name="azione_accredito">Accredito</string>
     <string name="azione_addebito">Addebito</string>
     <string name="giorno_oggi">Oggi</string>

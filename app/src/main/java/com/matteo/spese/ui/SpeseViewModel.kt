@@ -10,13 +10,16 @@ import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
 import com.matteo.spese.data.Movimento
 import com.matteo.spese.data.MovimentoDao
+import com.matteo.spese.data.Periodo
 import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.RicorrenzaDao
+import com.matteo.spese.data.contiene
 import com.matteo.spese.data.Tipo
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -26,7 +29,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
@@ -82,28 +84,31 @@ data class StatoConto(
     /** Entrate meno uscite, da sempre. E' il saldo del conto. */
     val saldoCentesimi: Long = 0,
     val giorni: List<GiornoDiMovimenti> = emptyList(),
-    /** Solo le USCITE del mese corrente, dalla categoria piu' costosa in giu'. */
-    val usciteDelMese: List<TotaleCategoria> = emptyList(),
+    /** Solo le USCITE del periodo scelto, dalla categoria piu' costosa in giu'. */
+    val usciteDelPeriodo: List<TotaleCategoria> = emptyList(),
     /**
      * Le stesse uscite, ma nell'ordine delle categorie invece che per importo.
      *
      * Le usa il grafico: se le fette seguissero la classifica, cambierebbero
      * posto sul cerchio a ogni spesa registrata, e con loro le icone. Nella
-     * legenda invece la classifica serve, ed e' li' che si usa usciteDelMese.
+     * legenda invece la classifica serve, ed e' li' che si usa usciteDelPeriodo.
      */
     val usciteInOrdine: List<TotaleCategoria> = emptyList(),
-    /** Categorie in cui questo mese non e' uscito nulla: non hanno una fetta. */
+    /** Categorie in cui nel periodo non e' uscito nulla: non hanno una fetta. */
     val categorieSenzaUscite: List<Categoria> = emptyList(),
-    val totaleUsciteMese: Long = 0,
+    val totaleUscitePeriodo: Long = 0,
     /**
-     * Gli accrediti di questo mese. Sta accanto alle uscite al centro
-     * dell'anello: sono due grandezze dello stesso periodo, mentre il saldo
-     * viene da sempre ed e' un'altra cosa.
+     * Gli accrediti del periodo. Sta accanto alle uscite al centro dell'anello:
+     * sono due grandezze dello stesso arco di tempo, mentre il saldo viene da
+     * sempre ed e' un'altra cosa. E' anche il motivo per cui il saldo non
+     * segue il filtro: cambiare periodo non cambia quanto hai sul conto.
      */
-    val totaleAccreditiMese: Long = 0,
+    val totaleAccreditiPeriodo: Long = 0,
     /** Serve al form per far scegliere la categoria. */
     val categorie: List<Categoria> = emptyList(),
-    val oggi: LocalDate = LocalDate.now()
+    val oggi: LocalDate = LocalDate.now(),
+    /** L'arco di tempo che l'anello, le cifre al centro e la legenda mostrano. */
+    val periodo: Periodo = Periodo.MESE
 )
 
 /**
@@ -122,14 +127,23 @@ class SpeseViewModel(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
 
+    /**
+     * Il periodo scelto. E' un flusso e non un semplice campo perche' deve
+     * rientrare nel calcolo dello stato come qualunque altra sorgente: cosi'
+     * cambiarlo ricalcola anello e legenda per la stessa strada dei dati veri,
+     * senza un secondo meccanismo che li aggiorna.
+     */
+    private val periodoScelto = MutableStateFlow(Periodo.MESE)
+
     val stato: StateFlow<StatoConto> =
         combine(
             movimentoDao.osservaTutti(),
             categoriaDao.osservaTutte(),
             ricorrenzaDao.osservaTutte(),
-            giornoCorrente()
-        ) { movimenti, categorie, ricorrenze, oggi ->
-            calcola(movimenti, categorie, ricorrenze, oggi)
+            giornoCorrente(),
+            periodoScelto
+        ) { movimenti, categorie, ricorrenze, oggi, periodo ->
+            calcola(movimenti, categorie, ricorrenze, oggi, periodo)
         }
             // I raggruppamenti e le somme girano su un thread di lavoro.
             // flowOn agisce all'indietro: tocca tutto cio' che sta SOPRA di lui.
@@ -163,30 +177,30 @@ class SpeseViewModel(
         movimenti: List<Movimento>,
         categorie: List<Categoria>,
         ricorrenze: List<Ricorrenza>,
-        oggi: LocalDate
+        oggi: LocalDate,
+        periodo: Periodo
     ): StatoConto {
-        val meseCorrente = YearMonth.from(oggi)
         val zona = ZoneId.systemDefault()
 
         // Una sola conversione da millis a data per movimento, riusata sia per
-        // la lista sia per il filtro del mese.
+        // la lista sia per il filtro del periodo.
         val perGiorno = movimenti.groupBy { movimento ->
             Instant.ofEpochMilli(movimento.data).atZone(zona).toLocalDate()
         }
 
-        val delMese = perGiorno
-            .filterKeys { YearMonth.from(it) == meseCorrente }
+        val delPeriodo = perGiorno
+            .filterKeys { periodo.contiene(it, oggi) }
             .values
             .flatten()
 
-        val usciteDelMese = delMese.filter { it.tipo == Tipo.USCITA }
+        val usciteDelPeriodo = delPeriodo.filter { it.tipo == Tipo.USCITA }
 
         // Indice per id: senza, per ogni gruppo si riscorrerebbe tutta la lista
         // delle categorie.
         val categoriaPerId = categorie.associateBy { it.id }
         val ricorrenzaPerId = ricorrenze.associateBy { it.id }
 
-        val totaliPerCategoria = usciteDelMese
+        val totaliPerCategoria = usciteDelPeriodo
             .groupBy { it.categoriaId }
             .mapNotNull { (categoriaId, movimentiCategoria) ->
                 // Le uscite senza categoria (o con una categoria cancellata)
@@ -214,15 +228,16 @@ class SpeseViewModel(
                     nettoCentesimi = delGiorno.sumOf { it.conSegno() }
                 )
             },
-            usciteDelMese = totaliPerCategoria.sortedByDescending { it.totaleCentesimi },
+            usciteDelPeriodo = totaliPerCategoria.sortedByDescending { it.totaleCentesimi },
             usciteInOrdine = totaliPerCategoria.sortedBy { it.categoria.ordine },
             categorieSenzaUscite = categorie.filterNot { it.id in conUscite },
-            totaleUsciteMese = usciteDelMese.sumOf { it.importoCentesimi },
-            totaleAccreditiMese = delMese
+            totaleUscitePeriodo = usciteDelPeriodo.sumOf { it.importoCentesimi },
+            totaleAccreditiPeriodo = delPeriodo
                 .filter { it.tipo == Tipo.ENTRATA }
                 .sumOf { it.importoCentesimi },
             categorie = categorie,
-            oggi = oggi
+            oggi = oggi,
+            periodo = periodo
         )
     }
 
@@ -281,6 +296,17 @@ class SpeseViewModel(
                 )
             )
         }
+    }
+
+    /**
+     * Cambia l'arco di tempo mostrato da anello, cifre al centro e legenda.
+     *
+     * Non tocca l'elenco delle operazioni, che resta completo: il filtro serve a
+     * capire quanto si e' speso, non a nascondere righe. Un elenco che si
+     * accorcia scegliendo "oggi" sembrerebbe che le altre siano sparite.
+     */
+    fun cambiaPeriodo(periodo: Periodo) {
+        periodoScelto.value = periodo
     }
 
     fun elimina(movimento: Movimento) {

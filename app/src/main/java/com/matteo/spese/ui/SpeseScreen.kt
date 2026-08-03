@@ -22,21 +22,28 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Card
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -61,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -69,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.matteo.spese.R
 import com.matteo.spese.data.Categoria
+import com.matteo.spese.data.Periodo
 import com.matteo.spese.data.Tipo
 import com.matteo.spese.data.formattaEuro
 import kotlinx.coroutines.delay
@@ -138,6 +147,7 @@ fun SpeseScreen(
     // una fotografia scaduta, mentre l'id ripesca sempre quella vera dallo stato.
     var idInModifica by rememberSaveable { mutableStateOf<Long?>(null) }
     var idInDettaglio by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selettorePeriodo by rememberSaveable { mutableStateOf(false) }
 
     val voceCon: (Long?) -> VoceMovimento? = { id ->
         if (id == null) null
@@ -226,9 +236,20 @@ fun SpeseScreen(
     BottomSheetScaffold(
         scaffoldState = statoPannello,
         topBar = {
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 title = {
                     Text(stringResource(R.string.titolo_spese), fontWeight = FontWeight.SemiBold)
+                },
+                navigationIcon = {
+                    // Il periodo si cambia da qui o dall'etichetta sopra il
+                    // cerchio: due strade per la stessa cosa, una sempre nello
+                    // stesso posto e una accanto ai numeri che governa.
+                    IconButton(onClick = { selettorePeriodo = true }) {
+                        Icon(
+                            Icons.Default.DateRange,
+                            contentDescription = stringResource(R.string.azione_cambia_periodo)
+                        )
+                    }
                 },
                 actions = {
                     IconButton(onClick = onImpostazioni) {
@@ -268,14 +289,23 @@ fun SpeseScreen(
         ) {
             Spacer(Modifier.weight(1f))
 
-            // Il grafico c'e' sempre, anche a mese vuoto: le sue icone sono il
-            // modo principale per registrare una spesa, quindi nasconderle
+            // Dice cosa sono i numeri dentro l'anello, e li' sotto e' l'unico
+            // posto in cui non puo' essere frainteso. Senza, "450 €" non
+            // direbbe se e' di oggi o dell'anno.
+            EtichettaPeriodo(
+                periodo = stato.periodo,
+                onClick = { selettorePeriodo = true }
+            )
+            Spacer(Modifier.height(8.dp))
+
+            // Il grafico c'e' sempre, anche a periodo vuoto: le sue icone sono
+            // il modo principale per registrare una spesa, quindi nasconderle
             // quando non c'e' ancora nulla renderebbe la schermata inutilizzabile
             // proprio nel momento in cui serve di piu'.
             GraficoCategorie(
                 uscite = stato.usciteInOrdine,
-                totaleUsciteCentesimi = stato.totaleUsciteMese,
-                totaleAccreditiCentesimi = stato.totaleAccreditiMese,
+                totaleUsciteCentesimi = stato.totaleUscitePeriodo,
+                totaleAccreditiCentesimi = stato.totaleAccreditiPeriodo,
                 onCategoria = apriUscitaIn
             )
 
@@ -325,6 +355,17 @@ fun SpeseScreen(
         )
     }
 
+    if (selettorePeriodo) {
+        SelettorePeriodo(
+            scelto = stato.periodo,
+            onScelta = {
+                vm.cambiaPeriodo(it)
+                selettorePeriodo = false
+            },
+            onChiudi = { selettorePeriodo = false }
+        )
+    }
+
     voceCon(idInModifica)?.let { voce ->
         NuovoMovimentoSheet(
             tipo = voce.movimento.tipo,
@@ -337,6 +378,106 @@ fun SpeseScreen(
             }
         )
     }
+}
+
+/**
+ * Il periodo in corso, da toccare per cambiarlo.
+ *
+ * Ha la forma di una pillola e non di un testo semplice apposta: un testo
+ * cliccabile che sembra un testo non lo tocca nessuno. La freccia in giu' e' la
+ * seconda cosa che lo dice.
+ */
+@Composable
+private fun EtichettaPeriodo(periodo: Periodo, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            stringResource(etichettaDi(periodo)),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Icon(
+            Icons.Default.ArrowDropDown,
+            // Il testo accanto dice gia' di che si tratta; l'azione la
+            // annuncia il pulsante nella barra in alto.
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+/**
+ * La scelta del periodo.
+ *
+ * Un foglio dal basso e non un menu a tendina: il menu si aprirebbe attaccato a
+ * chi lo ha chiamato, e qui i chiamanti sono due in posti diversi dello schermo.
+ * Cosi' la scelta e' sempre la stessa, e arriva sempre da dove arriva il pollice.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelettorePeriodo(
+    scelto: Periodo,
+    onScelta: (Periodo) -> Unit,
+    onChiudi: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onChiudi) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 32.dp)
+                .selectableGroup()
+        ) {
+            Text(
+                stringResource(R.string.periodo_titolo),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 20.dp, bottom = 8.dp)
+            )
+            Periodo.entries.forEach { periodo ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .selectable(
+                            selected = periodo == scelto,
+                            role = Role.RadioButton,
+                            onClick = { onScelta(periodo) }
+                        )
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = periodo == scelto, onClick = null)
+                    Text(
+                        stringResource(etichettaDi(periodo)),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(start = 16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Il nome di ogni periodo. `when` e non mappa: vedi etichettaDi(tema). */
+internal fun etichettaDi(periodo: Periodo): Int = when (periodo) {
+    Periodo.GIORNO -> R.string.periodo_giorno
+    Periodo.SETTIMANA -> R.string.periodo_settimana
+    Periodo.MESE -> R.string.periodo_mese
+    Periodo.ANNO -> R.string.periodo_anno
+}
+
+/** Il titolo della legenda, che deve seguire il periodo scelto. */
+internal fun titoloLegendaDi(periodo: Periodo): Int = when (periodo) {
+    Periodo.GIORNO -> R.string.addebiti_di_oggi
+    Periodo.SETTIMANA -> R.string.addebiti_della_settimana
+    Periodo.MESE -> R.string.addebiti_del_mese
+    Periodo.ANNO -> R.string.addebiti_dell_anno
 }
 
 /**
@@ -411,9 +552,13 @@ private fun PannelloNumeri(
             if (stato.giorni.isEmpty()) {
                 item(key = "vuoto") { MessaggioVuoto() }
             } else {
-                if (stato.usciteDelMese.isNotEmpty()) {
+                if (stato.usciteDelPeriodo.isNotEmpty()) {
                     item(key = "legenda") {
-                        LegendaUscite(stato.usciteDelMese, stato.totaleUsciteMese)
+                        LegendaUscite(
+                            uscite = stato.usciteDelPeriodo,
+                            totaleCentesimi = stato.totaleUscitePeriodo,
+                            titolo = titoloLegendaDi(stato.periodo)
+                        )
                     }
                 }
 
@@ -500,7 +645,11 @@ private fun CategorieSenzaSpese(
  * Niente barre proporzionali, quelle ormai le fa il grafico.
  */
 @Composable
-private fun LegendaUscite(uscite: List<TotaleCategoria>, totaleCentesimi: Long) {
+private fun LegendaUscite(
+    uscite: List<TotaleCategoria>,
+    totaleCentesimi: Long,
+    titolo: Int
+) {
     val scuro = sfondoScuro()
 
     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
@@ -513,7 +662,7 @@ private fun LegendaUscite(uscite: List<TotaleCategoria>, totaleCentesimi: Long) 
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    stringResource(R.string.addebiti_del_mese),
+                    stringResource(titolo),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
