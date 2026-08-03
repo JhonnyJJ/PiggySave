@@ -1,6 +1,7 @@
 package com.matteo.spese.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.BottomSheetScaffold
@@ -132,6 +134,18 @@ fun SpeseScreen(
     var formTipo by rememberSaveable { mutableStateOf<Tipo?>(null) }
     var formCategoriaId by rememberSaveable { mutableStateOf<Long?>(null) }
 
+    // Gli id, e non le voci intere: dopo un salvataggio la voce vecchia sarebbe
+    // una fotografia scaduta, mentre l'id ripesca sempre quella vera dallo stato.
+    var idInModifica by rememberSaveable { mutableStateOf<Long?>(null) }
+    var idInDettaglio by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    val voceCon: (Long?) -> VoceMovimento? = { id ->
+        if (id == null) null
+        else stato.giorni.firstNotNullOfOrNull { gruppo ->
+            gruppo.voci.firstOrNull { it.movimento.id == id }
+        }
+    }
+
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -234,7 +248,9 @@ fun SpeseScreen(
             PannelloNumeri(
                 stato = stato,
                 altezza = altezzaPannello,
-                onElimina = eliminaConAnnulla
+                onElimina = eliminaConAnnulla,
+                onModifica = { idInModifica = it.movimento.id },
+                onDettaglio = { idInDettaglio = it.movimento.id }
             )
         },
         snackbarHost = { SnackbarHost(snackbarHost) }
@@ -291,6 +307,36 @@ fun SpeseScreen(
             }
         )
     }
+
+    voceCon(idInDettaglio)?.let { voce ->
+        DettaglioMovimentoSheet(
+            voce = voce,
+            onChiudi = { idInDettaglio = null },
+            onModifica = {
+                // Prima si chiude il dettaglio, poi si apre la modifica: due
+                // fogli aperti insieme si accavallerebbero.
+                idInDettaglio = null
+                idInModifica = voce.movimento.id
+            },
+            onElimina = {
+                idInDettaglio = null
+                eliminaConAnnulla(voce)
+            }
+        )
+    }
+
+    voceCon(idInModifica)?.let { voce ->
+        NuovoMovimentoSheet(
+            tipo = voce.movimento.tipo,
+            categorie = stato.categorie,
+            esistente = voce.movimento,
+            onChiudi = { idInModifica = null },
+            onSalva = { centesimi, categoriaId, nota, data ->
+                vm.modifica(voce.movimento, centesimi, categoriaId, nota, data)
+                idInModifica = null
+            }
+        )
+    }
 }
 
 /**
@@ -308,7 +354,9 @@ fun SpeseScreen(
 private fun PannelloNumeri(
     stato: StatoConto,
     altezza: Dp,
-    onElimina: (VoceMovimento) -> Unit
+    onElimina: (VoceMovimento) -> Unit,
+    onModifica: (VoceMovimento) -> Unit,
+    onDettaglio: (VoceMovimento) -> Unit
 ) {
     Column(
         Modifier
@@ -377,7 +425,12 @@ private fun PannelloNumeri(
                     // La 'key' e' importante: dice a Compose quale riga e' quale.
                     // Senza, cancellando un elemento le animazioni impazziscono.
                     items(gruppo.voci, key = { it.movimento.id }) { voce ->
-                        RigaMovimento(voce = voce, onElimina = { onElimina(voce) })
+                        RigaMovimento(
+                            voce = voce,
+                            onElimina = { onElimina(voce) },
+                            onModifica = { onModifica(voce) },
+                            onDettaglio = { onDettaglio(voce) }
+                        )
                     }
                 }
             }
@@ -537,19 +590,43 @@ private fun IntestazioneGiorno(giorno: LocalDate, netto: Long, oggi: LocalDate) 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RigaMovimento(voce: VoceMovimento, onElimina: () -> Unit) {
+private fun RigaMovimento(
+    voce: VoceMovimento,
+    onElimina: () -> Unit,
+    onModifica: () -> Unit,
+    onDettaglio: () -> Unit
+) {
 
     val statoSwipe = rememberSwipeToDismissBoxState()
+    val scopeRiga = rememberCoroutineScope()
 
-    // L'eliminazione va fatta qui, non dentro confirmValueChange.
+    // Le azioni vanno fatte qui, non dentro confirmValueChange.
     // Quella funzione serve a Compose per chiedere "accetto questo swipe?"
     // mentre il dito e' ancora sullo schermo, e puo' essere invocata piu' volte
-    // durante il gesto: e' il posto sbagliato per un'azione che cancella dati.
+    // durante il gesto: e' il posto sbagliato per un'azione che tocca i dati.
     // LaunchedEffect invece parte una volta sola, quando currentValue cambia
     // davvero, cioe' a gesto concluso e animazione finita.
     LaunchedEffect(statoSwipe.currentValue) {
-        if (statoSwipe.currentValue == SwipeToDismissBoxValue.EndToStart) {
-            onElimina()
+        when (statoSwipe.currentValue) {
+            SwipeToDismissBoxValue.EndToStart -> onElimina()
+
+            // Trascinando a destra la riga NON deve sparire: aprire un form non
+            // e' eliminare, e la riga e' ancora li'. Va quindi rimessa a posto
+            // a mano, perche' SwipeToDismissBox la lascia dov'e'.
+            //
+            // snapTo e non reset(): reset() torna indietro con un'animazione,
+            // e quell'animazione sull'emulatore non arrivava mai in fondo — la
+            // riga restava scostata, con la matita ferma a schermo, anche
+            // lanciandola da uno scope che non viene annullato. snapTo e'
+            // istantaneo e non ha niente da farsi interrompere. Non si perde
+            // nemmeno niente: in quel momento il form copre gia' lo schermo,
+            // quindi l'animazione non la vedrebbe nessuno.
+            SwipeToDismissBoxValue.StartToEnd -> {
+                onModifica()
+                scopeRiga.launch { statoSwipe.snapTo(SwipeToDismissBoxValue.Settled) }
+            }
+
+            SwipeToDismissBoxValue.Settled -> Unit
         }
     }
 
@@ -557,28 +634,51 @@ private fun RigaMovimento(voce: VoceMovimento, onElimina: () -> Unit) {
     val colore = voce.categoria?.coloreSu(sfondoScuro())
         ?: MaterialTheme.colorScheme.onSurfaceVariant
 
+    // I due sfondi dicono cosa succede lasciando andare, e vanno letti mentre il
+    // dito e' ancora sullo schermo: per questo dipendono dalla direzione in
+    // corso e non dal risultato.
+    val versoDestra = statoSwipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+
     SwipeToDismissBox(
         state = statoSwipe,
-        enableDismissFromStartToEnd = false,   // si cancella solo trascinando a sinistra
         backgroundContent = {
             Box(
                 Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.errorContainer)
+                    .background(
+                        if (versoDestra) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer
+                        }
+                    )
                     .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd
+                contentAlignment = if (versoDestra) {
+                    Alignment.CenterStart
+                } else {
+                    Alignment.CenterEnd
+                }
             ) {
                 Icon(
-                    Icons.Default.Delete,
-                    contentDescription = stringResource(R.string.azione_elimina),
-                    tint = MaterialTheme.colorScheme.onErrorContainer
+                    if (versoDestra) Icons.Default.Edit else Icons.Default.Delete,
+                    contentDescription = stringResource(
+                        if (versoDestra) R.string.azione_modifica
+                        else R.string.azione_elimina
+                    ),
+                    tint = if (versoDestra) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    }
                 )
             }
         }
     ) {
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onDettaglio),
             shape = RoundedCornerShape(12.dp)
         ) {
             Row(

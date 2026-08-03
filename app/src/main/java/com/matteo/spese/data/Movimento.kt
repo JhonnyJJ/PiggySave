@@ -64,5 +64,17 @@ data class Movimento(
     val nota: String = "",
 
     /** Data del movimento come epoch millis. */
-    val data: Long = System.currentTimeMillis()
+    val data: Long = System.currentTimeMillis(),
+
+    /**
+     * La regola che ha generato questa operazione, se non l'ha scritta l'utente.
+     *
+     * DELIBERATAMENTE senza foreign key, a differenza di categoriaId. Con
+     * ON DELETE SET NULL, eliminare la ricorrenza azzererebbe questo campo su
+     * tutte le operazioni gia' generate, cioe' cancellerebbe esattamente
+     * l'informazione che serve tenere: che quei soldi non li hai scritti tu.
+     * Meglio un id che punta a una regola non piu' esistente, che il dettaglio
+     * sa gestire dicendo "generata da una ricorrenza" senza nominarla.
+     */
+    val ricorrenzaId: Long? = null
 )

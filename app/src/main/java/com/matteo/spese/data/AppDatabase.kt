@@ -177,9 +177,29 @@ val MIGRAZIONE_2_3 = object : Migration(2, 3) {
     }
 }
 
+/**
+ * Versione 3 -> 4: un movimento ricorda da quale ricorrenza e' nato.
+ *
+ * ALTER TABLE ADD COLUMN e non la ricostruzione della tabella: aggiungere una
+ * colonna nullable in fondo e' l'unico caso in cui SQLite lo permette davvero,
+ * ed e' anche l'unico modo di non toccare le righe esistenti.
+ *
+ * Quelle restano con NULL, cioe' "scritta a mano". Per le operazioni nate
+ * davvero a mano e' esatto; per le poche generate mentre esisteva la versione 3
+ * e' una piccola bugia, ma il collegamento non era registrato da nessuna parte
+ * e ricostruirlo a indovinare (stesso importo, stessa categoria) attribuirebbe
+ * origini sbagliate. Meglio dire "non lo so" che dire una cosa falsa con
+ * sicurezza.
+ */
+val MIGRAZIONE_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `movimenti` ADD COLUMN `ricorrenzaId` INTEGER")
+    }
+}
+
 @Database(
     entities = [Movimento::class, Categoria::class, Ricorrenza::class],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(Convertitori::class)
@@ -202,7 +222,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "spese.db"
                 )
-                    .addMigrations(MIGRAZIONE_1_2, MIGRAZIONE_2_3)
+                    .addMigrations(MIGRAZIONE_1_2, MIGRAZIONE_2_3, MIGRAZIONE_3_4)
                     // Su un'installazione nuova la migrazione non gira mai:
                     // Room crea le tabelle vuote e basta. Senza questo callback
                     // l'utente aprirebbe l'app senza nemmeno una categoria.

@@ -53,6 +53,11 @@
     <string name="data_scelta">Data: %1$s</string>
     <string name="azione_salva">Salva</string>
     <string name="azione_ok">OK</string>
+    <string name="azione_modifica">Modifica</string>
+    <string name="modifica_operazione">Modifica operazione</string>
+    <!-- %1$s = la cadenza in minuscolo, es. "ogni mese". -->
+    <string name="generata_da">Registrata da sola: si ripete %1$s</string>
+    <string name="generata_da_regola_sparita">Registrata da sola da una ricorrenza che non c\'è più</string>
 
     <!-- Impostazioni -->
     <string name="titolo_impostazioni">Impostazioni</string>

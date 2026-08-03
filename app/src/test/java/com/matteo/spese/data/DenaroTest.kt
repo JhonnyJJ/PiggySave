@@ -109,4 +109,26 @@ class DenaroTest {
             assertEquals(centesimi, parseImportoInCentesimi(testo.replace(".", "")))
         }
     }
+
+    @Test
+    fun `il formato del campo importo torna indietro senza ritocchi`() {
+        // Questo e' il giro che fa la modifica di un'operazione: centesimi ->
+        // testo dentro il campo -> centesimi al salvataggio. Deve tornare al
+        // punto di partenza cosi' com'e', senza che il chiamante debba togliere
+        // punti o simboli, altrimenti aprire un'operazione e risalvarla senza
+        // toccare niente ne cambierebbe l'importo.
+        listOf(0L, 5L, 99L, 1250L, 123456L, 99_999_999L).forEach { centesimi ->
+            assertEquals(centesimi, parseImportoInCentesimi(centesimi.perIlCampoImporto()))
+        }
+    }
+
+    @Test
+    fun `il campo importo non usa il separatore delle migliaia`() {
+        // 123456 centesimi = 1234,56 euro. Con il punto delle migliaia il campo
+        // mostrerebbe "1.234,56", che parseImportoInCentesimi non sa leggere:
+        // il pulsante Salva resterebbe spento su un importo mai toccato.
+        assertEquals("1234,56", 123456L.perIlCampoImporto())
+        assertEquals("0,05", 5L.perIlCampoImporto())
+        assertEquals("12,50", 1250L.perIlCampoImporto())
+    }
 }

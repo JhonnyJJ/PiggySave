@@ -4,6 +4,9 @@ import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
 import com.matteo.spese.data.Movimento
 import com.matteo.spese.data.MovimentoDao
+import com.matteo.spese.data.Frequenza
+import com.matteo.spese.data.Ricorrenza
+import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.Tipo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -310,7 +313,7 @@ class SpeseViewModelTest {
     @Test
     fun `registrare un'entrata non le attacca una categoria di spesa`() = runTest(dispatcher) {
         val movimenti = MovimentiFinti()
-        val vm = SpeseViewModel(movimenti, CategorieFinte(), dispatcher)
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
 
         vm.registra(
             importoCentesimi = 50_000,
@@ -327,11 +330,124 @@ class SpeseViewModelTest {
         assertEquals(0L, creato.id)         // id 0 = "l'id lo decidi tu, Room"
     }
 
+    // --- modifica ---
+
+    @Test
+    fun `modificare cambia i campi lasciando stare l'id`() = runTest(dispatcher) {
+        val originale = uscita(id = 7, centesimi = 1_000, giorno = giornoDelMese(4), categoria = CASA)
+        val movimenti = MovimentiFinti(listOf(originale))
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
+
+        vm.modifica(
+            originale = originale,
+            importoCentesimi = 2_500,
+            categoriaId = SVAGO.id,
+            nota = "  corretto  ",
+            data = originale.data
+        )
+        runCurrent()
+
+        val dopo = movimenti.righe.value.single()
+        // Stesso id: e' una correzione, non una riga nuova. Se cambiasse,
+        // sarebbe come l'errore che ripristina() serviva a evitare.
+        assertEquals(7L, dopo.id)
+        assertEquals(2_500L, dopo.importoCentesimi)
+        assertEquals(SVAGO.id, dopo.categoriaId)
+        assertEquals("corretto", dopo.nota)
+        assertEquals(1, movimenti.righe.value.size)
+    }
+
+    @Test
+    fun `modificare un accredito non gli attacca una categoria`() = runTest(dispatcher) {
+        val originale = entrata(id = 3, centesimi = 10_000, giorno = giornoDelMese(1))
+        val movimenti = MovimentiFinti(listOf(originale))
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
+
+        vm.modifica(originale, 20_000, CASA.id, "", originale.data)
+        runCurrent()
+
+        // Come in registra(): una categoria su un accredito lo farebbe comparire
+        // nel grafico delle uscite.
+        assertNull(movimenti.righe.value.single().categoriaId)
+    }
+
+    @Test
+    fun `correggere un'operazione generata non le fa dimenticare da dove viene`() =
+        runTest(dispatcher) {
+            val generata = uscita(
+                id = 9, centesimi = 80_000, giorno = giornoDelMese(1), categoria = CASA
+            ).copy(ricorrenzaId = 1)
+            val movimenti = MovimentiFinti(listOf(generata))
+            val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
+
+            vm.modifica(generata, 85_000, CASA.id, "aumento", generata.data)
+            runCurrent()
+
+            // Correggere l'importo di un affitto non lo trasforma in una spesa
+            // scritta a mano: il dettaglio deve continuare a dire da dove viene.
+            assertEquals(1L, movimenti.righe.value.single().ricorrenzaId)
+        }
+
+    // --- origine ---
+
+    @Test
+    fun `una voce sa da quale ricorrenza e' nata`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                uscita(id = 1, centesimi = 80_000, giorno = giornoDelMese(1), categoria = CASA)
+                    .copy(ricorrenzaId = 42)
+            )
+        )
+        val vm = SpeseViewModel(
+            movimenti,
+            CategorieFinte(),
+            RicorrenzeFinte(listOf(AFFITTO)),
+            dispatcher
+        )
+        backgroundScope.launch { vm.stato.collect { } }
+        runCurrent()
+
+        val voce = vm.stato.value.giorni.single().voci.single()
+        assertEquals(AFFITTO, voce.ricorrenza)
+    }
+
+    @Test
+    fun `se la regola e' stata eliminata la voce resta senza, ma l'id no`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(
+                listOf(
+                    uscita(id = 1, centesimi = 80_000, giorno = giornoDelMese(1), categoria = CASA)
+                        .copy(ricorrenzaId = 42)
+                )
+            )
+
+            // Nessuna ricorrenza in tabella: la regola e' stata eliminata.
+            val voce = statoDi(movimenti).giorni.single().voci.single()
+
+            assertNull(voce.ricorrenza)
+            // L'id resta: e' cio' che permette al dettaglio di dire "generata da
+            // una ricorrenza che non c'e' piu'" invece di far passare
+            // l'operazione per scritta a mano.
+            assertEquals(42L, voce.movimento.ricorrenzaId)
+        }
+
+    @Test
+    fun `un'operazione scritta a mano non ha nessuna origine`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(uscita(id = 1, centesimi = 1_000, giorno = giornoDelMese(1), categoria = CASA))
+        )
+
+        val voce = statoDi(movimenti).giorni.single().voci.single()
+
+        assertNull(voce.movimento.ricorrenzaId)
+        assertNull(voce.ricorrenza)
+    }
+
     @Test
     fun `ripristina rimette il movimento con lo stesso id`() = runTest(dispatcher) {
         val originale = uscita(id = 7, centesimi = 1_234, giorno = giornoDelMese(4), categoria = CASA)
         val movimenti = MovimentiFinti(listOf(originale))
-        val vm = SpeseViewModel(movimenti, CategorieFinte(), dispatcher)
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
 
         vm.elimina(originale)
         runCurrent()
@@ -362,7 +478,7 @@ class SpeseViewModelTest {
      * risveglia a ogni mezzanotte e non finisce mai.
      */
     private fun TestScope.statoDi(movimenti: MovimentoDao): StatoConto {
-        val vm = SpeseViewModel(movimenti, CategorieFinte(), dispatcher)
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
         backgroundScope.launch { vm.stato.collect { } }
         runCurrent()
         return vm.stato.value
@@ -387,8 +503,39 @@ class SpeseViewModelTest {
             righe.update { it + movimento }
         }
 
+        override suspend fun aggiorna(movimento: Movimento) {
+            righe.update { lista -> lista.map { if (it.id == movimento.id) movimento else it } }
+        }
+
         override suspend fun elimina(movimento: Movimento) {
             righe.update { lista -> lista.filterNot { it.id == movimento.id } }
+        }
+    }
+
+    /**
+     * Il DAO delle ricorrenze: al ViewModel serve solo per risolvere da quale
+     * regola viene un'operazione. Quasi tutti i test non ne hanno nessuna.
+     */
+    private class RicorrenzeFinte(iniziali: List<Ricorrenza> = emptyList()) : RicorrenzaDao {
+
+        val righe = MutableStateFlow(iniziali)
+
+        override fun osservaTutte(): Flow<List<Ricorrenza>> = righe
+
+        override suspend fun scaduteAl(giorno: Long): List<Ricorrenza> =
+            righe.value.filter { it.attiva && it.prossimoGiorno <= giorno }
+
+        override suspend fun inserisci(ricorrenza: Ricorrenza): Long {
+            righe.update { it + ricorrenza }
+            return ricorrenza.id
+        }
+
+        override suspend fun aggiorna(ricorrenza: Ricorrenza) {
+            righe.update { lista -> lista.map { if (it.id == ricorrenza.id) ricorrenza else it } }
+        }
+
+        override suspend fun elimina(ricorrenza: Ricorrenza) {
+            righe.update { lista -> lista.filterNot { it.id == ricorrenza.id } }
         }
     }
 
@@ -433,6 +580,15 @@ private val SVAGO = Categoria(
 )
 private val SALUTE = Categoria(
     id = 3, nome = "Salute", icona = "salute", coloreArgb = 0xFFC62828.toInt(), ordine = 2
+)
+
+private val AFFITTO = Ricorrenza(
+    id = 42,
+    importoCentesimi = 80_000,
+    tipo = Tipo.USCITA,
+    categoriaId = 1,
+    frequenza = Frequenza.MENSILE,
+    prossimoGiorno = 20_700
 )
 
 private fun giornoDelMese(giorno: Int): LocalDate = YearMonth.now().atDay(giorno)

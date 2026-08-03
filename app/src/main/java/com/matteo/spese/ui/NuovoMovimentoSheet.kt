@@ -37,8 +37,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.matteo.spese.R
 import com.matteo.spese.data.Categoria
+import com.matteo.spese.data.Movimento
 import com.matteo.spese.data.Tipo
 import com.matteo.spese.data.parseImportoInCentesimi
+import com.matteo.spese.data.perIlCampoImporto
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -48,11 +50,13 @@ import java.util.Locale
 private val formatoData = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ITALY)
 
 /**
- * Il form di inserimento, uguale per entrate e uscite salvo due dettagli: il
+ * Il form di un'operazione, uguale per entrate e uscite salvo due dettagli: il
  * titolo e la scelta della categoria, che per un'entrata non ha senso.
  *
- * Un form solo invece di due schermate quasi identiche: se domani si aggiunge
- * un campo, si aggiunge una volta sola.
+ * Lo stesso form serve a crearne una e a modificarne una esistente. `esistente`
+ * null vuol dire "nuova"; altrimenti i campi partono dai suoi valori. Un form
+ * solo invece di due quasi identici: se domani si aggiunge un campo, si aggiunge
+ * una volta sola.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,6 +65,8 @@ fun NuovoMovimentoSheet(
     categorie: List<Categoria>,
     /** Gia' scelta quando il form lo apre un'icona del grafico. */
     categoriaIniziale: Long? = null,
+    /** L'operazione da modificare, oppure null per crearne una nuova. */
+    esistente: Movimento? = null,
     onChiudi: () -> Unit,
     onSalva: (centesimi: Long, categoriaId: Long?, nota: String, data: Long) -> Unit
 ) {
@@ -69,11 +75,19 @@ fun NuovoMovimentoSheet(
     val scuro = sfondoScuro()
 
     // rememberSaveable e non remember: se ruoti il telefono col form aperto,
-    // quello che hai gia' digitato non va perso.
-    var importo by rememberSaveable { mutableStateOf("") }
-    var nota by rememberSaveable { mutableStateOf("") }
-    var categoriaId by rememberSaveable { mutableStateOf(categoriaIniziale) }
-    var dataMillis by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
+    // quello che hai gia' digitato non va perso. La chiave sull'id fa ripartire
+    // i campi quando si apre un'operazione diversa, invece di lasciarli su
+    // quella di prima.
+    var importo by rememberSaveable(esistente?.id) {
+        mutableStateOf(esistente?.importoCentesimi?.perIlCampoImporto() ?: "")
+    }
+    var nota by rememberSaveable(esistente?.id) { mutableStateOf(esistente?.nota ?: "") }
+    var categoriaId by rememberSaveable(esistente?.id) {
+        mutableStateOf(esistente?.categoriaId ?: categoriaIniziale)
+    }
+    var dataMillis by rememberSaveable(esistente?.id) {
+        mutableStateOf(esistente?.data ?: System.currentTimeMillis())
+    }
     var calendarioAperto by rememberSaveable { mutableStateOf(false) }
 
     // La prima categoria e' preselezionata, ma solo finche' l'utente non tocca
@@ -97,7 +111,11 @@ fun NuovoMovimentoSheet(
         ) {
             Text(
                 stringResource(
-                    if (isUscita) R.string.nuovo_addebito else R.string.nuovo_accredito
+                    when {
+                        esistente != null -> R.string.modifica_operazione
+                        isUscita -> R.string.nuovo_addebito
+                        else -> R.string.nuovo_accredito
+                    }
                 ),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold

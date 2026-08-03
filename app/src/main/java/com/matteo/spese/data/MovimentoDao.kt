@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -22,6 +23,16 @@ interface MovimentoDao {
 
     @Insert
     suspend fun inserisci(movimento: Movimento)
+
+    /**
+     * Riscrive la riga con lo stesso id.
+     *
+     * Room la riconosce dalla chiave primaria: passare un movimento con id 0
+     * non aggiornerebbe niente e non darebbe nessun errore, il che e' il modo
+     * piu' silenzioso possibile di perdere una modifica.
+     */
+    @Update
+    suspend fun aggiorna(movimento: Movimento)
 
     @Delete
     suspend fun elimina(movimento: Movimento)

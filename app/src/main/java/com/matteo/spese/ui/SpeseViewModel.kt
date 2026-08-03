@@ -10,6 +10,8 @@ import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
 import com.matteo.spese.data.Movimento
 import com.matteo.spese.data.MovimentoDao
+import com.matteo.spese.data.Ricorrenza
+import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.Tipo
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +50,15 @@ import java.time.temporal.ChronoUnit
  */
 data class VoceMovimento(
     val movimento: Movimento,
-    val categoria: Categoria?
+    val categoria: Categoria?,
+    /**
+     * La regola che ha generato questa operazione, se c'e' ancora.
+     *
+     * Null in due casi diversi che la scheda di dettaglio distingue: l'utente
+     * l'ha scritta a mano (movimento.ricorrenzaId e' null), oppure veniva da una
+     * regola poi eliminata (l'id c'e' ma non punta piu' a niente).
+     */
+    val ricorrenza: Ricorrenza? = null
 )
 
 data class GiornoDiMovimenti(
@@ -108,6 +118,7 @@ data class StatoConto(
 class SpeseViewModel(
     private val movimentoDao: MovimentoDao,
     private val categoriaDao: CategoriaDao,
+    private val ricorrenzaDao: RicorrenzaDao,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
 
@@ -115,9 +126,10 @@ class SpeseViewModel(
         combine(
             movimentoDao.osservaTutti(),
             categoriaDao.osservaTutte(),
+            ricorrenzaDao.osservaTutte(),
             giornoCorrente()
-        ) { movimenti, categorie, oggi ->
-            calcola(movimenti, categorie, oggi)
+        ) { movimenti, categorie, ricorrenze, oggi ->
+            calcola(movimenti, categorie, ricorrenze, oggi)
         }
             // I raggruppamenti e le somme girano su un thread di lavoro.
             // flowOn agisce all'indietro: tocca tutto cio' che sta SOPRA di lui.
@@ -150,6 +162,7 @@ class SpeseViewModel(
     private fun calcola(
         movimenti: List<Movimento>,
         categorie: List<Categoria>,
+        ricorrenze: List<Ricorrenza>,
         oggi: LocalDate
     ): StatoConto {
         val meseCorrente = YearMonth.from(oggi)
@@ -171,6 +184,7 @@ class SpeseViewModel(
         // Indice per id: senza, per ogni gruppo si riscorrerebbe tutta la lista
         // delle categorie.
         val categoriaPerId = categorie.associateBy { it.id }
+        val ricorrenzaPerId = ricorrenze.associateBy { it.id }
 
         val totaliPerCategoria = usciteDelMese
             .groupBy { it.categoriaId }
@@ -193,7 +207,8 @@ class SpeseViewModel(
                     voci = delGiorno.map { movimento ->
                         VoceMovimento(
                             movimento = movimento,
-                            categoria = movimento.categoriaId?.let { categoriaPerId[it] }
+                            categoria = movimento.categoriaId?.let { categoriaPerId[it] },
+                            ricorrenza = movimento.ricorrenzaId?.let { ricorrenzaPerId[it] }
                         )
                     },
                     nettoCentesimi = delGiorno.sumOf { it.conSegno() }
@@ -238,6 +253,36 @@ class SpeseViewModel(
         }
     }
 
+    /**
+     * Riscrive un'operazione gia' registrata.
+     *
+     * Tiene id e ricorrenzaId di quella di partenza: il primo perche' altrimenti
+     * sarebbe un'altra riga (vedi ripristina), il secondo perche' correggere
+     * l'importo di un affitto non lo trasforma in una spesa scritta a mano.
+     *
+     * Il verso non si cambia: un addebito che diventa accredito e' quasi sempre
+     * un errore di chi tocca, non un'intenzione, e chi lo volesse davvero puo'
+     * eliminare e riscrivere.
+     */
+    fun modifica(
+        originale: Movimento,
+        importoCentesimi: Long,
+        categoriaId: Long?,
+        nota: String,
+        data: Long
+    ) {
+        viewModelScope.launch {
+            movimentoDao.aggiorna(
+                originale.copy(
+                    importoCentesimi = importoCentesimi,
+                    categoriaId = if (originale.tipo == Tipo.USCITA) categoriaId else null,
+                    nota = nota.trim(),
+                    data = data
+                )
+            )
+        }
+    }
+
     fun elimina(movimento: Movimento) {
         viewModelScope.launch { movimentoDao.elimina(movimento) }
     }
@@ -270,7 +315,7 @@ class SpeseViewModel(
                     this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
                 )
                 val db = AppDatabase.get(application)
-                SpeseViewModel(db.movimentoDao(), db.categoriaDao())
+                SpeseViewModel(db.movimentoDao(), db.categoriaDao(), db.ricorrenzaDao())
             }
         }
     }

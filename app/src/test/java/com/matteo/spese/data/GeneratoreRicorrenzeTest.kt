@@ -175,6 +175,10 @@ class GeneratoreRicorrenzeTest {
             righe.update { it + movimento }
         }
 
+        override suspend fun aggiorna(movimento: Movimento) {
+            righe.update { lista -> lista.map { if (it.id == movimento.id) movimento else it } }
+        }
+
         override suspend fun elimina(movimento: Movimento) {
             righe.update { lista -> lista.filterNot { it.id == movimento.id } }
         }

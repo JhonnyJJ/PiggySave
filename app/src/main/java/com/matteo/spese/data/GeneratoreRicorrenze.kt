@@ -72,7 +72,11 @@ class GeneratoreRicorrenze(
                             data = giorno.atTime(12, 0)
                                 .atZone(zona)
                                 .toInstant()
-                                .toEpochMilli()
+                                .toEpochMilli(),
+                            // Cosi' il dettaglio puo' dire da dove viene: un
+                            // addebito comparso da solo, senza questa riga,
+                            // sarebbe indistinguibile da uno scritto a mano.
+                            ricorrenzaId = corrente.id
                         )
                     )
                     ricorrenzaDao.aggiorna(avanzata)

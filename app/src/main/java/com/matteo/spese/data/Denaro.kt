@@ -12,6 +12,21 @@ fun Long.formattaEuro(): String =
     formatoEuro.format(BigDecimal(this).movePointLeft(2))
 
 /**
+ * 1234 -> "12,34". Senza simbolo e senza separatore delle migliaia.
+ *
+ * Serve a riempire il campo importo quando si modifica un'operazione, ed e'
+ * diverso da formattaEuro() apposta. Quello produce "1.234,56 €": rimesso nel
+ * campo, parseImportoInCentesimi lo trasforma in "1.234.56" (la virgola diventa
+ * punto) e non riesce a leggerlo, quindi restituisce null e il pulsante Salva
+ * resta spento su un importo che l'utente non ha nemmeno toccato.
+ *
+ * Il giro centesimi -> testo -> centesimi deve tornare al punto di partenza, e
+ * lo verifica un test.
+ */
+fun Long.perIlCampoImporto(): String =
+    BigDecimal(this).movePointLeft(2).toPlainString().replace('.', ',')
+
+/**
  * Quante cifre puo' avere la parte intera dell'importo.
  *
  * Serve a due cose. La prima: in centesimi l'importo diventa 100 volte piu'
