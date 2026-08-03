@@ -273,6 +273,35 @@ Il vincolo che le tiene insieme (`F_RAGGIO_ICONE + F_LATO_ICONA / 2 <= 0.5`, o
 le icone escono dal riquadro) lo verifica un test, perche' sforarlo non si vede
 finche' una categoria non finisce proprio in cima.
 
+### 19. Uno swipe che non elimina va rimesso a posto a mano
+
+`SwipeToDismissBox` non toglie niente da solo: sposta la riga e la lascia li'.
+Per l'eliminazione va bene, perche' la riga sparisce quando Room riemette la
+lista senza di lei. Per un'azione che NON elimina — a destra si apre la modifica
+— la riga resta scostata per sempre, con lo sfondo colorato a schermo.
+
+Va riportata al suo posto con
+`statoSwipe.snapTo(SwipeToDismissBoxValue.Settled)`, lanciato da un
+`rememberCoroutineScope()`.
+
+*Perche' snapTo e non reset():* `reset()` anima il ritorno, e quell'animazione
+sull'emulatore non arrivava mai in fondo, nemmeno lanciandola da uno scope che
+non viene annullato. `snapTo` e' istantaneo e non ha niente da farsi
+interrompere. Non si perde niente: in quel momento il form copre gia' lo
+schermo.
+
+### 20. Un'informazione che serve a ricostruire la storia non si cancella da sola
+
+`Movimento.ricorrenzaId` e' l'unico riferimento del progetto **senza** foreign
+key, ed e' voluto. Con `ON DELETE SET NULL`, come per `categoriaId`, eliminare
+una ricorrenza azzererebbe il campo su tutte le operazioni gia' generate: cioe'
+cancellerebbe proprio la cosa che si vuole sapere, che quei soldi non li hai
+scritti tu.
+
+Meglio un id che punta a una regola non piu' esistente: la schermata di
+dettaglio distingue i due casi (`ricorrenzaId` null = scritta a mano; id
+presente ma regola sparita = "generata da una ricorrenza che non c'e' piu'").
+
 ---
 
 ## Test

@@ -259,9 +259,53 @@ appunto perché è idempotente.
 
 ---
 
+## Sessione del 3 agosto 2026 — modificare e capire
+
+Le operazioni non si potevano modificare: era la cosa che mancava di più da due
+fette. Ora si può, in due modi, e toccando una riga si vede cosa c'è dietro.
+
+### I due gesti
+
+Scorrendo a **sinistra** si elimina, come prima: il gesto che chi usa l'app ha
+già nelle dita non ha cambiato significato. Scorrendo a **destra** si apre la
+modifica, sul lato che prima non faceva niente. Toccando si apre una scheda con
+data per esteso, importo, nota, origine e i pulsanti Modifica ed Elimina — che è
+anche l'unico modo di scoprire quelle due azioni senza conoscere gli swipe.
+
+### Da dove viene un'operazione
+
+`Movimento` ha una colonna nuova, `ricorrenzaId`, e quindi c'è la **migrazione
+3→4** (verificata sui dati veri: versione 4, movimenti e categorie intatti). È
+l'unico riferimento del progetto senza foreign key, ed è voluto: con
+`ON DELETE SET NULL` eliminare la ricorrenza cancellerebbe proprio
+l'informazione che si vuole tenere.
+
+Le righe che esistevano prima restano a NULL, cioè "scritta a mano". Per quelle
+nate davvero a mano è esatto; per le poche generate mentre esisteva la versione
+3 è una piccola bugia, ma il collegamento non era registrato da nessuna parte e
+ricostruirlo a indovinare attribuirebbe origini sbagliate.
+
+### Il difetto che è costato tre tentativi
+
+Scorrendo a destra la riga **restava scostata per sempre**, con la matita ferma
+a schermo: `SwipeToDismissBox` sposta la riga e la lascia lì, e per
+un'eliminazione va bene perché la riga sparisce comunque, ma per un'azione che
+non elimina no.
+
+Il primo tentativo — `reset()` dentro il `LaunchedEffect` — non ha funzionato.
+Il secondo — lo stesso `reset()` lanciato da uno scope che non viene annullato —
+neanche: l'animazione di ritorno non arrivava mai in fondo. Ha funzionato
+`snapTo`, che è istantaneo e non ha niente da farsi interrompere. Non si perde
+niente, perché in quel momento il form copre già lo schermo.
+
+È la regola 19 di `CLAUDE.md`. Nessun test lo avrebbe visto: si vede solo
+facendo il gesto e guardando cosa resta a schermo.
+
+---
+
 ## Dove siamo adesso
 
-L'app compila, **58 test verdi** (`.\gradlew test`), nessun crash nel logcat,
+L'app compila, **66 test verdi** (`.\gradlew test`), nessun crash nel logcat,
 installata e funzionante sull'emulatore.
 
 Quattro schermate: la principale (anello grande con le icone attorno, addebiti e
@@ -283,11 +327,15 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 - Creare operazioni ricorrenti (settimanali, mensili, annuali) che si registrano
   da sole alla scadenza; sospenderle e riattivarle senza perderle
 - Tirare su il pannello per vedere saldo, ripartizione per categoria ed elenco
+- Modificare un'operazione già registrata: scorrendo la riga a destra, oppure
+  toccandola e scegliendo Modifica
+- Toccare una riga per vedere data per esteso, nota e, se è nata da una
+  ricorrenza, quale
 
 ### Cosa NON si può ancora fare
 
-- Modificare un'operazione già registrata (solo creare ed eliminare)
 - Modificare una ricorrenza già creata (si sospende e se ne fa una nuova)
+- Cambiare il verso di un'operazione: un addebito resta un addebito
 - Riordinare le categorie sull'anello (si accodano in fondo)
 - Eliminare una categoria in uso, se non cancellando prima le sue operazioni
 - Navigare fra i mesi passati
@@ -298,6 +346,38 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 
 | | Fetta | Stato |
 |---|---|---|
+| 1 | Modello: categorie come dati, movimenti con verso | ✅ fatta |
+| 2 | Grafico ad anello con le icone | ✅ fatta |
+| 3 | Navigazione + Impostazioni, con tema chiaro/scuro/sistema | ✅ fatta |
+| 4 | Gestione categorie: crea, rinomina, cambia icona e colore | ✅ fatta |
+| 5 | Pannello trascinabile, cerchio più grande, addebiti e accrediti al centro | ✅ fatta |
+| 6 | Operazioni ricorrenti | ✅ fatta |
+| 7 | Modificare un'operazione, scheda di dettaglio, origine | ✅ fatta |
+| **8** | **Navigare fra i mesi passati** | ← proposta |
+| 9 | Rifiniture: animazioni, tipografia, stato vuoto | da fare |
+
+### Perché i mesi passati sono saliti in cima
+
+Adesso che l'app registra da sola e che le operazioni si correggono, i dati
+cominciano ad accumularsi: l'anello e la legenda però mostrano solo il mese
+corrente, e il primo del mese tutto quello che si è visto fino al giorno prima
+sparisce. L'elenco nel pannello c'è ancora, ma senza totali né grafico.
+
+Il grosso è già pronto: `SpeseViewModel.calcola()` filtra su `YearMonth.from(oggi)`,
+e basterebbe che quel mese venisse da uno stato invece che dall'orologio — la
+stessa mossa già fatta con `StatoConto.oggi`.
+
+### Cosa manca ancora, senza fretta
+
+- **Modificare una ricorrenza.** Oggi si sospende e se ne crea una nuova. Prima
+  serve sciogliere una domanda: cambiare l'importo dell'affitto vale da adesso o
+  anche per i mesi già generati?
+- Riordinare le categorie (il campo `ordine` c'è già)
+- Cambiare il verso di un'operazione: oggi un addebito resta un addebito
+- Valuta, giorno di inizio del mese (utile se lo stipendio arriva il 27),
+  esporta/importa i dati
+
+---|---|---|
 | 1 | Modello: categorie come dati, movimenti con verso | ✅ fatta |
 | 2 | Grafico ad anello con le icone | ✅ fatta |
 | 3 | Navigazione + Impostazioni, con tema chiaro/scuro/sistema | ✅ fatta |
