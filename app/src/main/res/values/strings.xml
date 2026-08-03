@@ -64,4 +64,51 @@
     <string name="tema_chiaro">Chiaro</string>
     <string name="tema_scuro">Scuro</string>
     <string name="impostazioni_tema_spiegazione">Con «Come il sistema» l\'app segue le impostazioni del telefono, compreso il passaggio automatico allo scuro la sera.</string>
+    <string name="impostazioni_dati">Dati</string>
+    <string name="impostazioni_categorie">Categorie</string>
+    <string name="impostazioni_categorie_sotto">Crea, rinomina, cambia icona e colore</string>
+
+    <!-- Gestione delle categorie -->
+    <string name="titolo_categorie">Categorie</string>
+    <string name="azione_nuova_categoria">Nuova</string>
+    <string name="nuova_categoria">Nuova categoria</string>
+    <string name="modifica_categoria">Modifica categoria</string>
+    <string name="campo_nome_categoria">Nome</string>
+    <string name="campo_icona">Icona</string>
+    <string name="campo_colore">Colore</string>
+    <string name="nome_gia_usato">C\'è già una categoria con questo nome</string>
+    <string name="azione_elimina_categoria">Elimina categoria</string>
+    <!-- %1$d = quante operazioni usano la categoria. Le forme singolare e
+         plurale le sceglie Android in base al numero: in un\'altra lingua le
+         forme possono essere piu' di due. -->
+    <plurals name="operazioni_nella_categoria">
+        <item quantity="one">%1$d operazione</item>
+        <item quantity="other">%1$d operazioni</item>
+    </plurals>
+    <plurals name="categoria_non_eliminabile">
+        <item quantity="one">Non si può eliminare: %1$d operazione la sta usando. Elimina prima quell\'operazione.</item>
+        <item quantity="other">Non si può eliminare: %1$d operazioni la stanno usando. Elimina prima quelle operazioni.</item>
+    </plurals>
+    <!-- Non sono testi visibili: sono i nomi che un lettore di schermo legge
+         sulle caselle del selettore, che altrimenti sarebbero tutte uguali. -->
+    <string name="colore_scegli">Colore</string>
+    <string name="colore_selezionato">Colore selezionato</string>
+    <string name="icona_carrello">Carrello</string>
+    <string name="icona_casa">Casa</string>
+    <string name="icona_auto">Automobile</string>
+    <string name="icona_bicchiere">Bicchiere</string>
+    <string name="icona_salute">Cuore</string>
+    <string name="icona_ristorante">Ristorante</string>
+    <string name="icona_caffe">Caffè</string>
+    <string name="icona_carburante">Distributore</string>
+    <string name="icona_lavoro">Lavoro</string>
+    <string name="icona_regalo">Regalo</string>
+    <string name="icona_viaggio">Aereo</string>
+    <string name="icona_sport">Palestra</string>
+    <string name="icona_animale">Animali</string>
+    <string name="icona_scuola">Scuola</string>
+    <string name="icona_telefono">Telefono</string>
+    <string name="icona_vestiti">Vestiti</string>
+    <string name="icona_risparmio">Salvadanaio</string>
+    <string name="icona_altro">Altro</string>
 </resources>

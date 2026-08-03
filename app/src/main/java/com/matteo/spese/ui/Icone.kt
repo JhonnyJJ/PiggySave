@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.matteo.spese.R
 
 /**
  * Il catalogo delle icone che l'utente puo' scegliere per una categoria.
@@ -53,8 +54,40 @@ val ICONE: Map<String, ImageVector> = mapOf(
 )
 
 /**
- * Traduce una chiave salvata nel database nel disegno da mostrare.
+ * Come si chiama ogni icona, per chi non la vede.
  *
+ * Le chiavi qui sopra sono tecniche e non tradotte: nel selettore darebbero
+ * diciotto pulsanti muti e indistinguibili a un lettore di schermo. Il nome
+ * leggibile sta in strings.xml come ogni altro testo visibile.
+ *
+ * Deve avere ESATTAMENTE le stesse chiavi di ICONE. Non e' garantito dal
+ * compilatore, quindi lo garantisce un test (in `CategorieViewModelTest`):
+ * aggiungere un'icona e scordarsi il nome fa fallire la build, non l'app in
+ * mano all'utente.
+ */
+val NOMI_ICONE: Map<String, Int> = mapOf(
+    "carrello" to R.string.icona_carrello,
+    "casa" to R.string.icona_casa,
+    "auto" to R.string.icona_auto,
+    "bicchiere" to R.string.icona_bicchiere,
+    "salute" to R.string.icona_salute,
+    "ristorante" to R.string.icona_ristorante,
+    "caffe" to R.string.icona_caffe,
+    "carburante" to R.string.icona_carburante,
+    "lavoro" to R.string.icona_lavoro,
+    "regalo" to R.string.icona_regalo,
+    "viaggio" to R.string.icona_viaggio,
+    "sport" to R.string.icona_sport,
+    "animale" to R.string.icona_animale,
+    "scuola" to R.string.icona_scuola,
+    "telefono" to R.string.icona_telefono,
+    "vestiti" to R.string.icona_vestiti,
+    "risparmio" to R.string.icona_risparmio,
+    "altro" to R.string.icona_altro
+)
+
+/**
+ * Traduce una chiave salvata nel database nel disegno da mostrare.
  * Il fallback non e' pigrizia: se un domani togli una voce dal catalogo, le
  * categorie che la usavano continuano a esistere nel database dell'utente. Con
  * un'eccezione l'app morirebbe all'avvio; cosi' mostra un'icona generica e

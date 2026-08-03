@@ -1,0 +1,287 @@
+package com.matteo.spese.ui
+
+import com.matteo.spese.data.CATEGORIE_INIZIALI
+import com.matteo.spese.data.Categoria
+import com.matteo.spese.data.CategoriaDao
+import com.matteo.spese.data.Movimento
+import com.matteo.spese.data.MovimentoDao
+import com.matteo.spese.data.Tipo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CategorieViewModelTest {
+
+    private val dispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun preparaIlMainThread() {
+        Dispatchers.setMain(dispatcher)
+    }
+
+    @After
+    fun rilasciaIlMainThread() {
+        Dispatchers.resetMain()
+    }
+
+    // --- conteggio delle operazioni ---
+
+    @Test
+    fun `ogni categoria sa da quante operazioni e' usata`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                uscitaIn(CASA, id = 1),
+                uscitaIn(CASA, id = 2),
+                uscitaIn(SVAGO, id = 3)
+            )
+        )
+
+        val voci = vociDi(movimenti)
+
+        assertEquals(2, voci.first { it.categoria == CASA }.operazioni)
+        assertEquals(1, voci.first { it.categoria == SVAGO }.operazioni)
+        assertEquals(0, voci.first { it.categoria == SALUTE }.operazioni)
+    }
+
+    @Test
+    fun `le entrate non contano per nessuna categoria`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                Movimento(id = 1, importoCentesimi = 1_000, tipo = Tipo.ENTRATA, categoriaId = null),
+                uscitaIn(CASA, id = 2)
+            )
+        )
+
+        val voci = vociDi(movimenti)
+
+        // Un'entrata ha categoriaId null: se finisse in un conteggio, bloccherebbe
+        // l'eliminazione di una categoria a cui non appartiene.
+        assertEquals(1, voci.first { it.categoria == CASA }.operazioni)
+        assertTrue(voci.first { it.categoria == SVAGO }.eliminabile)
+    }
+
+    @Test
+    fun `una categoria libera si puo' eliminare, una in uso no`() = runTest(dispatcher) {
+        val voci = vociDi(MovimentiFinti(listOf(uscitaIn(CASA, id = 1))))
+
+        assertFalse(voci.first { it.categoria == CASA }.eliminabile)
+        assertTrue(voci.first { it.categoria == SVAGO }.eliminabile)
+    }
+
+    // --- scritture ---
+
+    @Test
+    fun `eliminare una categoria in uso non la cancella`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(listOf(uscitaIn(CASA, id = 1)))
+        val categorie = CategorieFinte()
+        val vm = avvia(movimenti, categorie)
+
+        vm.elimina(CASA)
+        runCurrent()
+
+        // Il controllo vive nel ViewModel, non solo nel pulsante nascosto:
+        // e' l'unico punto che regge davvero l'invariante.
+        assertTrue(categorie.righe.value.contains(CASA))
+    }
+
+    @Test
+    fun `eliminare una categoria libera la cancella`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(listOf(uscitaIn(CASA, id = 1)))
+        val categorie = CategorieFinte()
+        val vm = avvia(movimenti, categorie)
+
+        vm.elimina(SVAGO)
+        runCurrent()
+
+        assertEquals(listOf(CASA, SALUTE), categorie.righe.value)
+    }
+
+    @Test
+    fun `una categoria nuova si accoda in fondo all'ordine`() = runTest(dispatcher) {
+        val categorie = CategorieFinte()
+        val vm = avvia(MovimentiFinti(), categorie)
+
+        vm.crea(nome = "  Palestra  ", icona = "sport", coloreArgb = 0xFF00695C.toInt())
+        runCurrent()
+
+        val creata = categorie.righe.value.last()
+        // L'ordine piu' alto era 2 (SALUTE): la nuova prende 3, cosi' le fette
+        // gia' sul cerchio non cambiano posto.
+        assertEquals(3, creata.ordine)
+        assertEquals("Palestra", creata.nome)   // spazi ai bordi tolti
+    }
+
+    @Test
+    fun `la prima categoria di un'app vuota parte da zero`() = runTest(dispatcher) {
+        val categorie = CategorieFinte(emptyList())
+        val vm = avvia(MovimentiFinti(), categorie)
+
+        vm.crea(nome = "Spesa", icona = "carrello", coloreArgb = TAVOLOZZA.first())
+        runCurrent()
+
+        assertEquals(0, categorie.righe.value.single().ordine)
+    }
+
+    @Test
+    fun `rinominare non tocca le operazioni che la usano`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(listOf(uscitaIn(CASA, id = 1)))
+        val categorie = CategorieFinte()
+        val vm = avvia(movimenti, categorie)
+
+        vm.aggiorna(CASA.copy(nome = " Abitazione "))
+        runCurrent()
+
+        assertEquals("Abitazione", categorie.righe.value.first { it.id == CASA.id }.nome)
+        // L'operazione punta all'id, non al nome: rinominare non la stacca.
+        assertEquals(CASA.id, movimenti.righe.value.single().categoriaId)
+    }
+
+    // --- nomi ---
+
+    @Test
+    fun `un nome gia' usato non e' libero, a prescindere dalle maiuscole`() =
+        runTest(dispatcher) {
+            val voci = vociDi(MovimentiFinti())
+
+            assertFalse(voci.nomeLibero("Casa"))
+            assertFalse(voci.nomeLibero("  casa  "))
+            assertTrue(voci.nomeLibero("Palestra"))
+        }
+
+    @Test
+    fun `una categoria non si fa concorrenza da sola`() = runTest(dispatcher) {
+        val voci = vociDi(MovimentiFinti())
+
+        // Senza questo, cambiare colore a "Casa" sarebbe impossibile senza
+        // prima rinominarla.
+        assertTrue(voci.nomeLibero("Casa", sePropria = CASA.id))
+        assertFalse(voci.nomeLibero("Casa", sePropria = SVAGO.id))
+    }
+
+    @Test
+    fun `un nome vuoto non e' mai libero`() = runTest(dispatcher) {
+        val voci = vociDi(MovimentiFinti())
+
+        assertFalse(voci.nomeLibero(""))
+        assertFalse(voci.nomeLibero("   "))
+    }
+
+    // --- la tavolozza e i dati gia' esistenti ---
+
+    @Test
+    fun `la tavolozza contiene i colori delle categorie iniziali`() {
+        // Se un colore iniziale non fosse nella tavolozza, aprendo quella
+        // categoria nessuna casella risulterebbe selezionata e l'utente
+        // vedrebbe una scelta che non ha mai fatto.
+        val mancanti = CATEGORIE_INIZIALI
+            .map { it.coloreArgb }
+            .filterNot { it in TAVOLOZZA }
+
+        assertEquals(emptyList<Int>(), mancanti)
+    }
+
+    @Test
+    fun `la tavolozza non ha colori ripetuti`() {
+        assertEquals(TAVOLOZZA.size, TAVOLOZZA.toSet().size)
+    }
+
+    @Test
+    fun `le icone delle categorie iniziali esistono nel catalogo`() {
+        val mancanti = CATEGORIE_INIZIALI.map { it.icona }.filterNot { it in ICONE }
+
+        assertEquals(emptyList<String>(), mancanti)
+    }
+
+    @Test
+    fun `ogni icona del catalogo ha un nome leggibile`() {
+        // I due elenchi stanno in Icone.kt uno sotto l'altro e nulla obbliga a
+        // tenerli allineati: aggiungerne una e scordare l'altra darebbe una
+        // casella muta nel selettore. Meglio che fallisca qui.
+        assertEquals(ICONE.keys, NOMI_ICONE.keys)
+    }
+
+    // ------------------------------------------------------------------
+    // Impalcatura
+    // ------------------------------------------------------------------
+
+    private fun TestScope.avvia(
+        movimenti: MovimentoDao,
+        categorie: CategoriaDao
+    ): CategorieViewModel {
+        val vm = CategorieViewModel(movimenti, categorie, dispatcher)
+        // Senza qualcuno in ascolto il flusso non parte (WhileSubscribed) e lo
+        // stato resterebbe vuoto, comprese le informazioni su cui il ViewModel
+        // decide se una categoria si puo' eliminare.
+        backgroundScope.launch { vm.stato.collect { } }
+        runCurrent()
+        return vm
+    }
+
+    private fun TestScope.vociDi(movimenti: MovimentoDao): List<VoceCategoria> =
+        avvia(movimenti, CategorieFinte()).stato.value.voci
+
+    private class MovimentiFinti(iniziali: List<Movimento> = emptyList()) : MovimentoDao {
+        val righe = MutableStateFlow(iniziali)
+        override fun osservaTutti(): Flow<List<Movimento>> = righe
+        override suspend fun inserisci(movimento: Movimento) {
+            righe.update { it + movimento }
+        }
+
+        override suspend fun elimina(movimento: Movimento) {
+            righe.update { lista -> lista.filterNot { it.id == movimento.id } }
+        }
+    }
+
+    private class CategorieFinte(
+        iniziali: List<Categoria> = listOf(CASA, SVAGO, SALUTE)
+    ) : CategoriaDao {
+        val righe = MutableStateFlow(iniziali)
+        override fun osservaTutte(): Flow<List<Categoria>> = righe
+        override suspend fun inserisci(categoria: Categoria): Long {
+            val id = (righe.value.maxOfOrNull { it.id } ?: 0L) + 1
+            righe.update { it + categoria.copy(id = id) }
+            return id
+        }
+
+        override suspend fun aggiorna(categoria: Categoria) {
+            righe.update { lista -> lista.map { if (it.id == categoria.id) categoria else it } }
+        }
+
+        override suspend fun elimina(categoria: Categoria) {
+            righe.update { lista -> lista.filterNot { it.id == categoria.id } }
+        }
+    }
+}
+
+private val CASA = Categoria(
+    id = 1, nome = "Casa", icona = "casa", coloreArgb = 0xFF1565C0.toInt(), ordine = 0
+)
+private val SVAGO = Categoria(
+    id = 2, nome = "Svago", icona = "bicchiere", coloreArgb = 0xFF6A1B9A.toInt(), ordine = 1
+)
+private val SALUTE = Categoria(
+    id = 3, nome = "Salute", icona = "salute", coloreArgb = 0xFFC62828.toInt(), ordine = 2
+)
+
+private fun uscitaIn(categoria: Categoria, id: Long) = Movimento(
+    id = id,
+    importoCentesimi = 1_000,
+    tipo = Tipo.USCITA,
+    categoriaId = categoria.id
+)
