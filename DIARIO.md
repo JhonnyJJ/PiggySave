@@ -398,9 +398,50 @@ decide una volta sola alla fine: un gesto, un passo.
 
 ---
 
+## Sessione del 3 agosto 2026 — il carosello e il nero vero
+
+Il cerchio non è più solo: ai lati spuntano il periodo prima e quello dopo,
+smorzati, e trascinando i tre si muovono sotto il dito assestandosi con
+un'animazione. Non sono decorazione: dicono che c'è altro da vedere e da che
+parte, cosa che una schermata ferma non può dire se non scrivendola.
+
+Il ViewModel calcola ora **tre periodi** invece di uno. Senza, ai lati ci
+sarebbero due cerchi vuoti — direbbero che nei periodi vicini non si è speso
+niente, che è falso, e lo direbbero proprio mentre invitano a scorrere.
+
+### Il passo è più corto della pagina
+
+Sembra un errore ed è la cosa che fa funzionare tutto. L'anello occupa il 62%
+del riquadro (il resto sono le icone in orbita), quindi con un passo largo
+quanto la pagina il cerchio del vicino finisce **tutto fuori campo**: ai lati si
+vedono solo le sue icone. La prima versione era così e non mostrava niente.
+Accorciando il passo i vicini si sovrappongono un po' e la loro torta spunta
+davvero.
+
+Il compromesso dichiarato: intravedere qualcosa ai lati vuol dire lasciargli
+dello spazio, quindi il cerchio è un po' più piccolo di prima.
+
+### Il fotogramma in mezzo
+
+Al rilascio: prima si finisce di scorrere fino a mettere al centro il vicino,
+**poi** si azzera lo scostamento e si cambia periodo — di fila, senza
+sospensioni fra le due cose. Con un fotogramma in mezzo si vedrebbe il nuovo
+periodo comparire di lato e saltare al centro.
+
+### Nero vero
+
+Su OLED un pixel nero è un pixel spento: non consuma e il nero è nero, non un
+grigio molto scuro. Material 3 di suo usa #141218, giusto per un LCD ma spreca
+il vantaggio dell'OLED. Sono portati a nero solo `background` e `surface`, cioè
+i grandi campi vuoti: le superfici dei contenitori restano quelle del tema,
+perché sono loro a staccarsi dal fondo e annerirle renderebbe invisibile il
+bordo di ogni scheda.
+
+---
+
 ## Dove siamo adesso
 
-L'app compila, **96 test verdi** (`.\gradlew test`), nessun crash nel logcat,
+L'app compila, **100 test verdi** (`.\gradlew test`), nessun crash nel logcat,
 installata e funzionante sull'emulatore.
 
 Quattro schermate: la principale (anello grande con le icone attorno, addebiti e
@@ -427,7 +468,8 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 - Toccare una riga per vedere data per esteso, nota e, se è nata da una
   ricorrenza, quale
 - Guardare le spese di oggi, della settimana, del mese o dell'anno
-- Tornare indietro nel tempo trascinando il cerchio, un periodo alla volta
+- Tornare indietro nel tempo trascinando il cerchio, con i periodi vicini
+  che si intravedono ai lati
 
 ### Cosa NON si può ancora fare
 
@@ -458,9 +500,6 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 Adesso che le funzioni ci sono tutte, quello che resta è come si sente l'app.
 Tre cose viste passando:
 
-- **Il passaggio da un periodo all'altro è secco.** Il cerchio cambia di colpo,
-  senza che niente accompagni il gesto. Un'animazione anche breve renderebbe
-  chiaro in che verso ci si è mossi.
 - **«− 0,00 €» su un periodo vuoto.** Il segno meno su uno zero è brutto e non
   dice niente. Un periodo senza spese meriterebbe una frase invece di due zeri.
 - **L'elenco nel pannello ignora il periodo.** È voluto, ma tornando a marzo si

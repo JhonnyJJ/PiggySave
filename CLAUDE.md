@@ -343,6 +343,36 @@ primo del mese resta il primo del mese e il lunedi' resta lunedi', quanti passi
 si facciano. C'e' un test che va avanti e torna indietro e verifica di essere
 al punto di partenza.
 
+### 24. In un carosello il passo non e' per forza la larghezza della pagina
+
+Nel grafico l'anello occupa il 62% del riquadro: il resto e' lo spazio in cui
+orbitano le icone. Spostando il carosello di una pagina intera, il cerchio del
+vicino finisce **tutto fuori campo** e ai lati si vedono solo le sue icone.
+
+Il passo (`QUOTA_PASSO`) e' quindi piu' corto della pagina
+(`QUOTA_PAGINA`): i vicini si sovrappongono un po' e la loro torta spunta
+davvero. Regolarlo e' un compromesso — piu' corto entrano di piu', ma a un
+certo punto coprono le icone di quello al centro.
+
+*Regola generale:* quando si affianca qualcosa che ha molto margine attorno al
+suo contenuto visibile, il passo va misurato sul contenuto, non sul riquadro.
+
+### 25. Fra l'animazione e il cambio dei dati non ci deve stare un fotogramma
+
+Al rilascio di uno scorrimento: prima si finisce di animare fino a mettere al
+centro il vicino, **poi** si azzera lo scostamento e si cambia periodo, di fila
+e senza sospensioni in mezzo.
+
+```kotlin
+trascinamento.animateTo(-verso * passo, ASSESTAMENTO)
+trascinamento.snapTo(0f)   // niente sospensioni fra queste due righe
+onSposta(verso)
+```
+
+Se fra le due ultime righe ci fosse un punto di sospensione, Compose
+disegnerebbe un fotogramma con i dati nuovi e lo scostamento vecchio: si
+vedrebbe il nuovo periodo comparire di lato e saltare al centro.
+
 ---
 
 ## Test
