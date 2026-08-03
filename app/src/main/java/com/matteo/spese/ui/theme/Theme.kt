@@ -2,6 +2,7 @@ package com.matteo.spese.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -66,7 +67,29 @@ fun SpeseTheme(
     }
 
     MaterialTheme(
-        colorScheme = schema,
+        colorScheme = if (scuro) schema.aSfondoNero() else schema,
         content = content
     )
 }
+
+/**
+ * Porta lo sfondo a nero pieno.
+ *
+ * Su uno schermo OLED un pixel nero e' un pixel SPENTO: non consuma e il nero e'
+ * nero davvero, non un grigio molto scuro. Material 3 di suo usa un grigio
+ * (#141218 circa) sia nella palette fissa sia nei colori dinamici, che e' la
+ * scelta giusta per un LCD ma butta via il vantaggio dell'OLED.
+ *
+ * Vengono toccati solo `background` e `surface`, cioe' i due grandi campi
+ * vuoti. Le superfici dei contenitori (schede, fogli, barre) restano quelle del
+ * tema: sono loro a distinguersi dal fondo, e portarle a nero renderebbe
+ * invisibile il bordo di ogni scheda.
+ *
+ * Nota per chi tocchera' questa funzione: `sfondoScuro()` decide guardando la
+ * luminanza di `surface`, e con il nero viene 0 — quindi continua a funzionare.
+ * Se un domani si scurisse anche il tema chiaro, quel controllo andrebbe rivisto.
+ */
+private fun ColorScheme.aSfondoNero(): ColorScheme = copy(
+    background = Color.Black,
+    surface = Color.Black
+)
