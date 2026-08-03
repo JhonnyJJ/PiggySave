@@ -322,6 +322,27 @@ dall'ora in cui si guarda.
 sempre se il risultato cambia a seconda di quale giorno e'. Se cambia e non
 dovrebbe, e' un bug che si presenta da solo fra qualche settimana.
 
+### 22. Un gesto, un passo
+
+Un trascinamento che sposta di una posizione va deciso **alla fine del gesto**,
+sulla distanza totale, non contando i passi mentre il dito si muove.
+
+La prima versione dello scorrimento fra periodi faceva un passo ogni volta che
+superava la soglia durante il trascinamento: un normale colpo di pollice ne
+faceva due, e da agosto si finiva a giugno. Si accumula in `onDrag` e si decide
+in `onDragEnd`.
+
+### 23. Spostarsi sul calendario parte sempre dall'inizio del periodo
+
+`plusMonths(1)` dal 31 gennaio da' il 28 febbraio, perche' il 31 non esiste; e
+da li' `plusMonths(-1)` da' il 28 gennaio. Ogni andata e ritorno perde giorni,
+e dopo qualche avanti-indietro si e' su un giorno che non si e' mai scelto.
+
+`Periodo.sposta()` normalizza all'inizio del periodo prima di spostarsi: il
+primo del mese resta il primo del mese e il lunedi' resta lunedi', quanti passi
+si facciano. C'e' un test che va avanti e torna indietro e verifica di essere
+al punto di partenza.
+
 ---
 
 ## Test

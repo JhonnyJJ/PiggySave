@@ -364,9 +364,43 @@ restano nella vecchia. I due sono scollegabili, e tenere l'applicationId com'è
 
 ---
 
+## Sessione del 3 agosto 2026 — i periodi passati
+
+L'etichetta sopra il cerchio è diventata il titolo della schermata: grande, e
+non più cliccabile. Il periodo si sceglie dal calendario in alto a sinistra e si
+**scorre trascinando il cerchio** — a destra si va indietro nel tempo, perché il
+passato sta a sinistra come su una linea del tempo.
+
+Non si va oltre il periodo corrente: in avanti non c'è niente da vedere, perché
+un'operazione non può avere una data futura, e si resterebbe a guardare un
+anello vuoto senza capire perché.
+
+### Come si chiama quello che stai guardando
+
+I due periodi più vicini hanno un nome proprio — «Oggi», «Ieri», «Questo mese»,
+«Mese scorso» — perché è così che li chiamerebbe chiunque. Più indietro serve la
+data vera: «sette mesi fa» non dice niente, «Gennaio» sì. L'anno compare solo
+quando non è quello corrente.
+
+### Due trappole
+
+**Il calendario.** Partendo dal 31 gennaio, `plusMonths(1)` dà il 28 febbraio —
+il 31 non esiste — e tornare indietro darebbe il 28 gennaio: ogni andata e
+ritorno perderebbe giorni. `sposta()` normalizza all'inizio del periodo prima di
+spostarsi, così il primo del mese resta il primo del mese quanti passi si
+facciano. C'è un test che va avanti e indietro e verifica di essere tornato al
+punto di partenza.
+
+**Il gesto.** La prima versione contava i passi *durante* il trascinamento e ne
+faceva uno ogni volta che superava la soglia. Un normale colpo di pollice ne
+faceva due, e da agosto si finiva a giugno. Ora conta la distanza totale e
+decide una volta sola alla fine: un gesto, un passo.
+
+---
+
 ## Dove siamo adesso
 
-L'app compila, **86 test verdi** (`.\gradlew test`), nessun crash nel logcat,
+L'app compila, **96 test verdi** (`.\gradlew test`), nessun crash nel logcat,
 installata e funzionante sull'emulatore.
 
 Quattro schermate: la principale (anello grande con le icone attorno, addebiti e
@@ -393,6 +427,7 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 - Toccare una riga per vedere data per esteso, nota e, se è nata da una
   ricorrenza, quale
 - Guardare le spese di oggi, della settimana, del mese o dell'anno
+- Tornare indietro nel tempo trascinando il cerchio, un periodo alla volta
 
 ### Cosa NON si può ancora fare
 
@@ -400,7 +435,6 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 - Cambiare il verso di un'operazione: un addebito resta un addebito
 - Riordinare le categorie sull'anello (si accodano in fondo)
 - Eliminare una categoria in uso, se non cancellando prima le sue operazioni
-- Navigare fra i mesi passati
 
 ---
 
@@ -408,6 +442,43 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 
 | | Fetta | Stato |
 |---|---|---|
+| 1 | Modello: categorie come dati, movimenti con verso | ✅ fatta |
+| 2 | Grafico ad anello con le icone | ✅ fatta |
+| 3 | Navigazione + Impostazioni, con tema chiaro/scuro/sistema | ✅ fatta |
+| 4 | Gestione categorie: crea, rinomina, cambia icona e colore | ✅ fatta |
+| 5 | Pannello trascinabile, cerchio più grande, addebiti e accrediti al centro | ✅ fatta |
+| 6 | Operazioni ricorrenti | ✅ fatta |
+| 7 | Modificare un'operazione, scheda di dettaglio, origine | ✅ fatta |
+| 8 | Filtro per periodo, pannello laterale, barra centrata | ✅ fatta |
+| 9 | Navigare fra i periodi passati | ✅ fatta |
+| **10** | **Rifiniture: animazioni, tipografia, stato vuoto** | ← prossima |
+
+### Cosa c'è nella fetta 10
+
+Adesso che le funzioni ci sono tutte, quello che resta è come si sente l'app.
+Tre cose viste passando:
+
+- **Il passaggio da un periodo all'altro è secco.** Il cerchio cambia di colpo,
+  senza che niente accompagni il gesto. Un'animazione anche breve renderebbe
+  chiaro in che verso ci si è mossi.
+- **«− 0,00 €» su un periodo vuoto.** Il segno meno su uno zero è brutto e non
+  dice niente. Un periodo senza spese meriterebbe una frase invece di due zeri.
+- **L'elenco nel pannello ignora il periodo.** È voluto, ma tornando a marzo si
+  vede un anello di marzo sopra un elenco che parte da oggi. Va almeno pensato.
+
+### Cosa manca ancora, senza fretta
+
+- **Cambiare il nome dell'app.** Rimandato di proposito: `app_name` è indolore,
+  l'`applicationId` fa vedere al telefono un'app diversa e lascia indietro i dati.
+- **Modificare una ricorrenza.** Oggi si sospende e se ne crea una nuova. Prima
+  serve sciogliere una domanda: cambiare l'importo dell'affitto vale da adesso o
+  anche per i mesi già generati?
+- Riordinare le categorie (il campo `ordine` c'è già)
+- Cambiare il verso di un'operazione: oggi un addebito resta un addebito
+- Valuta, giorno di inizio del mese (utile se lo stipendio arriva il 27),
+  esporta/importa i dati
+
+---|---|---|
 | 1 | Modello: categorie come dati, movimenti con verso | ✅ fatta |
 | 2 | Grafico ad anello con le icone | ✅ fatta |
 | 3 | Navigazione + Impostazioni, con tema chiaro/scuro/sistema | ✅ fatta |
