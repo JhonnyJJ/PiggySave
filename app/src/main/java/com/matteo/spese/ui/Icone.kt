@@ -19,6 +19,31 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Work
+import androidx.compose.material.icons.filled.Fastfood
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Cake
+import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.DirectionsBus
+import androidx.compose.material.icons.filled.Train
+import androidx.compose.material.icons.filled.Hotel
+import androidx.compose.material.icons.filled.LocalParking
+import androidx.compose.material.icons.filled.LocalPharmacy
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material.icons.filled.LocalFlorist
+import androidx.compose.material.icons.filled.ChildFriendly
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.matteo.spese.R
 
@@ -50,6 +75,31 @@ val ICONE: Map<String, ImageVector> = mapOf(
     "telefono" to Icons.Filled.Smartphone,
     "vestiti" to Icons.Filled.Checkroom,
     "risparmio" to Icons.Filled.Savings,
+    "ristorante_veloce" to Icons.Filled.Fastfood,
+    "borsa" to Icons.Filled.ShoppingBag,
+    "torta" to Icons.Filled.Cake,
+    "festa" to Icons.Filled.Celebration,
+    "musica" to Icons.Filled.MusicNote,
+    "cinema" to Icons.Filled.Movie,
+    "videogiochi" to Icons.Filled.SportsEsports,
+    "libri" to Icons.Filled.MenuBook,
+    "elettronica" to Icons.Filled.Devices,
+    "internet" to Icons.Filled.Wifi,
+    "luce" to Icons.Filled.Bolt,
+    "acqua" to Icons.Filled.WaterDrop,
+    "bollette" to Icons.Filled.Receipt,
+    "banca" to Icons.Filled.AccountBalance,
+    "carta" to Icons.Filled.CreditCard,
+    "autobus" to Icons.Filled.DirectionsBus,
+    "treno" to Icons.Filled.Train,
+    "albergo" to Icons.Filled.Hotel,
+    "parcheggio" to Icons.Filled.LocalParking,
+    "farmacia" to Icons.Filled.LocalPharmacy,
+    "parrucchiere" to Icons.Filled.ContentCut,
+    "riparazioni" to Icons.Filled.Build,
+    "benessere" to Icons.Filled.Spa,
+    "fiori" to Icons.Filled.LocalFlorist,
+    "bambini" to Icons.Filled.ChildFriendly,
     "altro" to Icons.Filled.MoreHoriz
 )
 
@@ -83,6 +133,31 @@ val NOMI_ICONE: Map<String, Int> = mapOf(
     "telefono" to R.string.icona_telefono,
     "vestiti" to R.string.icona_vestiti,
     "risparmio" to R.string.icona_risparmio,
+    "ristorante_veloce" to R.string.icona_ristorante_veloce,
+    "borsa" to R.string.icona_borsa,
+    "torta" to R.string.icona_torta,
+    "festa" to R.string.icona_festa,
+    "musica" to R.string.icona_musica,
+    "cinema" to R.string.icona_cinema,
+    "videogiochi" to R.string.icona_videogiochi,
+    "libri" to R.string.icona_libri,
+    "elettronica" to R.string.icona_elettronica,
+    "internet" to R.string.icona_internet,
+    "luce" to R.string.icona_luce,
+    "acqua" to R.string.icona_acqua,
+    "bollette" to R.string.icona_bollette,
+    "banca" to R.string.icona_banca,
+    "carta" to R.string.icona_carta,
+    "autobus" to R.string.icona_autobus,
+    "treno" to R.string.icona_treno,
+    "albergo" to R.string.icona_albergo,
+    "parcheggio" to R.string.icona_parcheggio,
+    "farmacia" to R.string.icona_farmacia,
+    "parrucchiere" to R.string.icona_parrucchiere,
+    "riparazioni" to R.string.icona_riparazioni,
+    "benessere" to R.string.icona_benessere,
+    "fiori" to R.string.icona_fiori,
+    "bambini" to R.string.icona_bambini,
     "altro" to R.string.icona_altro
 )
 

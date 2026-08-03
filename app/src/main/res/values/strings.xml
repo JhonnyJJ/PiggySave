@@ -140,6 +140,31 @@
     <string name="icona_telefono">Telefono</string>
     <string name="icona_vestiti">Vestiti</string>
     <string name="icona_risparmio">Salvadanaio</string>
+    <string name="icona_ristorante_veloce">Fast food</string>
+    <string name="icona_borsa">Borsa della spesa</string>
+    <string name="icona_torta">Torta</string>
+    <string name="icona_festa">Festa</string>
+    <string name="icona_musica">Musica</string>
+    <string name="icona_cinema">Cinema</string>
+    <string name="icona_videogiochi">Videogiochi</string>
+    <string name="icona_libri">Libro</string>
+    <string name="icona_elettronica">Elettronica</string>
+    <string name="icona_internet">Wi-Fi</string>
+    <string name="icona_luce">Fulmine</string>
+    <string name="icona_acqua">Goccia</string>
+    <string name="icona_bollette">Scontrino</string>
+    <string name="icona_banca">Banca</string>
+    <string name="icona_carta">Carta di credito</string>
+    <string name="icona_autobus">Autobus</string>
+    <string name="icona_treno">Treno</string>
+    <string name="icona_albergo">Letto</string>
+    <string name="icona_parcheggio">Parcheggio</string>
+    <string name="icona_farmacia">Farmacia</string>
+    <string name="icona_parrucchiere">Forbici</string>
+    <string name="icona_riparazioni">Chiave inglese</string>
+    <string name="icona_benessere">Benessere</string>
+    <string name="icona_fiori">Fiore</string>
+    <string name="icona_bambini">Bambini</string>
     <string name="icona_altro">Altro</string>
 
     <!-- Ricorrenze -->
