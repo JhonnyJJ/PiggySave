@@ -202,16 +202,73 @@ operazione ha perso la sua.
 
 ---
 
+## Sessione del 3 agosto 2026 — aspetto e ricorrenze
+
+Due fette in una sessione: la schermata principale rifatta, e le operazioni che
+si ripetono da sole.
+
+### Il cerchio si prende la schermata
+
+Sotto il grafico c'era una lista che poteva essere lunga mille righe, e per
+farle posto il cerchio stava stretto. Ora legenda ed elenco stanno in un
+**pannello che si tira su dal basso**, e sopra resta solo ciò su cui si agisce.
+
+Il grafico aveva misure in dp fissi, riquadro 344dp: l'87% di uno schermo
+normale, quindi non poteva crescere, e su un telefono da 360dp sbordava. Ora
+sono frazioni di un lato preso con `BoxWithConstraints`, e l'anello passa da
+**188 a 233dp**.
+
+Al centro dell'anello i due totali del mese con segno e colore. Il saldo se n'è
+andato sulla linguetta del pannello: non è un numero del mese come gli altri
+due, viene da sempre, e stargli in mezzo lo faceva leggere male.
+
+Tre difetti visti solo accendendo l'app, tutti di edge-to-edge: la maniglia
+finiva sotto la status bar, l'ultima operazione sotto la barra dei gesti, e il
+pannello aperto copriva la barra in alto rendendo irraggiungibili le
+impostazioni. Per l'ultimo serviva sottrarre anche l'altezza della maniglia, che
+il pannello aggiunge *sopra* il contenuto che gli passi.
+
+### Le ricorrenze
+
+Una tabella nuova (`ricorrenze`) e la **migrazione 2→3**. Verificata sul
+database vero dell'emulatore: versione 3, 10 movimenti e 6 categorie intatti,
+nessun crash.
+
+La scelta fatta partendo è "si registrano da sole alla scadenza", e il rischio
+è preciso: **registrare due volte la stessa scadenza**. Non ci si difende
+stando attenti — `prossimoGiorno` avanza dentro la stessa transazione che
+inserisce l'operazione, quindi una scadenza generata per il database non è più
+scaduta. L'idempotenza viene dalla struttura.
+
+Verificato in due modi: dieci chiamate di fila nel test, e tre riavvii veri
+sull'emulatore. In entrambi i casi una sola operazione.
+
+Un buco trovato provando: creando una ricorrenza con scadenza **oggi** non
+succedeva niente fino al riavvio, perché il generatore girava solo all'avvio.
+Ora `crea()` lo richiama subito dopo l'inserimento — rifarlo non fa danni,
+appunto perché è idempotente.
+
+### Cose piccole sistemate guardando lo schermo
+
+- La linguetta del pannello tagliava a metà una parola: un taglio in mezzo a una
+  parola sembra un difetto, il bordo arrotondato della scheda sotto sembra un
+  invito.
+- Nella riga di una ricorrenza la data andava a capo spezzata. Cadenza e
+  scadenza sono finite su due righe separate: due frasi corte si leggono meglio
+  di una lunga che si rompe.
+
+---
+
 ## Dove siamo adesso
 
-L'app compila, **45 test verdi** (`.\gradlew test`), nessun crash nel logcat,
+L'app compila, **58 test verdi** (`.\gradlew test`), nessun crash nel logcat,
 installata e funzionante sull'emulatore.
 
-Tre schermate: la principale (anello delle uscite del mese con le icone attorno,
-saldo al centro, riga delle categorie non ancora usate, legenda con i totali,
-elenco delle operazioni per giorno, due pulsanti Addebito/Accredito in basso), le
-Impostazioni (ingranaggio in alto a destra) e la gestione delle Categorie, che si
-apre dalle Impostazioni.
+Quattro schermate: la principale (anello grande con le icone attorno, addebiti e
+accrediti del mese al centro, categorie non ancora usate, due pulsanti, e il
+pannello trascinabile con saldo, legenda ed elenco), le Impostazioni
+(ingranaggio in alto a destra), la gestione delle Categorie e quella delle
+operazioni Ricorrenti, entrambe dalle Impostazioni.
 
 ### Cosa si può fare nell'app
 
@@ -223,10 +280,14 @@ apre dalle Impostazioni.
   riavvio
 - Creare una categoria, rinominarla, cambiarle icona e colore, ed eliminarla se
   non la usa nessuna operazione
+- Creare operazioni ricorrenti (settimanali, mensili, annuali) che si registrano
+  da sole alla scadenza; sospenderle e riattivarle senza perderle
+- Tirare su il pannello per vedere saldo, ripartizione per categoria ed elenco
 
 ### Cosa NON si può ancora fare
 
 - Modificare un'operazione già registrata (solo creare ed eliminare)
+- Modificare una ricorrenza già creata (si sospende e se ne fa una nuova)
 - Riordinare le categorie sull'anello (si accodano in fondo)
 - Eliminare una categoria in uso, se non cancellando prima le sue operazioni
 - Navigare fra i mesi passati
@@ -241,19 +302,25 @@ apre dalle Impostazioni.
 | 2 | Grafico ad anello con le icone | ✅ fatta |
 | 3 | Navigazione + Impostazioni, con tema chiaro/scuro/sistema | ✅ fatta |
 | 4 | Gestione categorie: crea, rinomina, cambia icona e colore | ✅ fatta |
-| **5** | **Modificare un'operazione già registrata** | ← proposta |
-| 6 | Rifiniture: animazioni, tipografia, stato vuoto | da fare |
+| 5 | Pannello trascinabile, cerchio più grande, addebiti e accrediti al centro | ✅ fatta |
+| 6 | Operazioni ricorrenti | ✅ fatta |
+| **7** | **Modificare un'operazione già registrata** | ← proposta |
+| 8 | Rifiniture: animazioni, tipografia, stato vuoto | da fare |
 
-### Perché la modifica di un'operazione è salita in cima
+### Perché la modifica di un'operazione resta in cima
 
-Non era in programma, ma la fetta 4 l'ha resa la cosa che manca di più: adesso
-si possono creare categorie, ma una categoria in uso non si elimina e non c'è
-modo di spostare altrove le sue operazioni. L'unica via d'uscita è cancellarle
-una a una, il che è sbagliato quanto lasciarle senza categoria.
+La fetta 4 l'aveva resa la cosa che manca di più, e la 6 non ha cambiato le
+cose: una categoria in uso non si elimina e non c'è modo di spostare altrove le
+sue operazioni, quindi l'unica via d'uscita è cancellarle una a una.
 
 Il lavoro è quasi tutto già scritto: `NuovoMovimentoSheet` prende già importo,
 categoria, nota e data, e servirebbe soprattutto un `onSalva` che aggiorni
 invece di inserire, più un `@Update` in `MovimentoDao` (oggi non c'è).
+
+Vale anche per le ricorrenze, dove oggi si può solo sospendere e ricreare. Lì
+però la modifica ha una domanda in più da sciogliere prima: cambiare l'importo
+dell'affitto vale da adesso, o anche per i mesi già generati? Per questo il form
+delle ricorrenze non ha (ancora) la modifica.
 
 Altre cose sul tavolo, senza fretta: riordino delle categorie (il campo `ordine`
 c'è già), navigazione fra i mesi, valuta, giorno di inizio del mese (utile se lo
@@ -294,8 +361,14 @@ occhio nudo. Se ricapita: guardare il database prima di allarmarsi.
 - Le icone sul cerchio cambiano posizione a ogni spesa registrata, perché
   seguono le fette. Va sentito usando l'app qualche giorno; se dà fastidio, la
   versione a posizioni fisse è nel commit `1e462c7`.
-- La schermata Impostazioni ha una sola voce e sotto è tutto vuoto. Va bene
-  finché è una sola, ma con la seconda vorrà una struttura a sezioni.
+- Con una ricorrenza mensile che parte il 29, 30 o 31, `plusMonths` la sposta al
+  28 di febbraio e da lì in poi resta agganciata al 28, perché si riparte sempre
+  dall'ultima data generata. È un compromesso accettato, non un bug scoperto: se
+  desse fastidio, servirebbe salvare il giorno del mese voluto accanto alla
+  scadenza.
+- L'operazione generata da una ricorrenza è indistinguibile da una scritta a
+  mano. Va bene finché sono poche; con molte, poter filtrare "solo le
+  ricorrenti" diventerebbe utile.
 - La riga "Non ancora usate questo mese" compare e scompare, quindi il grafico
   si sposta un po' in verticale.
 - Il numero e la spessore delle linee di collegamento (`alpha 0.55`, `2.dp`) non

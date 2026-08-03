@@ -240,6 +240,39 @@ sono tre, e le tiene insieme `CategorieViewModelTest`:
 Quando aggiungi un'icona o un colore, il test fallisce prima di te: e' il posto
 giusto in cui accorgersene.
 
+### 17. Quello che scrive da solo dev'essere idempotente per costruzione
+
+Le ricorrenze registrano operazioni senza che l'utente tocchi niente. Il rischio
+non e' che non funzionino: e' che funzionino **due volte**, e un doppione non si
+nota il giorno stesso, si nota fra tre mesi davanti a un saldo che non torna.
+
+Non ci si arriva stando attenti. Ci si arriva facendo in modo che la stessa
+scadenza non possa essere vista due volte: `Ricorrenza.prossimoGiorno` avanza
+**dentro la stessa transazione** che inserisce l'operazione, quindi appena
+generata quella scadenza per il database non e' piu' scaduta.
+
+Due conseguenze:
+
+- L'inserimento e l'avanzamento non si possono separare. Se il processo morisse
+  in mezzo, alla riapertura la scadenza risulterebbe ancora da fare. Per questo
+  esiste `InTransazione`, che nei test e' un blocco che esegue e basta.
+- Serve un tetto alle scadenze recuperate in un colpo solo
+  (`MASSIMO_PER_VOLTA`): una regola settimanale con una data di partenza remota
+  genererebbe centinaia di righe mentre l'utente guarda la schermata d'avvio.
+
+Il test che conta e' `riaprire l'app dieci volte non registra dieci volte`.
+
+### 18. Le misure di un disegno sono frazioni, non dp fissi
+
+Il grafico aveva `LATO_TOTALE = 344.dp`: su uno schermo da 360dp sbordava, e su
+uno normale era gia' l'87% della larghezza, quindi non poteva crescere. Ora le
+misure sono frazioni di un lato che il composable si prende con
+`BoxWithConstraints`.
+
+Il vincolo che le tiene insieme (`F_RAGGIO_ICONE + F_LATO_ICONA / 2 <= 0.5`, o
+le icone escono dal riquadro) lo verifica un test, perche' sforarlo non si vede
+finche' una categoria non finisce proprio in cima.
+
 ---
 
 ## Test
@@ -253,6 +286,10 @@ Stanno in `app/src/test/`, girano sulla JVM, si lanciano con `.\gradlew test`.
 - `ImpostazioniTest` punta un DataStore vero a una cartella temporanea.
 - `CategorieViewModelTest` copre il conteggio delle operazioni, il rifiuto di
   eliminare una categoria in uso, e le invarianti della regola 16.
+- `GeneratoreRicorrenzeTest` e' il piu' importante di tutti: e' l'unico posto
+  dell'app che scrive senza che nessuno abbia toccato niente. Le date li' sono
+  ancorate a un giorno fisso e non a `LocalDate.now()`, perche' e' il tempo
+  stesso l'oggetto del test.
 
 Tre trappole gia' incontrate:
 
