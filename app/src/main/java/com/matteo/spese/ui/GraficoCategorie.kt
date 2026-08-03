@@ -75,6 +75,68 @@ private val STACCO_DA_ICONA = 3.dp
 internal const val F_INGOMBRO_ICONE = F_RAGGIO_ICONE + F_LATO_ICONA / 2
 
 /**
+ * Quanti gradi devono separare due icone vicine perche' non si tocchino.
+ *
+ * Non e' un numero a occhio: un'icona larga F_LATO_ICONA, vista dal centro alla
+ * distanza F_RAGGIO_ICONE, occupa
+ * `2 * asin((F_LATO_ICONA / 2) / F_RAGGIO_ICONE)` gradi, cioe' circa 19.6. I
+ * gradi in piu' sono l'aria fra una e l'altra: attaccate si leggerebbero come
+ * un blocco unico.
+ */
+internal const val SEPARAZIONE_MINIMA = 24f
+
+/**
+ * Allontana gli angoli troppo vicini, restando il piu' possibile vicino a dove
+ * erano.
+ *
+ * Serve perche' le icone stanno al centro della propria fetta, e due fette
+ * sottili e vicine mettono le loro icone una sopra l'altra. Succedeva gia'
+ * prima, ma il filtro per periodo lo rende normale: su "oggi" spesso c'e' una
+ * spesa grande e tante piccole, e le piccole si ammucchiano tutte in un
+ * angolino.
+ *
+ * Il metodo e' un rilassamento: si guarda ogni coppia di vicini e, se sono
+ * troppo stretti, si allontanano di meta' della differenza ciascuno. Ripetuto
+ * qualche volta, il sistema si assesta. Non e' la soluzione ottima al problema
+ * (che e' quello classico delle etichette su un grafico), ma su una decina di
+ * icone si assesta in pochi giri e sposta ognuna il minimo indispensabile.
+ *
+ * Gli angoli arrivano gia' in ordine crescente, perche' le fette sono disposte
+ * una dopo l'altra lungo il cerchio.
+ */
+internal fun distanzia(centri: List<Float>, minimo: Float): List<Float> {
+    val quante = centri.size
+    if (quante <= 1) return centri
+
+    // Se non ci stanno comunque, non c'e' niente da salvare: distribuirle in
+    // parti uguali e' l'unica disposizione in cui nessuna copre un'altra piu'
+    // delle altre.
+    if (quante * minimo >= GIRO) {
+        return List(quante) { centri.first() + it * (GIRO / quante) }
+    }
+
+    val angoli = centri.toMutableList()
+    repeat(GIRI_DI_ASSESTAMENTO) {
+        for (i in angoli.indices) {
+            val dopo = (i + 1) % quante
+            // Sull'ultima coppia si passa dal capo: il vicino "successivo" e'
+            // il primo, un giro piu' avanti.
+            val distanza =
+                if (dopo == 0) angoli[dopo] + GIRO - angoli[i] else angoli[dopo] - angoli[i]
+            val mancante = minimo - distanza
+            if (mancante > 0) {
+                angoli[i] -= mancante / 2
+                angoli[dopo] += mancante / 2
+            }
+        }
+    }
+    return angoli
+}
+
+/** Quante volte ripetere il rilassamento. Oltre, non cambia piu' niente. */
+private const val GIRI_DI_ASSESTAMENTO = 24
+
+/**
  * L'anello delle uscite del mese, con l'icona di ogni categoria davanti alla
  * propria fetta.
  *
@@ -110,6 +172,11 @@ fun GraficoCategorie(
     // e' un contesto @Composable, quindi non puo' leggere il tema.
     val fette = fetteDi(uscite, totaleUsciteCentesimi, scuro)
     val coloreAnelloVuoto = MaterialTheme.colorScheme.surfaceVariant
+
+    // Le icone non stanno per forza al centro esatto della propria fetta: se
+    // due fette sono sottili e vicine, le loro icone si sovrapporrebbero. Qui
+    // vengono allontanate quel tanto che basta a non toccarsi.
+    val angoliIcone = distanzia(fette.map { it.centro }, SEPARAZIONE_MINIMA)
 
     BoxWithConstraints(modifier) {
         // Il grafico prende tutta la larghezza che gli danno, entro un massimo.
@@ -162,11 +229,15 @@ fun GraficoCategorie(
                     )
                 }
 
-                // La linea corre lungo il raggio, dall'icona alla propria fetta.
-                fette.forEach { fetta ->
+                // La linea va dall'icona alla propria fetta. Quando l'icona e'
+                // stata spostata per non accavallarsi, i due angoli non
+                // coincidono e la linea risulta un po' inclinata: e' proprio
+                // quella pendenza a dire quale fetta appartiene a quale icona.
+                fette.forEachIndexed { i, fetta ->
                     disegnaCollegamento(
                         centro = centro,
-                        gradi = fetta.centro,
+                        gradiIcona = angoliIcone[i],
+                        gradiFetta = fetta.centro,
                         colore = fetta.colore,
                         daRaggio = raggioIcone.toPx() -
                             latoIcona.toPx() / 2 - STACCO_DA_ICONA.toPx(),
@@ -214,8 +285,8 @@ fun GraficoCategorie(
             )
         }
 
-        // Ogni icona al centro della propria fetta.
-        fette.forEach { fetta ->
+        // Ogni icona davanti alla propria fetta, spostata se serve.
+        fette.forEachIndexed { i, fetta ->
             IconaCategoria(
                 categoria = fetta.categoria,
                 colore = fetta.colore,
@@ -224,8 +295,8 @@ fun GraficoCategorie(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .offset(
-                        x = raggioIcone * cosDi(fetta.centro),
-                        y = raggioIcone * sinDi(fetta.centro)
+                        x = raggioIcone * cosDi(angoliIcone[i]),
+                        y = raggioIcone * sinDi(angoliIcone[i])
                     )
             )
         }
@@ -241,7 +312,8 @@ fun GraficoCategorie(
  */
 private fun DrawScope.disegnaCollegamento(
     centro: Offset,
-    gradi: Float,
+    gradiIcona: Float,
+    gradiFetta: Float,
     colore: Color,
     daRaggio: Float,
     aRaggio: Float,
@@ -251,8 +323,8 @@ private fun DrawScope.disegnaCollegamento(
 
     drawLine(
         color = colore.copy(alpha = 0.55f),
-        start = centro + polare(daRaggio, gradi),
-        end = centro + polare(aRaggio, gradi),
+        start = centro + polare(daRaggio, gradiIcona),
+        end = centro + polare(aRaggio, gradiFetta),
         strokeWidth = spessore,
         cap = StrokeCap.Round
     )
