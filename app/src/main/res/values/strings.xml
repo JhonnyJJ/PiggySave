@@ -123,6 +123,9 @@
          sulle caselle del selettore, che altrimenti sarebbero tutte uguali. -->
     <string name="colore_scegli">Colore</string>
     <string name="colore_selezionato">Colore selezionato</string>
+    <string name="colore_libero">Fai il tuo colore</string>
+    <string name="colore_tonalita">Tonalità</string>
+    <string name="colore_intensita">Intensità</string>
     <string name="icona_carrello">Carrello</string>
     <string name="icona_casa">Casa</string>
     <string name="icona_auto">Automobile</string>

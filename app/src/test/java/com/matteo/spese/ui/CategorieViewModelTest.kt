@@ -208,6 +208,47 @@ class CategorieViewModelTest {
         assertEquals(emptyList<String>(), mancanti)
     }
 
+    // --- il colore fatto a mano ---
+
+    @Test
+    fun `un colore fatto a mano si rilegge con la stessa tonalita'`() {
+        // E' il giro che fa il form: cursori -> colore salvato -> cursori, se si
+        // riapre la categoria. Se non tornasse, riaprendola i cursori
+        // salterebbero da un'altra parte senza che nessuno li abbia toccati.
+        listOf(0f, 45f, 120f, 210f, 359f).forEach { tonalita ->
+            val argb = coloreLibero(tonalita, 0.8f)
+            val (riletta, _) = tonalitaEIntensitaDi(argb)
+            assertEquals("tonalita' $tonalita", tonalita, riletta, 1f)
+        }
+    }
+
+    @Test
+    fun `un colore fatto a mano si rilegge con la stessa intensita'`() {
+        listOf(0.3f, 0.5f, 0.85f, 1f).forEach { intensita ->
+            val argb = coloreLibero(200f, intensita)
+            val (_, riletta) = tonalitaEIntensitaDi(argb)
+            assertEquals("intensita' $intensita", intensita, riletta, 0.02f)
+        }
+    }
+
+    @Test
+    fun `i colori fatti a mano sono sempre opachi`() {
+        // Senza il canale alfa pieno la fetta sull'anello risulterebbe
+        // semitrasparente e mescolata col fondo, diversa da come appariva nel
+        // selettore.
+        val argb = coloreLibero(120f, 0.7f)
+        assertEquals(0xFF, (argb ushr 24) and 0xFF)
+    }
+
+    @Test
+    fun `tonalita' fuori scala non fanno esplodere niente`() {
+        // I cursori non ci arrivano, ma la funzione e' pubblica: meglio che
+        // limiti invece di produrre un colore senza senso.
+        assertEquals(coloreLibero(0f, 0.5f), coloreLibero(-30f, 0.5f))
+        assertEquals(coloreLibero(360f, 0.5f), coloreLibero(400f, 0.5f))
+        assertEquals(coloreLibero(100f, 1f), coloreLibero(100f, 3f))
+    }
+
     @Test
     fun `ogni icona del catalogo ha un nome leggibile`() {
         // I due elenchi stanno in Icone.kt uno sotto l'altro e nulla obbliga a

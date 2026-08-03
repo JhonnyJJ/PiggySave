@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,11 +27,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -80,6 +84,12 @@ fun ModificaCategoriaSheet(
     var colore by rememberSaveable(categoria?.id) {
         mutableStateOf(categoria?.coloreArgb ?: TAVOLOZZA.first())
     }
+    // I cursori partono gia' aperti se la categoria ha un colore che nella
+    // tavolozza non c'e': e' l'unico posto da cui puo' essere venuto, e
+    // chiuderli costringerebbe a riaprirli per capire da dove.
+    var cursoriAperti by rememberSaveable(categoria?.id) {
+        mutableStateOf(categoria != null && categoria.coloreArgb !in TAVOLOZZA)
+    }
 
     // Vuoto e gia' usato sono due cose diverse, e vanno tenute separate: al
     // primo giro il nome e' per forza vuoto, e mostrare li' "c'e' gia' una
@@ -93,10 +103,11 @@ fun ModificaCategoriaSheet(
         Column(
             Modifier
                 .fillMaxWidth()
-                // Diciotto icone piu' diciotto colori piu' tre campi: su uno
-                // schermo piccolo, o con i caratteri di sistema ingranditi, il
-                // pulsante Salva finirebbe sotto il bordo e la categoria non si
-                // potrebbe salvare. Il foglio si trascina, ma non scorre da solo.
+                // Una quarantina di icone, diciotto colori, i cursori e tre
+                // campi: su uno schermo piccolo, o con i caratteri di sistema
+                // ingranditi, il pulsante Salva finirebbe sotto il bordo e la
+                // categoria non si potrebbe salvare. Il foglio si trascina, ma
+                // non scorre da solo.
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp)
@@ -192,6 +203,7 @@ fun ModificaCategoriaSheet(
             // letti adesso e tenuti da parte.
             val etichettaColore = stringResource(R.string.colore_scegli)
             val etichettaColoreScelto = stringResource(R.string.colore_selezionato)
+            val etichettaColoreLibero = stringResource(R.string.colore_libero)
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -234,6 +246,47 @@ fun ModificaCategoriaSheet(
                         }
                     }
                 }
+
+                // L'ultima casella non e' un colore: apre i cursori. Sta in
+                // fondo alla fila e non altrove perche' e' la continuazione
+                // naturale della scelta, non un'altra funzione.
+                val suMisura = colore !in TAVOLOZZA
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (suMisura) Color(colore).adattaA(scuro)
+                            else MaterialTheme.colorScheme.surfaceVariant
+                        )
+                        .selectable(
+                            selected = suMisura,
+                            role = Role.RadioButton,
+                            onClick = { cursoriAperti = true }
+                        )
+                        .semantics { contentDescription = etichettaColoreLibero },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Colorize,
+                        contentDescription = null,
+                        tint = if (suMisura) {
+                            contrastoSu(Color(colore).adattaA(scuro))
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            if (cursoriAperti) {
+                Spacer(Modifier.height(16.dp))
+                CursoriColore(
+                    colore = colore,
+                    scuro = scuro,
+                    onColore = { colore = it }
+                )
             }
 
             Spacer(Modifier.height(24.dp))
@@ -292,6 +345,68 @@ fun ModificaCategoriaSheet(
         }
     }
 }
+
+/**
+ * I due cursori del colore fatto a mano: tonalita' e intensita'.
+ *
+ * Due e non tre. Il terzo sarebbe la luminosita', ed e' proprio quello che si
+ * puo' sbagliare: con la luminosita' libera si arriva a un giallo quasi bianco,
+ * invisibile sul tema chiaro, o a un blu quasi nero, invisibile su quello
+ * scuro. Tenendola fissa, qualunque colore si scelga resta leggibile su
+ * entrambi — e restano due manopole invece di tre.
+ *
+ * La tonalita' e' il colore in se', l'intensita' quanto e' acceso: al minimo
+ * viene un grigio, al massimo una tinta piena.
+ */
+@Composable
+private fun CursoriColore(
+    colore: Int,
+    scuro: Boolean,
+    onColore: (Int) -> Unit
+) {
+    // Ricavati dal colore invece che tenuti a parte: cosi' toccando una casella
+    // della tavolozza i cursori si spostano da soli su quel colore, e non
+    // restano fermi su una posizione che non c'entra piu' niente.
+    val (tonalita, intensita) = remember(colore) { tonalitaEIntensitaDi(colore) }
+
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.colore_tonalita),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Slider(
+            value = tonalita,
+            onValueChange = { onColore(coloreLibero(it, intensita)) },
+            valueRange = 0f..360f,
+            colors = SliderDefaults.colors(
+                thumbColor = Color(colore).adattaA(scuro),
+                activeTrackColor = Color(colore).adattaA(scuro)
+            )
+        )
+
+        Text(
+            stringResource(R.string.colore_intensita),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Slider(
+            value = intensita,
+            onValueChange = { onColore(coloreLibero(tonalita, it)) },
+            // Non si scende sotto un minimo: a intensita' zero tutte le
+            // categorie diventerebbero dello stesso grigio, e sull'anello non
+            // si distinguerebbero piu' l'una dall'altra.
+            valueRange = INTENSITA_MINIMA..1f,
+            colors = SliderDefaults.colors(
+                thumbColor = Color(colore).adattaA(scuro),
+                activeTrackColor = Color(colore).adattaA(scuro)
+            )
+        )
+    }
+}
+
+/** Sotto questa, i colori diventano grigi indistinguibili fra loro. */
+private const val INTENSITA_MINIMA = 0.25f
 
 /**
  * Bianco o nero, quello che si legge sopra il colore dato.

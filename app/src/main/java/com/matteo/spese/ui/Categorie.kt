@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import com.matteo.spese.data.Categoria
 
 /**
@@ -82,6 +83,56 @@ val TAVOLOZZA: List<Int> = listOf(
     0xFF4E342E.toInt(),   // marrone
     0xFF546E7A.toInt()    // grigio blu   <- Altro
 )
+
+/**
+ * Quanto e' chiaro un colore fatto a mano.
+ *
+ * E' FISSO e non lo si sceglie, ed e' la scelta che tiene in piedi tutto il
+ * resto. Con la luminosita' libera si possono fare un giallo quasi bianco
+ * (invisibile sul tema chiaro) e un blu quasi nero (invisibile su quello
+ * scuro), e nessun avviso lo impedirebbe. Cosi' invece qualunque colore uno
+ * scelga resta leggibile su entrambi i temi.
+ *
+ * 0.78 e' il valore medio dei diciotto della tavolozza: un colore fatto a mano
+ * sta accanto a quelli senza sembrare di un'altra famiglia.
+ */
+private const val LUMINOSITA_LIBERA = 0.78f
+
+/** Il colore corrispondente a una tonalita' e a un'intensita'. */
+fun coloreLibero(tonalita: Float, intensita: Float): Int =
+    Color.hsv(tonalita.coerceIn(0f, 360f), intensita.coerceIn(0f, 1f), LUMINOSITA_LIBERA)
+        .toArgb()
+
+/**
+ * Tonalita' e intensita' di un colore gia' salvato, per riaprire i cursori dove
+ * l'utente li aveva lasciati.
+ *
+ * La luminosita' che si legge viene buttata via: i cursori la rimetteranno a
+ * LUMINOSITA_LIBERA. E' il motivo per cui riaprire un colore della tavolozza coi
+ * cursori puo' schiarirlo un pochino — e' il prezzo di avere due sole manopole.
+ */
+fun tonalitaEIntensitaDi(argb: Int): Pair<Float, Float> {
+    val rosso = ((argb shr 16) and 0xFF) / 255f
+    val verde = ((argb shr 8) and 0xFF) / 255f
+    val blu = (argb and 0xFF) / 255f
+
+    val massimo = maxOf(rosso, verde, blu)
+    val minimo = minOf(rosso, verde, blu)
+    val ampiezza = massimo - minimo
+
+    // Il conto e' scritto a mano invece di usare android.graphics.Color:
+    // quella e' una funzione del framework e in un test JVM non esiste, quindi
+    // lancia. E' aritmetica pura, non ha ragione di dipendere da Android.
+    val gradi = when {
+        ampiezza == 0f -> 0f                                   // grigio: tonalita' senza senso
+        massimo == rosso -> 60f * (((verde - blu) / ampiezza) % 6f)
+        massimo == verde -> 60f * (((blu - rosso) / ampiezza) + 2f)
+        else -> 60f * (((rosso - verde) / ampiezza) + 4f)
+    }
+
+    return (if (gradi < 0f) gradi + 360f else gradi) to
+        (if (massimo == 0f) 0f else ampiezza / massimo)
+}
 
 /**
  * Se il tema attualmente in uso e' scuro.
