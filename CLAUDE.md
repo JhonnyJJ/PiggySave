@@ -302,6 +302,26 @@ Meglio un id che punta a una regola non piu' esistente: la schermata di
 dettaglio distingue i due casi (`ricorrenzaId` null = scritta a mano; id
 presente ma regola sparita = "generata da una ricorrenza che non c'e' piu'").
 
+### 21. I test non devono dipendere dal giorno in cui girano
+
+Le date nei test si ancorano al mese corrente (`YearMonth.now().atDay(n)`), e
+questo va bene finche' il codice non guarda *dove* si e' arrivati dentro il mese.
+
+Il filtro per periodo ci e' inciampato subito. La prima versione diceva "il
+periodo va dall'inizio a **oggi**", il che e' ragionevole; ma allora un test che
+usa il giorno 5 passa il 6 del mese e fallisce il 3, e il primo del mese
+fallirebbero quasi tutti. Ora il periodo arriva alla propria fine (`fineA`), non
+a oggi.
+
+Non cambia un solo numero per l'utente, perche' un'operazione non puo' avere una
+data futura: il calendario del form non la fa scegliere e il generatore delle
+ricorrenze non va oltre oggi. Cambia solo che il risultato non dipende piu'
+dall'ora in cui si guarda.
+
+*Regola generale:* se una funzione prende `oggi` come parametro, chiedersi
+sempre se il risultato cambia a seconda di quale giorno e'. Se cambia e non
+dovrebbe, e' un bug che si presenta da solo fra qualche settimana.
+
 ---
 
 ## Test

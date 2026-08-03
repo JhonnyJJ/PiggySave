@@ -303,9 +303,70 @@ facendo il gesto e guardando cosa resta a schermo.
 
 ---
 
+## Sessione del 3 agosto 2026 — filtro, pannello, respiro
+
+Quattro richieste in una: il filtro per periodo, via le animazioni fra schermate,
+il nome della barra spostato, e uno spazio da usare attorno al cerchio.
+
+### Il filtro
+
+L'anello, le cifre al centro e la legenda ora guardano **oggi, questa settimana,
+questo mese o quest'anno**. L'elenco delle operazioni no: resta completo, perché
+il filtro serve a capire quanto si è speso, non a nascondere righe — un elenco
+che si accorcia sembrerebbe che le altre siano sparite. Nemmeno il saldo lo
+segue: cambiare periodo non cambia quanto hai sul conto.
+
+Si cambia da due posti, come chiesto: l'etichetta sotto la barra («Questo mese ▾»)
+e il pulsante calendario in alto a sinistra. Aprono lo stesso foglio dal basso —
+un menu a tendina si sarebbe attaccato a chi lo chiama, e i chiamanti sono in due
+punti diversi dello schermo.
+
+### Il pannello al posto delle animazioni
+
+Impostazioni, categorie e ricorrenze non sono più schermate impilate: scorrono da
+**destra** sopra la principale, che resta visibile e scurita. Si chiude con il
+gesto indietro o toccando la parte scoperta.
+
+Non è solo estetica: con le schermate impilate si perde di vista da dove si è
+partiti, mentre così la principale resta lì sotto e si capisce a colpo d'occhio
+che quella aperta è una parentesi da chiudere.
+
+### Il trabocchetto sulle date
+
+La prima versione del filtro diceva «dall'inizio del periodo a **oggi**». È
+ragionevole, ma ha fatto fallire un test che usava il giorno 5 del mese mentre
+oggi è il 3 — e il primo del mese sarebbero falliti quasi tutti. Il periodo ora
+arriva alla propria fine e non a oggi: per l'utente non cambia niente (le date
+future non sono selezionabili), ma il risultato non dipende più dal giorno in
+cui si guarda. È la regola 21 di `CLAUDE.md`.
+
+### Le icone che si accavallavano
+
+Con «oggi» capita spesso una spesa grande e tante piccole, e le icone delle fette
+sottili finivano una sopra l'altra. Il problema c'era già — sta fra le cose
+rimandate di due sessioni fa — ma il filtro lo rende normale.
+
+Ora gli angoli delle icone passano da un rilassamento: si guarda ogni coppia di
+vicine e, se troppo strette, si allontanano di metà della differenza ciascuna,
+ripetuto qualche giro. Restano il più vicino possibile alla propria fetta e si
+aprono a ventaglio invece di scivolare tutte da una parte. La linea di
+collegamento ora parte dall'icona spostata e arriva al centro vero della fetta:
+quella leggera pendenza è ciò che dice quale icona appartiene a quale.
+
+### Sul nome dell'app
+
+Rimandato, come chiesto. Per quando servirà: `app_name` in `strings.xml` cambia
+il nome visibile ovunque ed è indolore. L'`applicationId` (`com.matteo.spese`) è
+un'altra cosa — è l'identità dell'app per Android, e cambiarlo la fa vedere al
+telefono come **un'app diversa**: l'aggiornamento non si aggancia e i dati
+restano nella vecchia. I due sono scollegabili, e tenere l'applicationId com'è
+è quasi sempre la scelta giusta.
+
+---
+
 ## Dove siamo adesso
 
-L'app compila, **66 test verdi** (`.\gradlew test`), nessun crash nel logcat,
+L'app compila, **86 test verdi** (`.\gradlew test`), nessun crash nel logcat,
 installata e funzionante sull'emulatore.
 
 Quattro schermate: la principale (anello grande con le icone attorno, addebiti e
@@ -331,6 +392,7 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
   toccandola e scegliendo Modifica
 - Toccare una riga per vedere data per esteso, nota e, se è nata da una
   ricorrenza, quale
+- Guardare le spese di oggi, della settimana, del mese o dell'anno
 
 ### Cosa NON si può ancora fare
 
@@ -346,6 +408,41 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 
 | | Fetta | Stato |
 |---|---|---|
+| 1 | Modello: categorie come dati, movimenti con verso | ✅ fatta |
+| 2 | Grafico ad anello con le icone | ✅ fatta |
+| 3 | Navigazione + Impostazioni, con tema chiaro/scuro/sistema | ✅ fatta |
+| 4 | Gestione categorie: crea, rinomina, cambia icona e colore | ✅ fatta |
+| 5 | Pannello trascinabile, cerchio più grande, addebiti e accrediti al centro | ✅ fatta |
+| 6 | Operazioni ricorrenti | ✅ fatta |
+| 7 | Modificare un'operazione, scheda di dettaglio, origine | ✅ fatta |
+| 8 | Filtro per periodo, pannello laterale, barra centrata | ✅ fatta |
+| **9** | **Navigare fra i mesi passati** | ← proposta |
+| 10 | Rifiniture: animazioni, tipografia, stato vuoto | da fare |
+
+### Perché i mesi passati restano in cima
+
+Il filtro per periodo ha reso la mancanza più evidente, non meno: adesso si può
+guardare «questo mese» o «quest'anno», ma sempre e solo quello in corso. Il
+primo del mese l'anello riparte da zero e non c'è modo di rivedere com'è andato
+il mese prima.
+
+Il grosso è già pronto: dopo questa fetta il filtro passa da `Periodo` più
+`oggi`, e basterebbe che `oggi` fosse un giorno scelto invece del giorno vero —
+la stessa mossa già fatta due volte, con `StatoConto.oggi` e con il periodo.
+
+### Cosa manca ancora, senza fretta
+
+- **Cambiare il nome dell'app.** Rimandato di proposito: vedi la sessione sopra
+  per la differenza fra `app_name` e `applicationId`.
+- **Modificare una ricorrenza.** Oggi si sospende e se ne crea una nuova. Prima
+  serve sciogliere una domanda: cambiare l'importo dell'affitto vale da adesso o
+  anche per i mesi già generati?
+- Riordinare le categorie (il campo `ordine` c'è già)
+- Cambiare il verso di un'operazione: oggi un addebito resta un addebito
+- Valuta, giorno di inizio del mese (utile se lo stipendio arriva il 27),
+  esporta/importa i dati
+
+---|---|---|
 | 1 | Modello: categorie come dati, movimenti con verso | ✅ fatta |
 | 2 | Grafico ad anello con le icone | ✅ fatta |
 | 3 | Navigazione + Impostazioni, con tema chiaro/scuro/sistema | ✅ fatta |
@@ -439,7 +536,7 @@ occhio nudo. Se ricapita: guardare il database prima di allarmarsi.
   diventato raggiungibile: va provato mettendone una dozzina prima che capiti
   per caso.
 - Le icone sul cerchio cambiano posizione a ogni spesa registrata, perché
-  seguono le fette. Va sentito usando l'app qualche giorno; se dà fastidio, la
+  seguono le fette (e, da oggi, si allontanano fra loro quando servirebbe). Va sentito usando l'app qualche giorno; se dà fastidio, la
   versione a posizioni fisse è nel commit `1e462c7`.
 - Con una ricorrenza mensile che parte il 29, 30 o 31, `plusMonths` la sposta al
   28 di febbraio e da lì in poi resta agganciata al 28, perché si riparte sempre
