@@ -1,16 +1,20 @@
 package com.matteo.spese
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.matteo.spese.ui.AppSpese
 import com.matteo.spese.ui.ImpostazioniViewModel
 import com.matteo.spese.ui.theme.SpeseTheme
+import com.matteo.spese.ui.theme.vuoleScuro
 
 /**
  * L'unica Activity dell'app. In Compose non serve una Activity per schermata:
@@ -47,17 +51,38 @@ class MainActivity : ComponentActivity() {
         // sgradevole con un avvio piu' lento.
         avvio.setKeepOnScreenCondition { impostazioni.tema.value == null }
 
-        // Fa disegnare l'app anche sotto la status bar e la barra di
-        // navigazione, come si aspettano le app moderne. Scaffold gestisce poi
-        // i margini.
-        enableEdgeToEdge()
-
         setContent {
             val tema by impostazioni.tema.collectAsStateWithLifecycle()
 
             // Finche' e' null non disegniamo niente, e la schermata d'avvio qui
             // sopra resta a coprire la finestra vuota.
             tema?.let { scelto ->
+                val scuro = scelto.vuoleScuro()
+
+                // Le icone della status bar (orologio, batteria, wi-fi) non le
+                // disegna Compose: le disegna il sistema, sopra la nostra app.
+                // enableEdgeToEdge() senza argomenti sceglie se farle chiare o
+                // scure guardando la modalita' notte DEL TELEFONO, che fino a
+                // ieri coincideva sempre col tema dell'app. Da quando l'utente
+                // puo' forzare chiaro o scuro le due cose divergono, e il
+                // risultato e' un orologio bianco su fondo bianco: visto
+                // davvero, e invisibile in ogni test automatico.
+                //
+                // Il lambda finale di SystemBarStyle.auto e' proprio il gancio
+                // per rispondere "scuro?" a modo nostro.
+                LaunchedEffect(scuro) {
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.auto(
+                            Color.TRANSPARENT,
+                            Color.TRANSPARENT
+                        ) { scuro },
+                        navigationBarStyle = SystemBarStyle.auto(
+                            SCRIM_CHIARO,
+                            SCRIM_SCURO
+                        ) { scuro }
+                    )
+                }
+
                 SpeseTheme(tema = scelto) {
                     AppSpese(tema = scelto, onTema = impostazioni::impostaTema)
                 }
@@ -65,3 +90,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+/**
+ * Le veline dietro la barra di navigazione a tre tasti.
+ *
+ * Sono gli unici colori scritti a mano fuori dal tema, e sono i valori che usa
+ * enableEdgeToEdge() di suo: servono su Android 8-9, dove i tasti di sistema non
+ * possono diventare scuri e senza un fondo semitrasparente sparirebbero sopra il
+ * contenuto. Non sono colori dell'app, sono colori di una superficie che
+ * disegna il sistema: MaterialTheme.colorScheme non c'entra e non arriva li'.
+ */
+private val SCRIM_CHIARO = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+private val SCRIM_SCURO = Color.argb(0x80, 0x1b, 0x1b, 0x1b)

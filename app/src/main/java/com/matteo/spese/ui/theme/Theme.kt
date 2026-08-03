@@ -29,6 +29,25 @@ private val SchemaScuro = darkColorScheme(
     onPrimaryContainer = VerdeChiaro
 )
 
+/**
+ * Traduce la scelta dell'utente nella domanda che serve davvero: disegno scuro?
+ *
+ * E' l'UNICO punto dell'app che chiama isSystemInDarkTheme(), ed e' corretto
+ * solo qui: "com'e' messo il telefono" ha senso mentre si decide il tema, non
+ * dopo. Dentro le schermate si usa sfondoScuro(), che guarda la superficie
+ * davvero disegnata; da qui in poi le due risposte possono divergere, ed e'
+ * proprio quello che succede se l'utente forza il chiaro su un telefono scuro.
+ *
+ * Sta qui fuori e non dentro SpeseTheme perche' serve anche a MainActivity, che
+ * deve dire al sistema di che colore fare le icone della status bar.
+ */
+@Composable
+fun TemaScelto.vuoleScuro(): Boolean = when (this) {
+    TemaScelto.SISTEMA -> isSystemInDarkTheme()
+    TemaScelto.CHIARO -> false
+    TemaScelto.SCURO -> true
+}
+
 @Composable
 fun SpeseTheme(
     tema: TemaScelto = TemaScelto.SISTEMA,
@@ -37,18 +56,7 @@ fun SpeseTheme(
     coloriDinamici: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    // L'unico punto dell'app che chiama isSystemInDarkTheme(), ed e' corretto
-    // solo qui: "com'e' messo il telefono" ha senso mentre si decide il tema,
-    // non dopo. Dentro le schermate si usa sfondoScuro(), che guarda la
-    // superficie davvero disegnata; da qui in poi le due risposte possono
-    // divergere, ed e' proprio quello che succede se l'utente forza il chiaro
-    // su un telefono scuro.
-    val scuro = when (tema) {
-        TemaScelto.SISTEMA -> isSystemInDarkTheme()
-        TemaScelto.CHIARO -> false
-        TemaScelto.SCURO -> true
-    }
-
+    val scuro = tema.vuoleScuro()
     val context = LocalContext.current
     val schema = when {
         coloriDinamici && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
