@@ -29,6 +29,7 @@ import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -58,12 +59,26 @@ import com.matteo.spese.R
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.Tipo
 import com.matteo.spese.data.formattaEuro
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val formatoGiorno = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ITALY)
+
+/**
+ * Quanto resta a schermo il messaggio di eliminazione, in millisecondi.
+ *
+ * Lo chiudiamo noi invece di affidarci a SnackbarDuration.Short. Material 3
+ * calcola la durata passando da AccessibilityManager, che puo' allungarla, e su
+ * questo emulatore il messaggio non spariva piu': misurato, restava a schermo
+ * oltre trenta secondi senza timeout di accessibilita' impostati.
+ *
+ * Quattro secondi sono il valore che Material userebbe di suo: il tempo di
+ * accorgersi dell'eliminazione e ripensarci, senza restare fra i piedi.
+ */
+private const val DURATA_MESSAGGIO = 4_000L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -183,10 +198,24 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
                                     // ancora alla riga di prima.
                                     snackbarHost.currentSnackbarData?.dismiss()
 
+                                    // Chiude il messaggio da solo dopo qualche
+                                    // secondo (vedi DURATA_MESSAGGIO).
+                                    // Il timer viene annullato appena
+                                    // showSnackbar ritorna, cosi' se nel
+                                    // frattempo e' comparso un messaggio piu'
+                                    // recente non chiudiamo quello sbagliato.
+                                    val timer = launch {
+                                        delay(DURATA_MESSAGGIO)
+                                        snackbarHost.currentSnackbarData?.dismiss()
+                                    }
+
                                     val esito = snackbarHost.showSnackbar(
                                         message = messaggioEliminato,
-                                        actionLabel = etichettaAnnulla
+                                        actionLabel = etichettaAnnulla,
+                                        duration = SnackbarDuration.Short
                                     )
+                                    timer.cancel()
+
                                     if (esito == SnackbarResult.ActionPerformed) {
                                         // ripristina, non registra: rimette la
                                         // stessa riga con lo stesso id.
