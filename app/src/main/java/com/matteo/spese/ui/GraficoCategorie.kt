@@ -84,11 +84,15 @@ private val LARGHEZZA_CENTRO = DIAMETRO_ANELLO - SPESSORE_ANELLO * 2 - 16.dp
  *
  * Le categorie in cui non hai speso non hanno una fetta colorata ma tengono
  * comunque il loro spicchio, ridotto: senza, non avrebbero un posto sul cerchio
- * e non potresti toccarle per registrare una spesa. Il prezzo e' che le fette
- * non misurano la loro percentuale sul totale in senso stretto, perche' quei
- * pochi gradi vanno alle categorie a zero; i rapporti fra le categorie che
- * hanno speso restano pero' esatti, ed e' quello che si guarda davvero.
- * I numeri precisi stanno comunque nella legenda qui sotto.
+ * e non potresti toccarle per registrare una spesa. Li' l'anello mostra la
+ * traccia neutra, quindi il cerchio resta chiuso e si legge a colpo d'occhio
+ * dove non e' uscito niente.
+ *
+ * Il prezzo di questa scelta e' che le fette non misurano la percentuale sul
+ * totale in senso stretto, perche' quei pochi gradi vanno alle categorie a
+ * zero. I rapporti fra le categorie che hanno speso restano pero' esatti, ed e'
+ * quello che si guarda davvero; i numeri precisi sono comunque nella legenda
+ * qui sotto.
  */
 @Composable
 fun GraficoCategorie(
@@ -124,17 +128,25 @@ fun GraficoCategorie(
 
             val conFetta = posti.filter { it.haFetta }
 
-            if (conFetta.isEmpty()) {
-                drawArc(
-                    color = coloreAnelloVuoto,
-                    startAngle = 0f,
-                    sweepAngle = GIRO,
-                    useCenter = false,
-                    topLeft = angolo,
-                    size = riquadro,
-                    style = Stroke(width = spessore)
-                )
-            } else {
+            // La traccia: un cerchio intero in tinta neutra, sotto tutto il
+            // resto. E' cio' che tiene l'anello chiuso anche quando le fette
+            // non coprono l'intero giro, cioe' quando qualche categoria non ha
+            // speso nulla.
+            //
+            // Non e' una "sezione fantasma": non e' divisa per categoria e non
+            // suggerisce proporzioni inesistenti. E' semplicemente l'anello
+            // vuoto, e dove si vede vuol dire che li' non hai speso.
+            drawArc(
+                color = coloreAnelloVuoto,
+                startAngle = 0f,
+                sweepAngle = GIRO,
+                useCenter = false,
+                topLeft = angolo,
+                size = riquadro,
+                style = Stroke(width = spessore)
+            )
+
+            if (conFetta.isNotEmpty()) {
                 conFetta.forEach { posto ->
                     drawArc(
                         color = posto.colore,
