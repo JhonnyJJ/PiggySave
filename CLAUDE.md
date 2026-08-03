@@ -373,6 +373,36 @@ Se fra le due ultime righe ci fosse un punto di sospensione, Compose
 disegnerebbe un fotogramma con i dati nuovi e lo scostamento vecchio: si
 vedrebbe il nuovo periodo comparire di lato e saltare al centro.
 
+### 26. Le funzioni di calcolo non devono passare da android.graphics
+
+`android.graphics.Color.colorToHSV` in un test JVM non esiste: lancia
+`RuntimeException: not mocked`. Vale per tutto il pacchetto `android.graphics`,
+`android.text`, `android.util` — sono classi del framework, e nei test JVM sono
+gusci vuoti.
+
+Convertire un colore in tonalita' e' aritmetica: sta scritta a mano in
+`ui/Categorie.kt` e ha i suoi test. Prima di usare una funzione di `android.*`
+per fare un conto, chiedersi se il conto si puo' scrivere — quasi sempre si
+puo', ed e' l'unico modo di poterlo provare.
+
+*Da non confondere con:* usare `android.*` per cose che sono davvero di Android
+(Context, Room, DataStore) e' giusto e va fatto. La regola riguarda i calcoli.
+
+### 27. Una manopola in meno e' spesso una garanzia in piu'
+
+Il colore fatto a mano ha due cursori, non tre. Il terzo — la luminosita' — e'
+proprio quello che permette di scegliere un colore illeggibile: un giallo quasi
+bianco sparisce sul tema chiaro, un blu quasi nero su quello scuro. Tenendola
+fissa, **qualunque** scelta resta leggibile, e non serve nessun avviso.
+
+Stessa idea per il minimo dell'intensita': sotto una certa soglia tutte le
+categorie diventerebbero lo stesso grigio, e sull'anello non si
+distinguerebbero.
+
+Quando si apre una scelta all'utente, guardare quali valori porterebbero a un
+risultato rotto e togliere quelli dall'intervallo, invece di lasciarli
+raggiungibili e poi lamentarsene.
+
 ---
 
 ## Test

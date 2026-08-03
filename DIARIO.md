@@ -439,9 +439,41 @@ bordo di ogni scheda.
 
 ---
 
+## Sessione del 3 agosto 2026 — icone e colore libero
+
+Le icone fra cui scegliere passano da diciotto a **quarantatre**, tutte
+generiche: cibo, casa, trasporti, bollette, svaghi, cura di sé. Le vecchie
+restano con le stesse chiavi, quindi le categorie già create non cambiano
+faccia. Ognuna ha anche il suo nome in `strings.xml` — con quarantatre caselle,
+un selettore senza nomi sarebbe quarantatre volte muto per un lettore di
+schermo, e il test sulle chiavi allineate impedisce di scordarsene.
+
+In fondo alla tavolozza c'è ora una casella col **contagocce**: aprendola
+compaiono due cursori, tonalità e intensità.
+
+### Perché due cursori e non tre
+
+Il terzo sarebbe la luminosità, ed è proprio quello che si può sbagliare: libera,
+si arriva a un giallo quasi bianco (invisibile sul tema chiaro) e a un blu quasi
+nero (invisibile su quello scuro), e nessun avviso lo impedirebbe. Tenendola
+fissa al valore medio della tavolozza, qualunque colore si scelga resta
+leggibile su entrambi i temi e non stona accanto agli altri.
+
+Anche l'intensità ha un minimo: a zero tutte le categorie diventerebbero lo
+stesso grigio e sull'anello non si distinguerebbero più.
+
+### Una funzione che non doveva stare su Android
+
+La conversione da colore ARGB a tonalità usava
+`android.graphics.Color.colorToHSV`, che in un test JVM **non esiste e lancia**.
+È aritmetica pura: riscritta in Kotlin, ora è provata dal test che verifica il
+giro cursori → colore → cursori.
+
+---
+
 ## Dove siamo adesso
 
-L'app compila, **100 test verdi** (`.\gradlew test`), nessun crash nel logcat,
+L'app compila, **104 test verdi** (`.\gradlew test`), nessun crash nel logcat,
 installata e funzionante sull'emulatore.
 
 Quattro schermate: la principale (anello grande con le icone attorno, addebiti e
@@ -458,8 +490,9 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 - Vedere saldo, totale del mese e ripartizione per categoria
 - Scegliere il tema fra chiaro, scuro e "come il sistema", e ritrovarlo al
   riavvio
-- Creare una categoria, rinominarla, cambiarle icona e colore, ed eliminarla se
-  non la usa nessuna operazione
+- Creare una categoria, rinominarla, cambiarle icona (quarantatre fra cui
+  scegliere) e colore, anche facendoselo con i cursori, ed eliminarla se non la
+  usa nessuna operazione
 - Creare operazioni ricorrenti (settimanali, mensili, annuali) che si registrano
   da sole alla scadenza; sospenderle e riattivarle senza perderle
 - Tirare su il pannello per vedere saldo, ripartizione per categoria ed elenco
