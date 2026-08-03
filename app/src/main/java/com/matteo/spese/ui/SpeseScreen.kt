@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.matteo.spese.R
+import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.Tipo
 import com.matteo.spese.data.formattaEuro
 import kotlinx.coroutines.launch
@@ -89,6 +91,13 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
     val chiudiForm = {
         formTipo = null
         formCategoriaId = null
+    }
+
+    // Apre il form di uscita gia' impostato su una categoria. Lo usano sia le
+    // icone del grafico sia quelle della riga delle categorie inutilizzate.
+    val apriUscitaIn: (Categoria) -> Unit = { categoria ->
+        formCategoriaId = categoria.id
+        formTipo = Tipo.USCITA
     }
 
     Scaffold(
@@ -128,15 +137,17 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
             item(key = "grafico") {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     GraficoCategorie(
-                        categorie = stato.categorie,
-                        uscite = stato.usciteDelMese,
+                        uscite = stato.usciteInOrdine,
                         totaleUsciteCentesimi = stato.totaleUsciteMese,
                         saldoCentesimi = stato.saldoCentesimi,
-                        onCategoria = { categoria ->
-                            formCategoriaId = categoria.id
-                            formTipo = Tipo.USCITA
-                        }
+                        onCategoria = apriUscitaIn
                     )
+                }
+            }
+
+            if (stato.categorieSenzaUscite.isNotEmpty()) {
+                item(key = "senza-uscite") {
+                    CategorieSenzaSpese(stato.categorieSenzaUscite, apriUscitaIn)
                 }
             }
 
@@ -223,6 +234,41 @@ private fun PulsantiMovimento(onEntrata: () -> Unit, onUscita: () -> Unit) {
             icon = { Icon(Icons.Default.Add, contentDescription = null) },
             text = { Text(stringResource(R.string.azione_entrata)) }
         )
+    }
+}
+
+/**
+ * Le categorie in cui questo mese non e' ancora uscito niente.
+ *
+ * Sul cerchio non possono starci: le fette riempiono i 360 gradi con le sole
+ * spese vere, ed e' cio' che lo tiene interamente colorato. Ma devono restare
+ * raggiungibili in un tocco, altrimenti a inizio mese, quando il grafico e'
+ * vuoto, non ci sarebbe nessuna scorciatoia per registrare.
+ */
+@Composable
+private fun CategorieSenzaSpese(
+    categorie: List<Categoria>,
+    onCategoria: (Categoria) -> Unit
+) {
+    val scuro = sfondoScuro()
+
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.non_usate_questo_mese),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            categorie.forEach { categoria ->
+                IconaCategoria(
+                    categoria = categoria,
+                    colore = categoria.coloreSu(scuro),
+                    onClick = { onCategoria(categoria) },
+                    lato = 40.dp
+                )
+            }
+        }
     }
 }
 

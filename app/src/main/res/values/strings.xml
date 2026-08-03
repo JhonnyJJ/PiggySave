@@ -20,6 +20,7 @@
          legge il lettore di schermo toccando un'icona, che altrimenti sarebbe
          muta perche' il nome non e' scritto da nessuna parte. -->
     <string name="registra_in_categoria">Registra una spesa in %1$s</string>
+    <string name="non_usate_questo_mese">Non ancora usate questo mese</string>
     <string name="azione_entrata">Entrata</string>
     <string name="azione_uscita">Uscita</string>
     <string name="giorno_oggi">Oggi</string>

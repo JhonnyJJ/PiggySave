@@ -167,6 +167,49 @@ class SpeseViewModelTest {
     }
 
     @Test
+    fun `le categorie senza spese restano fuori dal grafico ma non spariscono`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(
+                listOf(uscita(id = 1, centesimi = 1_000, giorno = giornoDelMese(2), categoria = CASA))
+            )
+
+            val stato = statoDi(movimenti)
+
+            // CASA ha una fetta, le altre due no: sul cerchio non ci vanno,
+            // altrimenti resterebbero zone senza colore.
+            assertEquals(listOf(CASA), stato.usciteInOrdine.map { it.categoria })
+            // Ma devono restare raggiungibili in un tocco, altrimenti a inizio
+            // mese non ci sarebbe modo di registrare in una categoria nuova.
+            assertEquals(listOf(SVAGO, SALUTE), stato.categorieSenzaUscite)
+        }
+
+    @Test
+    fun `il grafico segue l'ordine delle categorie, la legenda gli importi`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(
+                listOf(
+                    uscita(id = 1, centesimi = 1_000, giorno = giornoDelMese(2), categoria = CASA),
+                    uscita(id = 2, centesimi = 9_000, giorno = giornoDelMese(2), categoria = SALUTE),
+                    uscita(id = 3, centesimi = 5_000, giorno = giornoDelMese(2), categoria = SVAGO)
+                )
+            )
+
+            val stato = statoDi(movimenti)
+
+            // Il grafico: ordine delle categorie, cosi' le fette (e le icone
+            // che le seguono) non cambiano posto a ogni spesa registrata.
+            assertEquals(
+                listOf(CASA, SVAGO, SALUTE),
+                stato.usciteInOrdine.map { it.categoria }
+            )
+            // La legenda: classifica per importo.
+            assertEquals(
+                listOf(SALUTE, SVAGO, CASA),
+                stato.usciteDelMese.map { it.categoria }
+            )
+        }
+
+    @Test
     fun `le entrate non compaiono fra le uscite del mese`() = runTest(dispatcher) {
         val movimenti = MovimentiFinti(
             listOf(
@@ -343,9 +386,18 @@ class SpeseViewModelTest {
 // considera "questo mese". Usare date fisse tipo il 2024 farebbe fallire il
 // test sui totali appena cambia l'anno.
 
-private val CASA = Categoria(id = 1, nome = "Casa", icona = "casa", coloreArgb = 0xFF1565C0.toInt())
-private val SVAGO = Categoria(id = 2, nome = "Svago", icona = "bicchiere", coloreArgb = 0xFF6A1B9A.toInt())
-private val SALUTE = Categoria(id = 3, nome = "Salute", icona = "salute", coloreArgb = 0xFFC62828.toInt())
+// 'ordine' distinto e crescente: e' il criterio con cui il grafico dispone le
+// fette, e con tutti a zero il test non distinguerebbe un ordinamento corretto
+// da uno casuale.
+private val CASA = Categoria(
+    id = 1, nome = "Casa", icona = "casa", coloreArgb = 0xFF1565C0.toInt(), ordine = 0
+)
+private val SVAGO = Categoria(
+    id = 2, nome = "Svago", icona = "bicchiere", coloreArgb = 0xFF6A1B9A.toInt(), ordine = 1
+)
+private val SALUTE = Categoria(
+    id = 3, nome = "Salute", icona = "salute", coloreArgb = 0xFFC62828.toInt(), ordine = 2
+)
 
 private fun giornoDelMese(giorno: Int): LocalDate = YearMonth.now().atDay(giorno)
 

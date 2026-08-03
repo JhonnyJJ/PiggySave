@@ -74,6 +74,16 @@ data class StatoConto(
     val giorni: List<GiornoDiMovimenti> = emptyList(),
     /** Solo le USCITE del mese corrente, dalla categoria piu' costosa in giu'. */
     val usciteDelMese: List<TotaleCategoria> = emptyList(),
+    /**
+     * Le stesse uscite, ma nell'ordine delle categorie invece che per importo.
+     *
+     * Le usa il grafico: se le fette seguissero la classifica, cambierebbero
+     * posto sul cerchio a ogni spesa registrata, e con loro le icone. Nella
+     * legenda invece la classifica serve, ed e' li' che si usa usciteDelMese.
+     */
+    val usciteInOrdine: List<TotaleCategoria> = emptyList(),
+    /** Categorie in cui questo mese non e' uscito nulla: non hanno una fetta. */
+    val categorieSenzaUscite: List<Categoria> = emptyList(),
     val totaleUsciteMese: Long = 0,
     /** Serve al form per far scegliere la categoria. */
     val categorie: List<Categoria> = emptyList(),
@@ -155,6 +165,19 @@ class SpeseViewModel(
         // delle categorie.
         val categoriaPerId = categorie.associateBy { it.id }
 
+        val totaliPerCategoria = usciteDelMese
+            .groupBy { it.categoriaId }
+            .mapNotNull { (categoriaId, movimentiCategoria) ->
+                // Le uscite senza categoria (o con una categoria cancellata)
+                // restano nella lista dei movimenti ma non hanno una fetta nel
+                // grafico: non saprebbero che colore e che icona avere.
+                val categoria = categoriaId?.let { categoriaPerId[it] }
+                    ?: return@mapNotNull null
+                TotaleCategoria(categoria, movimentiCategoria.sumOf { it.importoCentesimi })
+            }
+
+        val conUscite = totaliPerCategoria.mapTo(mutableSetOf()) { it.categoria.id }
+
         return StatoConto(
             saldoCentesimi = movimenti.sumOf { it.conSegno() },
             giorni = perGiorno.map { (giorno, delGiorno) ->
@@ -169,17 +192,9 @@ class SpeseViewModel(
                     nettoCentesimi = delGiorno.sumOf { it.conSegno() }
                 )
             },
-            usciteDelMese = usciteDelMese
-                .groupBy { it.categoriaId }
-                .mapNotNull { (categoriaId, movimentiCategoria) ->
-                    // Le uscite senza categoria (o con una categoria cancellata)
-                    // restano nella lista dei movimenti ma non hanno una fetta
-                    // nel grafico: non saprebbero che colore e che icona avere.
-                    val categoria = categoriaId?.let { categoriaPerId[it] }
-                        ?: return@mapNotNull null
-                    TotaleCategoria(categoria, movimentiCategoria.sumOf { it.importoCentesimi })
-                }
-                .sortedByDescending { it.totaleCentesimi },
+            usciteDelMese = totaliPerCategoria.sortedByDescending { it.totaleCentesimi },
+            usciteInOrdine = totaliPerCategoria.sortedBy { it.categoria.ordine },
+            categorieSenzaUscite = categorie.filterNot { it.id in conUscite },
             totaleUsciteMese = usciteDelMese.sumOf { it.importoCentesimi },
             categorie = categorie,
             oggi = oggi
