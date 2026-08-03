@@ -90,15 +90,128 @@ com'è, per non rifare il giro:
 
 ---
 
+## Sessione del 3 agosto 2026 — fetta 3
+
+Navigazione e Impostazioni, con il tema scelto dall'utente e ricordato.
+
+Le due scelte tecniche rimaste in sospeso sono state confermate come stavano
+scritte: **DataStore Preferences** per salvare (espone un `Flow`, quindi entra
+nello schema `Flow → ViewModel → Compose` già in uso) e **Navigation Compose**
+introdotto subito, anche se per due sole schermate sarebbe bastato un
+`remember`: è lui a far funzionare da solo il gesto "indietro" del sistema, e
+alla prossima schermata sarebbe stato da rifare.
+
+Rotte come stringhe, non con la navigazione "type-safe": qui non si passano
+argomenti fra schermate, quindi di quel meccanismo resterebbe solo il costo (il
+plugin di serializzazione). Si cambia il giorno in cui servirà aprire "la
+categoria numero 3".
+
+### Il pezzo che non era in programma
+
+`enableEdgeToEdge()` senza argomenti decide il colore delle icone della status
+bar guardando la modalità notte **del telefono**. Finché il tema dell'app
+coincideva col sistema funzionava per caso; dal momento in cui l'utente può
+forzare chiaro o scuro, le due cose divergono e si ottiene un **orologio bianco
+su fondo bianco**. Succedeva in entrambi i versi.
+
+È diventata la regola 13 di `CLAUDE.md`. Nessun test lo avrebbe visto: è emerso
+guardando uno screenshot con il sistema in scuro e l'app in chiaro.
+
+### Il lampo all'avvio, misurato invece che immaginato
+
+Il timore era: leggere la preferenza da disco prima di disegnare allunga
+l'avvio. Strumentando `MainActivity` per un paio di build:
+
+| | avvio 1 | avvio 2 | avvio 3 |
+|---|---|---|---|
+| DataStore emette il valore | 150 ms | 404 ms | 148 ms |
+| Compose tenta il primo disegno | 773 ms | 403 ms | 776 ms |
+| lo splash ha dovuto aspettare? | no | 1 fotogramma | no |
+
+Il tema è quasi sempre già pronto **prima** che serva: l'attesa non costa nulla.
+Gli ~1,26 s di avvio a freddo sono il costo di una build di debug su emulatore,
+non della modifica. (Il primo avvio dopo un'installazione fa 3,7 s: è
+verifica dex e ProfileInstaller, non è rappresentativo.)
+
+### Due trappole del PC, non dell'app
+
+- **I test possono scrivere su DataStore una volta sola.** DataStore scrive un
+  `.tmp` e lo rinomina sopra l'originale; su Windows `File.renameTo` fallisce se
+  la destinazione esiste. La seconda scrittura esplode con "Unable to rename",
+  ma solo sul PC: su Android rinominare sovrascrive. Per questo manca un test
+  "l'ultima scelta vince".
+- **Uno screenshot preso troppo presto mente.** Al primo fotogramma il
+  `StatoConto` è ancora quello vuoto, e l'app sembra aver perso tutti i dati:
+  saldo 0,00 €, "Nessuna operazione", nemmeno le categorie. Il database aveva
+  regolarmente le sue 10 righe. Vedi le questioni aperte più sotto.
+
+---
+
+## Sessione del 3 agosto 2026 — fetta 4
+
+Gestione delle categorie: crearle, rinominarle, cambiare icona e colore.
+
+Il terreno era più pronto di quanto ricordasse questo diario: `ui/Icone.kt`
+aveva già diciotto icone a catalogo, `CategoriaDao` aveva già `inserisci`,
+`aggiorna` ed `elimina` (nessuna delle tre usata), e lo schema aveva già
+`ON DELETE SET NULL`. Mancava una tavolozza di colori.
+
+### Le tre scelte fatte partendo
+
+- **Eliminare una categoria in uso: si impedisce.** Il pulsante non compare, e
+  al suo posto c'è scritto quante operazioni la trattengono.
+- **Il colore si sceglie da una tavolozza fissa** di diciotto tonalità, tutte
+  della stessa famiglia (Material 800). Non una ruota libera: sull'anello le
+  fette si toccano, e due verdi quasi uguali lo renderebbero illeggibile.
+- **Il riordino resta fuori.** Le nuove categorie si accodano in fondo.
+
+### Il vicolo cieco che ne consegue
+
+Impedire l'eliminazione ha un costo dichiarato: **oggi le operazioni non si
+possono modificare**, quindi per liberare una categoria bisogna cancellare a
+mano tutte le sue operazioni. È accettabile finché le categorie in uso sono
+quelle che si vogliono tenere, ma è la ragione principale per cui "modificare
+un'operazione" merita di salire nella tabella di marcia.
+
+### Due difetti visti solo accendendo l'app
+
+- **Il form nuovo accusava un duplicato inesistente.** Con il nome ancora vuoto
+  compariva in rosso «C'è già una categoria con questo nome»: la validazione
+  trattava "vuoto" e "già usato" come lo stesso caso. Ora il campo vuoto spegne
+  Salva e tace. È la regola 15 di `CLAUDE.md`.
+- **Il form non scorreva.** Diciotto icone più diciotto colori più tre campi: su
+  questo schermo ci stavano, su uno più piccolo o con i caratteri ingranditi il
+  pulsante Salva sarebbe finito sotto il bordo.
+
+### Tre invarianti che il compilatore non vede
+
+Sono elenchi separati che devono restare allineati, e ora li tiene insieme un
+test (regola 16): `ICONE` e `NOMI_ICONE` con le stesse chiavi, `TAVOLOZZA` che
+contiene i colori esatti delle categorie iniziali, e le icone delle categorie
+iniziali che esistono nel catalogo. Se la tavolozza non contenesse il blu di
+"Casa", aprendola non risulterebbe selezionato nessun colore e l'utente vedrebbe
+una scelta che non ha mai fatto.
+
+### Provato sull'emulatore
+
+Creata "Palestra" (icona palestra, ciano) → nel database `ordine 6`, accodata.
+Aperta "Casa" → nessun pulsante elimina, al suo posto «2 operazioni la stanno
+usando». Eliminata "Palestra" → sei categorie, e il conteggio dei movimenti dice
+10 totali con 1 senza categoria: è l'accredito, che non ne ha mai avuta. Nessuna
+operazione ha perso la sua.
+
+---
+
 ## Dove siamo adesso
 
-L'app compila, **27 test verdi** (`.\gradlew test`), nessun crash nel logcat,
+L'app compila, **45 test verdi** (`.\gradlew test`), nessun crash nel logcat,
 installata e funzionante sull'emulatore.
 
-La schermata principale mostra: anello delle uscite del mese con le icone
-attorno, saldo al centro, riga delle categorie non ancora usate, legenda con i
-totali, elenco delle operazioni per giorno, e i due pulsanti Addebito/Accredito
-in basso al centro.
+Tre schermate: la principale (anello delle uscite del mese con le icone attorno,
+saldo al centro, riga delle categorie non ancora usate, legenda con i totali,
+elenco delle operazioni per giorno, due pulsanti Addebito/Accredito in basso), le
+Impostazioni (ingranaggio in alto a destra) e la gestione delle Categorie, che si
+apre dalle Impostazioni.
 
 ### Cosa si può fare nell'app
 
@@ -106,12 +219,16 @@ in basso al centro.
 - Toccare l'icona di una categoria per aprire il form già impostato su quella
 - Eliminare con lo swipe a sinistra, con "Annulla" per 4 secondi
 - Vedere saldo, totale del mese e ripartizione per categoria
+- Scegliere il tema fra chiaro, scuro e "come il sistema", e ritrovarlo al
+  riavvio
+- Creare una categoria, rinominarla, cambiarle icona e colore, ed eliminarla se
+  non la usa nessuna operazione
 
 ### Cosa NON si può ancora fare
 
-- Creare, rinominare o ricolorare una categoria (sono le sei di partenza)
 - Modificare un'operazione già registrata (solo creare ed eliminare)
-- Cambiare tema dall'app (segue il dispositivo)
+- Riordinare le categorie sull'anello (si accodano in fondo)
+- Eliminare una categoria in uso, se non cancellando prima le sue operazioni
 - Navigare fra i mesi passati
 
 ---
@@ -122,32 +239,25 @@ in basso al centro.
 |---|---|---|
 | 1 | Modello: categorie come dati, movimenti con verso | ✅ fatta |
 | 2 | Grafico ad anello con le icone | ✅ fatta |
-| **3** | **Navigazione + Impostazioni, con tema chiaro/scuro/sistema** | ← prossima |
-| 4 | Gestione categorie: crea, rinomina, cambia icona e colore | da fare |
-| 5 | Rifiniture: animazioni, tipografia, stato vuoto | da fare |
+| 3 | Navigazione + Impostazioni, con tema chiaro/scuro/sistema | ✅ fatta |
+| 4 | Gestione categorie: crea, rinomina, cambia icona e colore | ✅ fatta |
+| **5** | **Modificare un'operazione già registrata** | ← proposta |
+| 6 | Rifiniture: animazioni, tipografia, stato vuoto | da fare |
 
-### Note per la fetta 3
+### Perché la modifica di un'operazione è salita in cima
 
-Due scelte tecniche già discusse e da confermare quando si parte:
+Non era in programma, ma la fetta 4 l'ha resa la cosa che manca di più: adesso
+si possono creare categorie, ma una categoria in uso non si elimina e non c'è
+modo di spostare altrove le sue operazioni. L'unica via d'uscita è cancellarle
+una a una, il che è sbagliato quanto lasciarle senza categoria.
 
-- **Dove salvare la preferenza**: DataStore Preferences. Espone un `Flow`, quindi
-  si incastra nell'architettura già in uso (`Flow → ViewModel → Compose`) invece
-  di essere un corpo estraneo. `SharedPreferences` funzionerebbe ma è l'API
-  vecchia e legge da disco sul thread principale.
-- **Come navigare**: oggi c'è una sola schermata. Con la fetta 4 se ne
-  aggiungerà un'altra, quindi conviene introdurre Navigation Compose subito
-  invece di rifarlo dopo.
+Il lavoro è quasi tutto già scritto: `NuovoMovimentoSheet` prende già importo,
+categoria, nota e data, e servirebbe soprattutto un `onSalva` che aggiorni
+invece di inserire, più un `@Update` in `MovimentoDao` (oggi non c'è).
 
-Attenzione a un dettaglio: la scelta del tema va letta **prima** di disegnare, in
-`MainActivity`, altrimenti all'avvio l'app lampeggia un istante nel tema
-sbagliato.
-
-`SpeseTheme` accetta già un parametro `scuro`, quindi il lavoro non è "fare il
-tema scuro" ma "farlo scegliere all'utente e ricordarselo".
-
-Altre impostazioni possibili, se serviranno: valuta, giorno di inizio del mese
-(utile se lo stipendio arriva il 27), esporta/importa i dati, categoria
-predefinita per gli addebiti.
+Altre cose sul tavolo, senza fretta: riordino delle categorie (il campo `ordine`
+c'è già), navigazione fra i mesi, valuta, giorno di inizio del mese (utile se lo
+stipendio arriva il 27), esporta/importa i dati.
 
 ---
 
@@ -164,14 +274,28 @@ un'eliminazione (nessun ciclo anomalo).
 **Resta senza spiegazione.** Se dovessero sparire operazioni non cancellate a
 mano, annotare cosa si stava facendo: è l'informazione che manca.
 
+**Una pista nuova, dal 3 agosto.** Uno screenshot preso 4 secondi dopo un avvio
+a freddo ha mostrato l'app completamente vuota — saldo 0,00 €, "Nessuna
+operazione", nemmeno la riga delle categorie inutilizzate — mentre il database
+aveva regolarmente le sue 10 righe. Era il valore iniziale di `StatoConto`,
+fotografato prima che Room emettesse.
+
+Non spiega l'episodio originale, dove il database era stato controllato ed era
+davvero più corto. Ma dice che **un'app che sembra vuota non è un'app che ha
+perso i dati**, e che al primo avvio quella finestra esiste ed è visibile a
+occhio nudo. Se ricapita: guardare il database prima di allarmarsi.
+
 ### Cose piccole rimandate
 
 - Con molte categorie il cerchio diventerà affollato: con sei sta comodo, con
-  dodici andrà ripensato. Da affrontare nella fetta 4, quando se ne potranno
-  creare.
+  dodici andrà ripensato. Da oggi se ne possono creare, quindi il caso è
+  diventato raggiungibile: va provato mettendone una dozzina prima che capiti
+  per caso.
 - Le icone sul cerchio cambiano posizione a ogni spesa registrata, perché
   seguono le fette. Va sentito usando l'app qualche giorno; se dà fastidio, la
   versione a posizioni fisse è nel commit `1e462c7`.
+- La schermata Impostazioni ha una sola voce e sotto è tutto vuoto. Va bene
+  finché è una sola, ma con la seconda vorrà una struttura a sezioni.
 - La riga "Non ancora usate questo mese" compare e scompare, quindi il grafico
   si sposta un po' in verticale.
 - Il numero e la spessore delle linee di collegamento (`alpha 0.55`, `2.dp`) non
@@ -209,3 +333,18 @@ Per provare il tema scuro senza toccare le impostazioni del dispositivo:
 ```powershell
 adb shell cmd uimode night yes    # e 'no' per tornare indietro
 ```
+
+Per vedere il tema scelto, senza fidarsi di quello che si vede a schermo:
+
+```powershell
+adb shell run-as com.matteo.spese.debug cat files/datastore/impostazioni.preferences_pb
+```
+
+Due trappole nel fare screenshot da riga di comando:
+
+- In PowerShell, `adb exec-out screencap -p > file.png` **corrompe il PNG**:
+  la redirezione ci aggiunge una BOM e riscrive i byte. Conviene passare dal
+  dispositivo: `adb shell screencap -p /sdcard/x.png` e poi `adb pull`.
+- In Git Bash, `/sdcard/x.png` viene tradotto in un percorso Windows prima di
+  arrivare ad adb, e `screencap` risponde stampando la sua guida. Serve
+  `export MSYS_NO_PATHCONV=1`.

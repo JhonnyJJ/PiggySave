@@ -166,6 +166,80 @@ il disegno. Se un contenuto deve stare dentro una figura, la sua larghezza va
 calcolata dalle misure della figura (vedi `LARGHEZZA_CENTRO` in
 `ui/GraficoCategorie.kt`), non lasciata al caso.
 
+### 13. Le barre di sistema non le disegna Compose
+
+L'orologio, la batteria e il wi-fi in cima allo schermo li disegna il sistema
+*sopra* l'app. `enableEdgeToEdge()` senza argomenti sceglie se farli chiari o
+scuri guardando la modalita' notte **del telefono**.
+
+Finche' il tema dell'app coincideva sempre col sistema la cosa funzionava per
+caso. Da quando l'utente puo' forzare chiaro o scuro le due cose divergono, e si
+ottiene un orologio bianco su fondo bianco. E' successo davvero, in entrambi i
+versi, ed e' stato visto solo guardando uno screenshot.
+
+Va chiamata cosi', con `scuro` preso dal tema davvero in uso (vedi
+`MainActivity.kt`):
+
+```kotlin
+LaunchedEffect(scuro) {
+    enableEdgeToEdge(
+        statusBarStyle = SystemBarStyle.auto(TRANSPARENT, TRANSPARENT) { scuro },
+        navigationBarStyle = SystemBarStyle.auto(SCRIM_CHIARO, SCRIM_SCURO) { scuro }
+    )
+}
+```
+
+Il `LaunchedEffect` c'e' perche' va rifatto quando l'utente cambia tema, non solo
+all'avvio.
+
+*Perche' e' facile non accorgersene:* nessun test lo vede, e con sistema e app
+tutti e due in chiaro non succede niente. Si vede **solo** mettendo il sistema in
+scuro e l'app in chiaro, o viceversa (`adb shell cmd uimode night yes`).
+
+### 14. La preferenza del tema si legge prima di disegnare
+
+Sta su file (DataStore, `data/Impostazioni.kt`) e si legge in modo asincrono. Se
+l'app disegnasse subito, il primo fotogramma userebbe un tema inventato e chi ha
+scelto lo scuro vedrebbe un lampo bianco a ogni avvio.
+
+Per questo `MainActivity` tiene a schermo la schermata d'avvio finche' il valore
+non arriva (`setKeepOnScreenCondition`), e `ImpostazioniViewModel.tema` e' un
+`StateFlow<TemaScelto?>` dove `null` significa "non ancora letto".
+
+Due conseguenze da non dimenticare:
+
+- `Impostazioni.tema` **deve** intercettare gli errori di lettura ed emettere
+  comunque un valore. Se il flusso cadesse, la condizione resterebbe vera per
+  sempre e l'app non partirebbe piu'.
+- Non e' un compromesso fra bellezza e velocita': misurato sull'emulatore,
+  DataStore emette dopo ~150 ms e Compose prova a disegnare dopo ~775 ms, quindi
+  quasi sempre l'attesa e' gia' finita quando serve.
+
+### 15. Un campo vuoto non e' un campo sbagliato
+
+Nel form di una categoria nuova il nome parte per forza vuoto. Se la validazione
+tratta "vuoto" e "gia' usato" come lo stesso caso, il form si apre gia' rosso e
+accusa l'utente di un duplicato che non ha ancora scritto. E' successo davvero,
+in `ModificaCategoriaSheet`.
+
+Vanno tenute separate: il campo vuoto **spegne** il pulsante Salva e non dice
+niente; solo un valore effettivamente scritto e sbagliato merita un messaggio.
+
+### 16. I due elenchi che devono restare allineati
+
+Alcune cose sono legate fra loro ma il compilatore non lo sa. In questo progetto
+sono tre, e le tiene insieme `CategorieViewModelTest`:
+
+- `ICONE` e `NOMI_ICONE` (`ui/Icone.kt`) devono avere le stesse chiavi, o il
+  selettore mostra una casella muta per chi usa un lettore di schermo.
+- `TAVOLOZZA` (`ui/Categorie.kt`) deve contenere i colori esatti di
+  `CATEGORIE_INIZIALI` (`data/AppDatabase.kt`), altrimenti aprendo "Casa"
+  nessuna casella risulta selezionata e l'utente vede una scelta mai fatta.
+- Le icone di `CATEGORIE_INIZIALI` devono esistere in `ICONE`.
+
+Quando aggiungi un'icona o un colore, il test fallisce prima di te: e' il posto
+giusto in cui accorgersene.
+
 ---
 
 ## Test
@@ -176,13 +250,22 @@ Stanno in `app/src/test/`, girano sulla JVM, si lanciano con `.\gradlew test`.
 - `SpeseViewModelTest` usa un `DaoFinto` in memoria che implementa `SpesaDao`.
   Il DAO e' un'interfaccia proprio per questo.
 
-Due trappole gia' incontrate:
+- `ImpostazioniTest` punta un DataStore vero a una cartella temporanea.
+- `CategorieViewModelTest` copre il conteggio delle operazioni, il rifiuto di
+  eliminare una categoria in uso, e le invarianti della regola 16.
+
+Tre trappole gia' incontrate:
 
 - Serve `Dispatchers.setMain(dispatcher)`: fuori da Android il main thread non
   esiste e `viewModelScope` non parte.
 - **Mai `advanceUntilIdle()`** in questi test: il flusso del giorno corrente non
   finisce mai e l'orologio virtuale andrebbe avanti all'infinito. Usare
   `runCurrent()`.
+- In `ImpostazioniTest` ogni test puo' scrivere **una volta sola**. Per non
+  lasciare file mezzo scritti DataStore scrive un `.tmp` e poi lo rinomina
+  sopra l'originale: su Linux (cioe' su Android) rinominare sovrascrive, su
+  Windows `File.renameTo` fallisce se la destinazione esiste gia'. La seconda
+  scrittura esplode con "Unable to rename", ma solo sul PC.
 
 Le date nei test si ancorano al mese corrente vero (`YearMonth.now().atDay(n)`),
 non a date fisse: il ViewModel filtra su "questo mese", e una data fissa farebbe
