@@ -10,6 +10,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.matteo.spese.data.TemaScelto
 
 private val VerdeScuro = Color(0xFF1B5E4A)
 private val VerdeChiaro = Color(0xFFA7F2D0)
@@ -30,12 +31,24 @@ private val SchemaScuro = darkColorScheme(
 
 @Composable
 fun SpeseTheme(
-    scuro: Boolean = isSystemInDarkTheme(),
+    tema: TemaScelto = TemaScelto.SISTEMA,
     // "Material You": da Android 12 in su l'app puo' prendere i colori dallo
     // sfondo scelto dall'utente. Sotto Android 12 si usa la palette qui sopra.
     coloriDinamici: Boolean = true,
     content: @Composable () -> Unit
 ) {
+    // L'unico punto dell'app che chiama isSystemInDarkTheme(), ed e' corretto
+    // solo qui: "com'e' messo il telefono" ha senso mentre si decide il tema,
+    // non dopo. Dentro le schermate si usa sfondoScuro(), che guarda la
+    // superficie davvero disegnata; da qui in poi le due risposte possono
+    // divergere, ed e' proprio quello che succede se l'utente forza il chiaro
+    // su un telefono scuro.
+    val scuro = when (tema) {
+        TemaScelto.SISTEMA -> isSystemInDarkTheme()
+        TemaScelto.CHIARO -> false
+        TemaScelto.SCURO -> true
+    }
+
     val context = LocalContext.current
     val schema = when {
         coloriDinamici && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->

@@ -11,7 +11,9 @@ coreKtx = "1.19.0"
 lifecycle = "2.11.0"
 activityCompose = "1.13.0"
 composeBom = "2026.06.01"
+navigation = "2.9.8"
 room = "2.8.4"
+datastore = "1.2.1"
 junit = "4.13.2"
 # Deve combaciare con la versione delle coroutine che le altre librerie si
 # tirano dietro (verificabile con: gradlew :app:dependencies).
@@ -35,9 +37,18 @@ androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-toolin
 androidx-material3       = { group = "androidx.compose.material3", name = "material3" }
 androidx-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 
+# Ha una versione propria: non e' coperta dal BOM di Compose, che riguarda solo
+# le librerie del gruppo androidx.compose.
+androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigation" }
+
 androidx-room-runtime  = { group = "androidx.room", name = "room-runtime",  version.ref = "room" }
 androidx-room-ktx      = { group = "androidx.room", name = "room-ktx",      version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+
+# Preferenze dell'utente su file. Espone un Flow, quindi entra nello schema
+# Flow -> ViewModel -> Compose gia' in uso; SharedPreferences invece leggerebbe
+# da disco sul thread principale.
+androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 
 # Test che girano sulla JVM del PC, senza telefono ne' emulatore: partono in
 # un secondo. Vanno bene per la logica pura (Denaro.kt), non per Room o Compose.

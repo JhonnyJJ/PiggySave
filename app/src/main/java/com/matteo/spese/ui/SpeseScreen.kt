@@ -22,11 +22,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -82,7 +84,10 @@ private const val DURATA_MESSAGGIO = 4_000L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)) {
+fun SpeseScreen(
+    onImpostazioni: () -> Unit,
+    vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
+) {
 
     // collectAsStateWithLifecycle (e non collectAsState) sospende la raccolta
     // quando l'app va in background: niente lavoro inutile a schermo spento.
@@ -120,6 +125,17 @@ fun SpeseScreen(vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
             TopAppBar(
                 title = {
                     Text(stringResource(R.string.titolo_spese), fontWeight = FontWeight.SemiBold)
+                },
+                actions = {
+                    IconButton(onClick = onImpostazioni) {
+                        Icon(
+                            Icons.Default.Settings,
+                            // Un'icona da sola e' muta per chi usa un lettore di
+                            // schermo: senza questa descrizione il pulsante
+                            // verrebbe annunciato come "pulsante" e basta.
+                            contentDescription = stringResource(R.string.titolo_impostazioni)
+                        )
+                    }
                 }
             )
         },

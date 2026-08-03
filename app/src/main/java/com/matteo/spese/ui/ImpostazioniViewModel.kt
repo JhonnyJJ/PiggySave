@@ -1,0 +1,59 @@
+package com.matteo.spese.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.matteo.spese.data.Impostazioni
+import com.matteo.spese.data.TemaScelto
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * La scelta del tema, letta dal disco e riscritta quando l'utente la cambia.
+ *
+ * Sta in un ViewModel suo e non dentro SpeseViewModel perche' lo usa
+ * MainActivity, che deve conoscere il tema prima ancora di sapere quale
+ * schermata disegnera'.
+ */
+class ImpostazioniViewModel(private val impostazioni: Impostazioni) : ViewModel() {
+
+    /**
+     * `null` non e' un tema: vuol dire "non l'ho ancora letto dal disco".
+     *
+     * Serve un terzo stato perche' il valore arriva in modo asincrono. Se qui ci
+     * fosse un TemaScelto e basta, bisognerebbe inventarsi un valore iniziale, e
+     * per un istante l'app disegnerebbe con quello: chi ha scelto il tema scuro
+     * vedrebbe un lampo bianco a ogni avvio. Finche' vale null MainActivity
+     * tiene a schermo la schermata d'avvio e non disegna niente.
+     *
+     * SharingStarted.Eagerly, non WhileSubscribed: la lettura deve partire
+     * appena il ViewModel nasce, perche' e' proprio quella che stiamo
+     * aspettando. WhileSubscribed non partirebbe finche' qualcuno non osserva,
+     * e nessuno osserva finche' non c'e' un valore.
+     */
+    val tema: StateFlow<TemaScelto?> = impostazioni.tema
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = null
+        )
+
+    fun impostaTema(scelto: TemaScelto) {
+        viewModelScope.launch { impostazioni.impostaTema(scelto) }
+    }
+
+    companion object {
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val application = checkNotNull(
+                    this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
+                )
+                ImpostazioniViewModel(Impostazioni.get(application))
+            }
+        }
+    }
+}

@@ -53,4 +53,15 @@
     <string name="data_scelta">Data: %1$s</string>
     <string name="azione_salva">Salva</string>
     <string name="azione_ok">OK</string>
+
+    <!-- Impostazioni -->
+    <string name="titolo_impostazioni">Impostazioni</string>
+    <!-- Non e' un testo visibile: e' quello che legge il lettore di schermo
+         sulla freccia in alto a sinistra. -->
+    <string name="azione_indietro">Indietro</string>
+    <string name="impostazioni_aspetto">Aspetto</string>
+    <string name="tema_sistema">Come il sistema</string>
+    <string name="tema_chiaro">Chiaro</string>
+    <string name="tema_scuro">Scuro</string>
+    <string name="impostazioni_tema_spiegazione">Con «Come il sistema» l\'app segue le impostazioni del telefono, compreso il passaggio automatico allo scuro la sera.</string>
 </resources>
