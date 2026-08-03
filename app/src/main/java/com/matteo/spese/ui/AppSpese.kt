@@ -19,6 +19,7 @@ import com.matteo.spese.data.TemaScelto
 private const val ROTTA_PRINCIPALE = "principale"
 private const val ROTTA_IMPOSTAZIONI = "impostazioni"
 private const val ROTTA_CATEGORIE = "categorie"
+private const val ROTTA_RICORRENZE = "ricorrenze"
 
 /**
  * L'app vera e propria: decide quale schermata e' a schermo.
@@ -51,6 +52,7 @@ fun AppSpese(
                 tema = tema,
                 onTema = onTema,
                 onCategorie = { navController.navigate(ROTTA_CATEGORIE) },
+                onRicorrenze = { navController.navigate(ROTTA_RICORRENZE) },
                 // popBackStack e non navigate(ROTTA_PRINCIPALE): tornare
                 // indietro deve togliere una schermata dalla pila, non
                 // impilarne una terza sopra le altre due.
@@ -60,6 +62,10 @@ fun AppSpese(
 
         composable(ROTTA_CATEGORIE) {
             CategorieScreen(onIndietro = { navController.popBackStack() })
+        }
+
+        composable(ROTTA_RICORRENZE) {
+            RicorrenzeScreen(onIndietro = { navController.popBackStack() })
         }
     }
 }

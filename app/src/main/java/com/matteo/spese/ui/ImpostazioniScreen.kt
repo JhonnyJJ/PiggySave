@@ -15,8 +15,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -49,6 +52,7 @@ fun ImpostazioniScreen(
     tema: TemaScelto,
     onTema: (TemaScelto) -> Unit,
     onCategorie: () -> Unit,
+    onRicorrenze: () -> Unit,
     onIndietro: () -> Unit
 ) {
     Scaffold(
@@ -118,33 +122,57 @@ fun ImpostazioniScreen(
             )
 
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onCategorie)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Category,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                Column {
+                    VoceImpostazioni(
+                        icona = Icons.Default.Category,
+                        titolo = stringResource(R.string.impostazioni_categorie),
+                        sottotitolo = stringResource(R.string.impostazioni_categorie_sotto),
+                        onClick = onCategorie
                     )
-                    Column(Modifier.padding(start = 16.dp)) {
-                        Text(
-                            stringResource(R.string.impostazioni_categorie),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Text(
-                            stringResource(R.string.impostazioni_categorie_sotto),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    HorizontalDivider()
+                    VoceImpostazioni(
+                        icona = Icons.Default.Autorenew,
+                        titolo = stringResource(R.string.impostazioni_ricorrenze),
+                        sottotitolo = stringResource(R.string.impostazioni_ricorrenze_sotto),
+                        onClick = onRicorrenze
+                    )
                 }
             }
 
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/** Una riga della scheda "Dati": icona, titolo, riga di spiegazione. */
+@Composable
+private fun VoceImpostazioni(
+    icona: ImageVector,
+    titolo: String,
+    sottotitolo: String,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            icona,
+            // Il titolo accanto dice gia' tutto: ripeterlo qui farebbe
+            // annunciare la voce due volte a un lettore di schermo.
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Column(Modifier.padding(start = 16.dp)) {
+            Text(titolo, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                sottotitolo,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

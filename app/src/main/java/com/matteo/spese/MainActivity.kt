@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.matteo.spese.ui.AppSpese
+import com.matteo.spese.ui.AvvioViewModel
 import com.matteo.spese.ui.ImpostazioniViewModel
 import com.matteo.spese.ui.theme.SpeseTheme
 import com.matteo.spese.ui.theme.vuoleScuro
@@ -28,6 +29,8 @@ class MainActivity : ComponentActivity() {
     private val impostazioni: ImpostazioniViewModel by viewModels {
         ImpostazioniViewModel.Factory
     }
+
+    private val avvioApp: AvvioViewModel by viewModels { AvvioViewModel.Factory }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Va installato prima di setContent: da qui in avanti e' lui a decidere
@@ -50,6 +53,11 @@ class MainActivity : ComponentActivity() {
         // condizione non trattiene niente: non stiamo scambiando un lampo
         // sgradevole con un avvio piu' lento.
         avvio.setKeepOnScreenCondition { impostazioni.tema.value == null }
+
+        // Le ricorrenze scadute diventano operazioni vere qui, all'apertura.
+        // Non trattiene la schermata d'avvio: se una scadenza compare mezzo
+        // secondo dopo, la lista si aggiorna da sola perche' viene da Room.
+        avvioApp.recuperaScadute()
 
         setContent {
             val tema by impostazioni.tema.collectAsStateWithLifecycle()

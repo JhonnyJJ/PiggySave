@@ -23,6 +23,16 @@ class Convertitori {
         // senza questo fallback l'app crasherebbe alla lettura invece di
         // degradare in modo pulito.
         runCatching { Tipo.valueOf(s) }.getOrDefault(Tipo.USCITA)
+
+    @TypeConverter
+    fun frequenzaToString(f: Frequenza): String = f.name
+
+    @TypeConverter
+    fun stringToFrequenza(s: String): Frequenza =
+        // Stesso ragionamento di Tipo. MENSILE come ripiego perche' e' la
+        // frequenza di quasi tutto cio' che si ripete: affitto, stipendio,
+        // abbonamenti.
+        runCatching { Frequenza.valueOf(s) }.getOrDefault(Frequenza.MENSILE)
 }
 
 /**
@@ -133,9 +143,43 @@ val MIGRAZIONE_1_2 = object : Migration(1, 2) {
     }
 }
 
+/**
+ * Versione 2 -> 3: arrivano le ricorrenze.
+ *
+ * Aggiunge una tabella e non tocca niente di esistente, quindi qui non c'e'
+ * nulla da travasare: le operazioni gia' registrate restano dove sono. Il SQL
+ * deve pero' produrre esattamente lo schema che Room si aspetta dall'entita'
+ * Ricorrenza, indice compreso, o Room se ne accorge alla prima apertura e
+ * lancia lo stesso.
+ */
+val MIGRAZIONE_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `ricorrenze` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `importoCentesimi` INTEGER NOT NULL,
+                `tipo` TEXT NOT NULL,
+                `categoriaId` INTEGER,
+                `nota` TEXT NOT NULL,
+                `frequenza` TEXT NOT NULL,
+                `prossimoGiorno` INTEGER NOT NULL,
+                `attiva` INTEGER NOT NULL,
+                FOREIGN KEY(`categoriaId`) REFERENCES `categorie`(`id`)
+                    ON UPDATE NO ACTION ON DELETE SET NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_ricorrenze_categoriaId` " +
+                "ON `ricorrenze` (`categoriaId`)"
+        )
+    }
+}
+
 @Database(
-    entities = [Movimento::class, Categoria::class],
-    version = 2,
+    entities = [Movimento::class, Categoria::class, Ricorrenza::class],
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(Convertitori::class)
@@ -143,6 +187,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun movimentoDao(): MovimentoDao
     abstract fun categoriaDao(): CategoriaDao
+    abstract fun ricorrenzaDao(): RicorrenzaDao
 
     companion object {
         // @Volatile + synchronized: garantiscono che il database venga aperto
@@ -157,7 +202,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "spese.db"
                 )
-                    .addMigrations(MIGRAZIONE_1_2)
+                    .addMigrations(MIGRAZIONE_1_2, MIGRAZIONE_2_3)
                     // Su un'installazione nuova la migrazione non gira mai:
                     // Room crea le tabelle vuote e basta. Senza questo callback
                     // l'utente aprirebbe l'app senza nemmeno una categoria.

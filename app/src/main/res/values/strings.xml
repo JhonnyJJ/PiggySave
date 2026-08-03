@@ -111,4 +111,27 @@
     <string name="icona_vestiti">Vestiti</string>
     <string name="icona_risparmio">Salvadanaio</string>
     <string name="icona_altro">Altro</string>
+
+    <!-- Ricorrenze -->
+    <string name="titolo_ricorrenze">Ricorrenti</string>
+    <string name="impostazioni_ricorrenze">Operazioni ricorrenti</string>
+    <string name="impostazioni_ricorrenze_sotto">Affitto, stipendio, abbonamenti</string>
+    <string name="azione_nuova_ricorrenza">Nuova</string>
+    <string name="nuova_ricorrenza">Nuova ricorrenza</string>
+    <string name="campo_frequenza">Ogni quanto</string>
+    <string name="frequenza_settimanale">Ogni settimana</string>
+    <string name="frequenza_mensile">Ogni mese</string>
+    <string name="frequenza_annuale">Ogni anno</string>
+    <!-- %1$s = la data della prossima scadenza. Sta su una riga sua, sotto la
+         cadenza: insieme non ci stavano e la data andava a capo spezzata. -->
+    <string name="ricorrenza_prossima">Prossima: %1$s</string>
+    <!-- Su una regola spenta la data non si mostra: non arriverà. -->
+    <string name="ricorrenza_sospesa">Sospesa</string>
+    <!-- %1$s = la data scelta. -->
+    <string name="prima_scadenza">Prima scadenza: %1$s</string>
+    <string name="avviso_scadenze_arretrate">La data è nel passato: salvando, le scadenze già trascorse verranno registrate subito e il saldo cambierà.</string>
+    <string name="elimina_ricorrenza_titolo">Eliminare questa ricorrenza?</string>
+    <string name="elimina_ricorrenza_messaggio">Non genererà più operazioni. Quelle già registrate restano dove sono: quei soldi si sono mossi davvero.</string>
+    <string name="ricorrenze_vuote_titolo">Nessuna ricorrenza</string>
+    <string name="ricorrenze_vuote_messaggio">Le operazioni che si ripetono — affitto, stipendio, abbonamenti — vengono registrate da sole alla scadenza.</string>
 </resources>
