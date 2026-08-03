@@ -9,11 +9,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Spese">
 
+        <!-- L'Activity si apre con il tema della schermata d'avvio, non con
+             quello dell'app: il tema vero dipende da una preferenza su disco,
+             che a finestra creata non e' ancora stata letta. Il passaggio da
+             Theme.Spese.Avvio a Theme.Spese lo fa il sistema, grazie a
+             postSplashScreenTheme. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
-            android:theme="@style/Theme.Spese"
+            android:theme="@style/Theme.Spese.Avvio"
             android:windowSoftInputMode="adjustResize">
 
             <!-- Questo intent-filter e' cio' che fa comparire l'app nel drawer

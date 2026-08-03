@@ -5,4 +5,20 @@
     <style name="Theme.Spese" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/white</item>
     </style>
+
+    <!-- Il tema con cui la finestra si apre: e' la schermata d'avvio.
+         MainActivity la tiene a schermo finche' non ha letto da disco il tema
+         scelto, poi il sistema passa da solo a postSplashScreenTheme.
+
+         I colori sono scritti a mano, ed e' l'unico posto in cui e' giusto:
+         qui Compose non e' ancora partito, quindi MaterialTheme.colorScheme non
+         esiste. Sono gli stessi dell'icona dell'app, cosi' l'avvio sembra
+         l'icona che si apre invece di una schermata a caso; e siccome sono i
+         colori del marchio e non del tema, restano corretti sia in chiaro sia
+         in scuro. -->
+    <style name="Theme.Spese.Avvio" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Spese</item>
+    </style>
 </resources>
