@@ -1,6 +1,7 @@
 package com.matteo.spese.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -126,6 +128,16 @@ private val ALTEZZA_BARRA = 64.dp
  * salire di 48dp piu' del previsto, fin sopra la barra in alto.
  */
 private val ALTEZZA_MANIGLIA = 48.dp
+
+/**
+ * Quanto bisogna trascinare per cambiare periodo.
+ *
+ * Abbastanza da non farlo per sbaglio sfiorando il cerchio mentre si tira su il
+ * pannello, poco da non dover fare un gesto ampio. Conta la distanza totale del
+ * gesto, non i passi durante il trascinamento: un colpo di pollice sposta di un
+ * periodo, quanto lungo sia.
+ */
+private val SOGLIA_TRASCINAMENTO = 72.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -289,14 +301,16 @@ fun SpeseScreen(
         ) {
             Spacer(Modifier.weight(1f))
 
-            // Dice cosa sono i numeri dentro l'anello, e li' sotto e' l'unico
+            // Dice cosa sono i numeri dentro l'anello, e li' sopra e' l'unico
             // posto in cui non puo' essere frainteso. Senza, "450 €" non
             // direbbe se e' di oggi o dell'anno.
             EtichettaPeriodo(
                 periodo = stato.periodo,
-                onClick = { selettorePeriodo = true }
+                scostamento = stato.scostamento,
+                riferimento = stato.riferimento,
+                oggi = stato.oggi
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
 
             // Il grafico c'e' sempre, anche a periodo vuoto: le sue icone sono
             // il modo principale per registrare una spesa, quindi nasconderle
@@ -306,7 +320,35 @@ fun SpeseScreen(
                 uscite = stato.usciteInOrdine,
                 totaleUsciteCentesimi = stato.totaleUscitePeriodo,
                 totaleAccreditiCentesimi = stato.totaleAccreditiPeriodo,
-                onCategoria = apriUscitaIn
+                onCategoria = apriUscitaIn,
+                // Trascinando il cerchio si scorre nel tempo. La chiave e' il
+                // periodo: cambiandolo, il gesto in corso viene dimenticato
+                // invece di completarsi sulla scala sbagliata.
+                modifier = Modifier.pointerInput(stato.periodo) {
+                    var accumulato = 0f
+                    val soglia = SOGLIA_TRASCINAMENTO.toPx()
+                    detectHorizontalDragGestures(
+                        // Un gesto, un passo. La prima versione contava i passi
+                        // durante il trascinamento e ne faceva uno ogni volta
+                        // che superava la soglia: un normale colpo di pollice
+                        // ne faceva due, e da agosto si finiva a giugno.
+                        onDragEnd = {
+                            if (accumulato >= soglia) {
+                                // Il dito va a destra: il contenuto scorre a
+                                // destra e scopre cio' che sta a sinistra,
+                                // cioe' il passato. E' il verso di una linea
+                                // del tempo.
+                                vm.spostaPeriodo(-1)
+                            } else if (accumulato <= -soglia) {
+                                vm.spostaPeriodo(1)
+                            }
+                            accumulato = 0f
+                        },
+                        onDragCancel = { accumulato = 0f }
+                    ) { _, spostamento ->
+                        accumulato += spostamento
+                    }
+                }
             )
 
             if (stato.categorieSenzaUscite.isNotEmpty()) {
@@ -380,37 +422,88 @@ fun SpeseScreen(
     }
 }
 
+private val formatoGiornoBreve = DateTimeFormatter.ofPattern("d MMMM", Locale.ITALY)
+private val formatoGiornoConAnno = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ITALY)
+private val formatoMese = DateTimeFormatter.ofPattern("LLLL", Locale.ITALY)
+private val formatoMeseConAnno = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.ITALY)
+private val formatoGiornoENumero = DateTimeFormatter.ofPattern("d", Locale.ITALY)
+
 /**
- * Il periodo in corso, da toccare per cambiarlo.
+ * Che cosa stai guardando: il titolo della schermata, in pratica.
  *
- * Ha la forma di una pillola e non di un testo semplice apposta: un testo
- * cliccabile che sembra un testo non lo tocca nessuno. La freccia in giu' e' la
- * seconda cosa che lo dice.
+ * Non si tocca. Il periodo si sceglie dal pulsante in alto a sinistra e si
+ * scorre trascinando il cerchio: un'etichetta che facesse anche da pulsante
+ * darebbe tre modi per la stessa cosa, e nessuno abbastanza evidente.
  */
 @Composable
-private fun EtichettaPeriodo(periodo: Periodo, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            stringResource(etichettaDi(periodo)),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Icon(
-            Icons.Default.ArrowDropDown,
-            // Il testo accanto dice gia' di che si tratta; l'azione la
-            // annuncia il pulsante nella barra in alto.
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
-        )
+private fun EtichettaPeriodo(
+    periodo: Periodo,
+    scostamento: Int,
+    riferimento: LocalDate,
+    oggi: LocalDate
+) {
+    Text(
+        nomeDelPeriodo(periodo, scostamento, riferimento, oggi),
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+}
+
+/**
+ * Come si chiama il periodo mostrato.
+ *
+ * I due piu' vicini hanno un nome proprio ("Oggi", "Mese scorso") perche' e'
+ * cosi' che li chiamerebbe chiunque. Piu' indietro serve la data vera, o non si
+ * saprebbe piu' dove si e' finiti: "sette mesi fa" non dice niente, "gennaio"
+ * si'.
+ *
+ * L'anno compare solo quando non e' quello corrente: scriverlo sempre
+ * allungherebbe l'etichetta per un'informazione che nove volte su dieci e' gia'
+ * nota.
+ */
+@Composable
+private fun nomeDelPeriodo(
+    periodo: Periodo,
+    scostamento: Int,
+    riferimento: LocalDate,
+    oggi: LocalDate
+): String {
+    if (scostamento == 0) return stringResource(etichettaDi(periodo))
+    if (scostamento == -1) return stringResource(etichettaPrecedenteDi(periodo))
+
+    val stessoAnno = riferimento.year == oggi.year
+    return when (periodo) {
+        Periodo.GIORNO ->
+            riferimento.format(if (stessoAnno) formatoGiornoBreve else formatoGiornoConAnno)
+
+        // La settimana e' l'unica che non ha un nome: si dice con i suoi
+        // estremi. Se sta tutta dentro un mese il mese si scrive una volta
+        // sola, altrimenti due ("28 luglio – 3 agosto").
+        Periodo.SETTIMANA -> {
+            val fine = riferimento.plusDays(6)
+            val inizio =
+                if (riferimento.month == fine.month) riferimento.format(formatoGiornoENumero)
+                else riferimento.format(formatoGiornoBreve)
+            val a = fine.format(if (stessoAnno) formatoGiornoBreve else formatoGiornoConAnno)
+            stringResource(R.string.periodo_da_a, inizio, a)
+        }
+
+        Periodo.MESE ->
+            riferimento.format(if (stessoAnno) formatoMese else formatoMeseConAnno)
+                .replaceFirstChar { it.uppercase() }
+
+        Periodo.ANNO -> riferimento.year.toString()
     }
+}
+
+/** Come si chiama il periodo appena passato. */
+internal fun etichettaPrecedenteDi(periodo: Periodo): Int = when (periodo) {
+    Periodo.GIORNO -> R.string.periodo_ieri
+    Periodo.SETTIMANA -> R.string.periodo_settimana_scorsa
+    Periodo.MESE -> R.string.periodo_mese_scorso
+    Periodo.ANNO -> R.string.periodo_anno_scorso
 }
 
 /**

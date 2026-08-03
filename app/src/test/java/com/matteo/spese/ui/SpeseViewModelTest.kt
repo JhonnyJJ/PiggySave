@@ -378,8 +378,104 @@ class SpeseViewModelTest {
     }
 
     @Test
-    fun `si parte dal mese`() = runTest(dispatcher) {
-        assertEquals(Periodo.MESE, statoDi(MovimentiFinti()).periodo)
+    fun `si parte dal mese, sul periodo corrente`() = runTest(dispatcher) {
+        val stato = statoDi(MovimentiFinti())
+
+        assertEquals(Periodo.MESE, stato.periodo)
+        assertEquals(0, stato.scostamento)
+    }
+
+    @Test
+    fun `tornando indietro si vedono le spese del mese scorso`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                uscita(id = 1, centesimi = 1_000, giorno = giornoDelMese(1), categoria = CASA),
+                uscita(
+                    id = 2,
+                    centesimi = 9_000,
+                    giorno = giornoDelMesePrecedente(15),
+                    categoria = CASA
+                )
+            )
+        )
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
+        backgroundScope.launch { vm.stato.collect { } }
+        runCurrent()
+
+        vm.spostaPeriodo(-1)
+        runCurrent()
+
+        assertEquals(-1, vm.stato.value.scostamento)
+        assertEquals(9_000L, vm.stato.value.totaleUscitePeriodo)
+    }
+
+    @Test
+    fun `non si va oltre il periodo corrente`() = runTest(dispatcher) {
+        val vm = SpeseViewModel(MovimentiFinti(), CategorieFinte(), RicorrenzeFinte(), dispatcher)
+        backgroundScope.launch { vm.stato.collect { } }
+        runCurrent()
+
+        // In avanti non c'e' niente da vedere: un'operazione non puo' avere una
+        // data futura, quindi si resterebbe a guardare un anello vuoto senza
+        // capire perche'.
+        vm.spostaPeriodo(1)
+        vm.spostaPeriodo(3)
+        runCurrent()
+
+        assertEquals(0, vm.stato.value.scostamento)
+    }
+
+    @Test
+    fun `tornati indietro si puo' risalire fino a oggi`() = runTest(dispatcher) {
+        val vm = SpeseViewModel(MovimentiFinti(), CategorieFinte(), RicorrenzeFinte(), dispatcher)
+        backgroundScope.launch { vm.stato.collect { } }
+        runCurrent()
+
+        vm.spostaPeriodo(-3)
+        vm.spostaPeriodo(2)
+        runCurrent()
+
+        assertEquals(-1, vm.stato.value.scostamento)
+    }
+
+    @Test
+    fun `cambiare periodo riporta a quello corrente`() = runTest(dispatcher) {
+        val vm = SpeseViewModel(MovimentiFinti(), CategorieFinte(), RicorrenzeFinte(), dispatcher)
+        backgroundScope.launch { vm.stato.collect { } }
+        runCurrent()
+
+        vm.spostaPeriodo(-3)
+        vm.cambiaPeriodo(Periodo.ANNO)
+        runCurrent()
+
+        // Senza l'azzeramento, "tre mesi fa" diventerebbe "tre anni fa" solo
+        // perche' si e' cambiata scala: non e' quello che uno si aspetta.
+        assertEquals(0, vm.stato.value.scostamento)
+    }
+
+    @Test
+    fun `il saldo non cambia tornando indietro`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                entrata(id = 1, centesimi = 100_000, giorno = giornoDelMese(1)),
+                uscita(
+                    id = 2,
+                    centesimi = 9_000,
+                    giorno = giornoDelMesePrecedente(15),
+                    categoria = CASA
+                )
+            )
+        )
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
+        backgroundScope.launch { vm.stato.collect { } }
+        runCurrent()
+
+        vm.spostaPeriodo(-1)
+        runCurrent()
+
+        // Il saldo e' quanto hai sul conto adesso: guardare un mese passato non
+        // ti riporta indietro i soldi.
+        assertEquals(91_000L, vm.stato.value.saldoCentesimi)
     }
 
     // --- modifica ---

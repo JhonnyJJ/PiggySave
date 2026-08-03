@@ -54,3 +54,26 @@ fun Periodo.fineA(oggi: LocalDate): LocalDate = when (this) {
 /** Se un giorno cade nel periodo che contiene `oggi`. */
 fun Periodo.contiene(giorno: LocalDate, oggi: LocalDate): Boolean =
     !giorno.isBefore(inizioA(oggi)) && !giorno.isAfter(fineA(oggi))
+
+/**
+ * Il giorno che rappresenta il periodo spostato di `quanti` posti.
+ *
+ * Negativo = indietro nel tempo. Restituisce sempre il PRIMO giorno del periodo
+ * di arrivo, e non un giorno qualsiasi al suo interno, per un motivo preciso:
+ * partendo dal 31 gennaio, `plusMonths(1)` da' il 28 febbraio (il 31 non
+ * esiste), e da li' tornare indietro darebbe il 28 gennaio. Ogni andata e
+ * ritorno perderebbe qualche giorno per strada.
+ *
+ * Normalizzando all'inizio del periodo prima di spostarsi, il primo del mese
+ * resta il primo del mese e il lunedi' resta lunedi', quanti passi si facciano.
+ */
+fun Periodo.sposta(oggi: LocalDate, quanti: Int): LocalDate {
+    val inizio = inizioA(oggi)
+    val passi = quanti.toLong()
+    return when (this) {
+        Periodo.GIORNO -> inizio.plusDays(passi)
+        Periodo.SETTIMANA -> inizio.plusWeeks(passi)
+        Periodo.MESE -> inizio.plusMonths(passi)
+        Periodo.ANNO -> inizio.plusYears(passi)
+    }
+}

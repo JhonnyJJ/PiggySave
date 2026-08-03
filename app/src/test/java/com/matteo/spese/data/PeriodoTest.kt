@@ -89,6 +89,55 @@ class PeriodoTest {
         assertFalse(Periodo.SETTIMANA.contiene(domenica.plusDays(1), mercoledi))
     }
 
+    // --- spostamento fra periodi ---
+
+    @Test
+    fun `spostarsi indietro di uno da' il periodo precedente`() {
+        assertEquals(LocalDate.of(2026, 8, 11), Periodo.GIORNO.sposta(mercoledi, -1))
+        assertEquals(LocalDate.of(2026, 8, 3), Periodo.SETTIMANA.sposta(mercoledi, -1))
+        assertEquals(LocalDate.of(2026, 7, 1), Periodo.MESE.sposta(mercoledi, -1))
+        assertEquals(LocalDate.of(2025, 1, 1), Periodo.ANNO.sposta(mercoledi, -1))
+    }
+
+    @Test
+    fun `spostarsi di zero da' l'inizio del periodo corrente`() {
+        Periodo.entries.forEach { periodo ->
+            assertEquals(periodo.inizioA(mercoledi), periodo.sposta(mercoledi, 0))
+        }
+    }
+
+    @Test
+    fun `andare avanti e indietro riporta al punto di partenza`() {
+        // La trappola: partendo dal 31 gennaio, plusMonths(1) da' il 28 febbraio
+        // (il 31 non esiste) e tornare indietro darebbe il 28 gennaio. Ogni
+        // andata e ritorno perderebbe giorni. Normalizzando all'inizio del
+        // periodo prima di spostarsi, il conto torna sempre.
+        val trentuno = LocalDate.of(2026, 1, 31)
+
+        Periodo.entries.forEach { periodo ->
+            val avanti = periodo.sposta(trentuno, 1)
+            val tornato = periodo.sposta(avanti, -1)
+            assertEquals("$periodo non torna indietro", periodo.inizioA(trentuno), tornato)
+        }
+    }
+
+    @Test
+    fun `tanti passi indietro attraversano l'anno senza scivolare`() {
+        // Sette mesi indietro da agosto 2026 = gennaio 2026; otto = dicembre 2025.
+        assertEquals(LocalDate.of(2026, 1, 1), Periodo.MESE.sposta(mercoledi, -7))
+        assertEquals(LocalDate.of(2025, 12, 1), Periodo.MESE.sposta(mercoledi, -8))
+    }
+
+    @Test
+    fun `il periodo spostato contiene i propri giorni e non quelli dei vicini`() {
+        val meseScorso = Periodo.MESE.sposta(mercoledi, -1)
+
+        assertTrue(Periodo.MESE.contiene(LocalDate.of(2026, 7, 1), meseScorso))
+        assertTrue(Periodo.MESE.contiene(LocalDate.of(2026, 7, 31), meseScorso))
+        assertFalse(Periodo.MESE.contiene(LocalDate.of(2026, 6, 30), meseScorso))
+        assertFalse(Periodo.MESE.contiene(LocalDate.of(2026, 8, 1), meseScorso))
+    }
+
     @Test
     fun `il primo del mese, mese e giorno coincidono`() {
         val primoAgosto = LocalDate.of(2026, 8, 1)

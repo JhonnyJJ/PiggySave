@@ -14,6 +14,7 @@ import com.matteo.spese.data.Periodo
 import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.contiene
+import com.matteo.spese.data.sposta
 import com.matteo.spese.data.Tipo
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -108,7 +109,21 @@ data class StatoConto(
     val categorie: List<Categoria> = emptyList(),
     val oggi: LocalDate = LocalDate.now(),
     /** L'arco di tempo che l'anello, le cifre al centro e la legenda mostrano. */
-    val periodo: Periodo = Periodo.MESE
+    val periodo: Periodo = Periodo.MESE,
+    /**
+     * Quanti periodi indietro si sta guardando. 0 = quello corrente, -1 = il
+     * precedente. Mai positivo: nel futuro non c'e' niente da vedere.
+     */
+    val scostamento: Int = 0,
+    /**
+     * Il primo giorno del periodo mostrato.
+     *
+     * Con scostamento 0 e' l'inizio del periodo che contiene oggi. Serve alla
+     * schermata per dire di che periodo si tratta ("Luglio", "2025"), cosa che
+     * dal solo scostamento non si potrebbe ricavare senza rifare i conti sul
+     * calendario nel corpo di un composable.
+     */
+    val riferimento: LocalDate = LocalDate.now()
 )
 
 /**
@@ -135,15 +150,25 @@ class SpeseViewModel(
      */
     private val periodoScelto = MutableStateFlow(Periodo.MESE)
 
+    /**
+     * Di quanti periodi si e' tornati indietro. Sempre <= 0.
+     *
+     * Sta accanto al periodo e non dentro, perche' i due cambiano per motivi
+     * diversi: il periodo lo si sceglie, lo scostamento lo si scorre.
+     */
+    private val scostamento = MutableStateFlow(0)
+
     val stato: StateFlow<StatoConto> =
         combine(
             movimentoDao.osservaTutti(),
             categoriaDao.osservaTutte(),
             ricorrenzaDao.osservaTutte(),
             giornoCorrente(),
-            periodoScelto
-        ) { movimenti, categorie, ricorrenze, oggi, periodo ->
-            calcola(movimenti, categorie, ricorrenze, oggi, periodo)
+            // I due flussi della vista viaggiano insieme: quale periodo e di
+            // quanto spostato sono una domanda sola.
+            combine(periodoScelto, scostamento) { periodo, quanti -> periodo to quanti }
+        ) { movimenti, categorie, ricorrenze, oggi, vista ->
+            calcola(movimenti, categorie, ricorrenze, oggi, vista.first, vista.second)
         }
             // I raggruppamenti e le somme girano su un thread di lavoro.
             // flowOn agisce all'indietro: tocca tutto cio' che sta SOPRA di lui.
@@ -178,9 +203,15 @@ class SpeseViewModel(
         categorie: List<Categoria>,
         ricorrenze: List<Ricorrenza>,
         oggi: LocalDate,
-        periodo: Periodo
+        periodo: Periodo,
+        scostamento: Int
     ): StatoConto {
         val zona = ZoneId.systemDefault()
+
+        // Il giorno che rappresenta il periodo mostrato. Con scostamento 0 e'
+        // oggi; tornando indietro e' l'inizio di un periodo passato, e tutti i
+        // conti qui sotto girano attorno a lui invece che al giorno vero.
+        val riferimento = periodo.sposta(oggi, scostamento)
 
         // Una sola conversione da millis a data per movimento, riusata sia per
         // la lista sia per il filtro del periodo.
@@ -189,7 +220,7 @@ class SpeseViewModel(
         }
 
         val delPeriodo = perGiorno
-            .filterKeys { periodo.contiene(it, oggi) }
+            .filterKeys { periodo.contiene(it, riferimento) }
             .values
             .flatten()
 
@@ -237,7 +268,9 @@ class SpeseViewModel(
                 .sumOf { it.importoCentesimi },
             categorie = categorie,
             oggi = oggi,
-            periodo = periodo
+            periodo = periodo,
+            scostamento = scostamento,
+            riferimento = riferimento
         )
     }
 
@@ -307,6 +340,20 @@ class SpeseViewModel(
      */
     fun cambiaPeriodo(periodo: Periodo) {
         periodoScelto.value = periodo
+        // Torna al periodo corrente. Senza, "tre mesi fa" diventerebbe "tre
+        // anni fa" passando ad ANNO, che non e' quello che uno si aspetta
+        // scegliendo semplicemente un'altra scala.
+        scostamento.value = 0
+    }
+
+    /**
+     * Sposta la vista di un periodo. Negativo = indietro nel tempo.
+     *
+     * Non si va oltre il periodo corrente: in avanti non c'e' niente da vedere,
+     * perche' un'operazione non puo' avere una data futura.
+     */
+    fun spostaPeriodo(quanti: Int) {
+        scostamento.value = (scostamento.value + quanti).coerceAtMost(0)
     }
 
     fun elimina(movimento: Movimento) {

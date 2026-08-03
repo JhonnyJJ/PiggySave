@@ -29,6 +29,13 @@
     <string name="periodo_settimana">Questa settimana</string>
     <string name="periodo_mese">Questo mese</string>
     <string name="periodo_anno">Quest\'anno</string>
+    <string name="periodo_ieri">Ieri</string>
+    <string name="periodo_settimana_scorsa">Settimana scorsa</string>
+    <string name="periodo_mese_scorso">Mese scorso</string>
+    <string name="periodo_anno_scorso">Anno scorso</string>
+    <!-- %1$s = giorno di inizio, %2$s = giorno di fine. Il trattino è lungo:
+         è quello che separa due estremi, non quello che spezza le parole. -->
+    <string name="periodo_da_a">%1$s – %2$s</string>
     <!-- Non e' un testo visibile: e' quello che legge il lettore di schermo
          sul pulsante del calendario in alto a sinistra. -->
     <string name="azione_cambia_periodo">Cambia periodo</string>
