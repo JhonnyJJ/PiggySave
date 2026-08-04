@@ -14,10 +14,14 @@
     per rinominare dei valori che l'utente non vede nemmeno.
 -->
 <resources>
-    <string name="app_name">Spese</string>
+    <!-- Il nome visibile dell'app: sotto l'icona, fra le app recenti, nelle
+         impostazioni di Android. E' solo questo: l'applicationId resta
+         com.matteo.spese, perche' cambiarlo farebbe vedere al telefono un'app
+         diversa, che non si aggancia a quella installata e non ne vede i dati. -->
+    <string name="app_name">PiggySave</string>
 
     <!-- Schermata principale -->
-    <string name="titolo_spese">Spese</string>
+    <string name="titolo_app">PiggySave</string>
     <string name="saldo_attuale">Saldo attuale</string>
     <string name="addebiti_del_mese">Addebiti di questo mese</string>
     <string name="addebiti_di_oggi">Addebiti di oggi</string>
@@ -29,10 +33,9 @@
     <string name="periodo_settimana">Questa settimana</string>
     <string name="periodo_mese">Questo mese</string>
     <string name="periodo_anno">Quest\'anno</string>
-    <string name="periodo_ieri">Ieri</string>
-    <string name="periodo_settimana_scorsa">Settimana scorsa</string>
-    <string name="periodo_mese_scorso">Mese scorso</string>
-    <string name="periodo_anno_scorso">Anno scorso</string>
+    <!-- Solo il periodo corrente ha un nome proprio. Tutti gli altri, anche
+         quello appena passato, portano la data vera: "Luglio", non "Mese
+         scorso". Cosi' scorrendo indietro si legge una sequenza sola. -->
     <!-- %1$s = giorno di inizio, %2$s = giorno di fine. Il trattino è lungo:
          è quello che separa due estremi, non quello che spezza le parole. -->
     <string name="periodo_da_a">%1$s – %2$s</string>

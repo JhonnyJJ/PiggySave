@@ -254,7 +254,7 @@ fun SpeseScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
-                    Text(stringResource(R.string.titolo_spese), fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.titolo_app), fontWeight = FontWeight.SemiBold)
                 },
                 navigationIcon = {
                     // Il periodo si cambia da qui o dall'etichetta sopra il
@@ -566,10 +566,16 @@ private fun EtichettaPeriodo(
 /**
  * Come si chiama il periodo mostrato.
  *
- * I due piu' vicini hanno un nome proprio ("Oggi", "Mese scorso") perche' e'
- * cosi' che li chiamerebbe chiunque. Piu' indietro serve la data vera, o non si
- * saprebbe piu' dove si e' finiti: "sette mesi fa" non dice niente, "gennaio"
- * si'.
+ * Solo quello corrente ha un nome proprio ("Oggi", "Questo mese"), perche' e'
+ * cosi' che lo chiamerebbe chiunque e perche' e' l'unico che non ha bisogno di
+ * essere collocato: e' adesso. Tutti gli altri portano la data vera.
+ *
+ * Anche il precedente, che prima diceva "Ieri" e "Mese scorso". Quei nomi si
+ * capiscono al primo passo indietro, ma scorrendo si finiva a leggere
+ * "Mese scorso" e poi "Giugno": due modi di dire la stessa cosa nello stesso
+ * posto, e nessuno dei due dice a colpo d'occhio quanto si e' andati indietro.
+ * Con il nome vero la sequenza e' una sola — Agosto, Luglio, Giugno — e si
+ * legge come un calendario.
  *
  * L'anno compare solo quando non e' quello corrente: scriverlo sempre
  * allungherebbe l'etichetta per un'informazione che nove volte su dieci e' gia'
@@ -583,7 +589,6 @@ private fun nomeDelPeriodo(
     oggi: LocalDate
 ): String {
     if (scostamento == 0) return stringResource(etichettaDi(periodo))
-    if (scostamento == -1) return stringResource(etichettaPrecedenteDi(periodo))
 
     val stessoAnno = riferimento.year == oggi.year
     return when (periodo) {
@@ -608,14 +613,6 @@ private fun nomeDelPeriodo(
 
         Periodo.ANNO -> riferimento.year.toString()
     }
-}
-
-/** Come si chiama il periodo appena passato. */
-internal fun etichettaPrecedenteDi(periodo: Periodo): Int = when (periodo) {
-    Periodo.GIORNO -> R.string.periodo_ieri
-    Periodo.SETTIMANA -> R.string.periodo_settimana_scorsa
-    Periodo.MESE -> R.string.periodo_mese_scorso
-    Periodo.ANNO -> R.string.periodo_anno_scorso
 }
 
 /**

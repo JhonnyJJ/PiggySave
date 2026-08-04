@@ -471,6 +471,84 @@ giro cursori → colore → cursori.
 
 ---
 
+## Sessione del 5 agosto 2026 — pulizia e il nome
+
+Due cose piccole e nessuna funzione nuova.
+
+### La coda di questo file era rotta
+
+In fondo al diario si erano accumulate **tre vecchie tabelle di marcia**,
+incollate una dietro l'altra, ognuna che apriva con `---|---|---|` senza
+intestazione — quindi markdown non valido — e la sezione «Cosa manca ancora»
+compariva quattro volte. Gli aggiornamenti delle sessioni precedenti avevano
+appeso in fondo invece di sostituire. Tolte 96 righe: resta una sola tabella.
+
+Corretti anche due numeri che si erano scollati dalla realtà: i promemoria
+dicevano «27 test JVM» (sono 104) e la fetta 10 annunciava «Tre cose» seguite da
+due voci.
+
+Il `README.md` descriveva un'app di cinque fette prima: `Spesa.kt`, `SpesaDao`,
+l'enum `Categoria` scritto nel codice, e fra le «idee per continuare» elencava
+cose già fatte da un pezzo (modificare una spesa, filtro per mese, ricorrenti).
+Riscritto sull'albero vero.
+
+**Il README non ripete più la tabella di marcia, rimanda qui.** Duplicarla è
+esattamente ciò che ha prodotto il pasticcio appena ripulito: due copie della
+stessa lista divergono sempre, e quella che si aggiorna non è mai quella che si
+legge.
+
+### L'app si chiama PiggySave
+
+Cambiati due testi: `app_name` (il nome sotto l'icona, fra le app recenti, nelle
+impostazioni di Android) e il titolo nella barra in alto. La chiave di
+quest'ultimo si chiamava `titolo_spese`, che avrebbe contenuto "PiggySave":
+rinominata `titolo_app`, aveva un solo uso.
+
+**L'`applicationId` resta `com.matteo.spese`**, come era stato deciso quando la
+cosa fu rimandata. Cambiarlo farebbe vedere al telefono un'app diversa: non si
+aggancia a quella installata e i dati restano nella vecchia. Per lo stesso
+motivo non sono stati toccati il package Kotlin, la cartella del progetto e gli
+stili `Theme.Spese` — sono identificatori, non testi.
+
+Verificato in tre modi, perché un nome sbagliato in un posto solo non si nota:
+il titolo a schermo (screenshot), il nome nell'APK
+(`aapt2 dump badging` → `application-label:'PiggySave'`), e i dati ancora al
+loro posto dopo l'installazione (saldo 724,50 €, sei categorie) — che è la prova
+che l'`applicationId` non è cambiato.
+
+### I periodi passati si chiamano col loro nome
+
+Il periodo appena passato diceva «Ieri», «Settimana scorsa», «Mese scorso»,
+«Anno scorso». Ora dice la data vera come tutti gli altri: **«Luglio»**.
+
+Il motivo non è che quei nomi fossero sbagliati — presi da soli si capiscono
+benissimo. È che scorrendo indietro si leggeva «Questo mese», «Mese scorso»,
+«Giugno», «Maggio»: due modi diversi di dire la stessa cosa nello stesso posto,
+e il secondo non dice a colpo d'occhio *quale* mese sia. Con il nome vero la
+sequenza è una sola — Agosto, Luglio, Giugno — e si legge come un calendario.
+
+Il periodo **corrente** tiene il nome proprio, ed è l'unico che se lo merita:
+è l'unico che non ha bisogno di essere collocato, perché è adesso.
+
+La modifica toglie codice invece di aggiungerne: via la riga del caso speciale
+in `nomeDelPeriodo`, via la funzione `etichettaPrecedenteDi` (un solo uso, e
+nessun test la usava) e via le quattro stringhe. Tutto passa dal formatter che
+già serviva i periodi più lontani.
+
+Verificato sull'emulatore scorrendo due volte: Agosto → Luglio → Giugno. A
+schermo è stato controllato il caso del mese; gli altri tre periodi passano
+esattamente dalle stesse due righe.
+
+### Un difetto della fetta 10, fotografato
+
+Gli screenshot di Luglio e Giugno lo mostrano bene: su un periodo senza
+operazioni al centro dell'anello compaiono **«− 0,00 €» e «+ 0,00 €»**. Il segno
+davanti a uno zero non significa niente, e due zeri non dicono «qui non hai
+speso»: sembrano un totale che non è stato caricato. È il primo punto della
+fetta 10, ora con la prova sotto gli occhi.
+
+---
+
 ## Dove siamo adesso
 
 L'app compila, **104 test verdi** (`.\gradlew test`), nessun crash nel logcat,
@@ -531,120 +609,35 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 ### Cosa c'è nella fetta 10
 
 Adesso che le funzioni ci sono tutte, quello che resta è come si sente l'app.
-Tre cose viste passando:
+Due cose viste passando:
 
 - **«− 0,00 €» su un periodo vuoto.** Il segno meno su uno zero è brutto e non
   dice niente. Un periodo senza spese meriterebbe una frase invece di due zeri.
 - **L'elenco nel pannello ignora il periodo.** È voluto, ma tornando a marzo si
   vede un anello di marzo sopra un elenco che parte da oggi. Va almeno pensato.
 
-### Cosa manca ancora, senza fretta
+### Deciso il 5 agosto, da fare
 
-- **Cambiare il nome dell'app.** Rimandato di proposito: `app_name` è indolore,
-  l'`applicationId` fa vedere al telefono un'app diversa e lascia indietro i dati.
-- **Modificare una ricorrenza.** Oggi si sospende e se ne crea una nuova. Prima
-  serve sciogliere una domanda: cambiare l'importo dell'affitto vale da adesso o
-  anche per i mesi già generati?
-- Riordinare le categorie (il campo `ordine` c'è già)
-- Cambiare il verso di un'operazione: oggi un addebito resta un addebito
-- Valuta, giorno di inizio del mese (utile se lo stipendio arriva il 27),
-  esporta/importa i dati
+- **Modificare una ricorrenza.** La domanda che la teneva ferma è sciolta:
+  cambiare l'importo vale **da adesso in poi**, e le operazioni dei mesi già
+  generati non si toccano. È la scelta che tiene: quelle righe non sono una
+  previsione, sono soldi che si sono davvero mossi, e riscriverle cambierebbe la
+  storia di mesi già chiusi. Conseguenza pratica: modificare una ricorrenza è
+  un `@Update` sulla regola e basta, nessun ricalcolo all'indietro.
+- **Cambiare il verso di un'operazione.** Oggi un addebito resta un addebito.
+  Nel form la scelta del verso oggi c'è solo alla creazione.
+- ~~I periodi passati si chiamano col loro nome.~~ ✅ fatta il 5 agosto, vedi
+  la sessione qui sopra.
 
----|---|---|
-| 1 | Modello: categorie come dati, movimenti con verso | ✅ fatta |
-| 2 | Grafico ad anello con le icone | ✅ fatta |
-| 3 | Navigazione + Impostazioni, con tema chiaro/scuro/sistema | ✅ fatta |
-| 4 | Gestione categorie: crea, rinomina, cambia icona e colore | ✅ fatta |
-| 5 | Pannello trascinabile, cerchio più grande, addebiti e accrediti al centro | ✅ fatta |
-| 6 | Operazioni ricorrenti | ✅ fatta |
-| 7 | Modificare un'operazione, scheda di dettaglio, origine | ✅ fatta |
-| 8 | Filtro per periodo, pannello laterale, barra centrata | ✅ fatta |
-| **9** | **Navigare fra i mesi passati** | ← proposta |
-| 10 | Rifiniture: animazioni, tipografia, stato vuoto | da fare |
+### Deciso di no, per ora
 
-### Perché i mesi passati restano in cima
-
-Il filtro per periodo ha reso la mancanza più evidente, non meno: adesso si può
-guardare «questo mese» o «quest'anno», ma sempre e solo quello in corso. Il
-primo del mese l'anello riparte da zero e non c'è modo di rivedere com'è andato
-il mese prima.
-
-Il grosso è già pronto: dopo questa fetta il filtro passa da `Periodo` più
-`oggi`, e basterebbe che `oggi` fosse un giorno scelto invece del giorno vero —
-la stessa mossa già fatta due volte, con `StatoConto.oggi` e con il periodo.
+- **Riordinare le categorie.** Il campo `ordine` resta dov'è, si accodano in
+  fondo.
 
 ### Cosa manca ancora, senza fretta
 
-- **Cambiare il nome dell'app.** Rimandato di proposito: vedi la sessione sopra
-  per la differenza fra `app_name` e `applicationId`.
-- **Modificare una ricorrenza.** Oggi si sospende e se ne crea una nuova. Prima
-  serve sciogliere una domanda: cambiare l'importo dell'affitto vale da adesso o
-  anche per i mesi già generati?
-- Riordinare le categorie (il campo `ordine` c'è già)
-- Cambiare il verso di un'operazione: oggi un addebito resta un addebito
 - Valuta, giorno di inizio del mese (utile se lo stipendio arriva il 27),
   esporta/importa i dati
-
----|---|---|
-| 1 | Modello: categorie come dati, movimenti con verso | ✅ fatta |
-| 2 | Grafico ad anello con le icone | ✅ fatta |
-| 3 | Navigazione + Impostazioni, con tema chiaro/scuro/sistema | ✅ fatta |
-| 4 | Gestione categorie: crea, rinomina, cambia icona e colore | ✅ fatta |
-| 5 | Pannello trascinabile, cerchio più grande, addebiti e accrediti al centro | ✅ fatta |
-| 6 | Operazioni ricorrenti | ✅ fatta |
-| 7 | Modificare un'operazione, scheda di dettaglio, origine | ✅ fatta |
-| **8** | **Navigare fra i mesi passati** | ← proposta |
-| 9 | Rifiniture: animazioni, tipografia, stato vuoto | da fare |
-
-### Perché i mesi passati sono saliti in cima
-
-Adesso che l'app registra da sola e che le operazioni si correggono, i dati
-cominciano ad accumularsi: l'anello e la legenda però mostrano solo il mese
-corrente, e il primo del mese tutto quello che si è visto fino al giorno prima
-sparisce. L'elenco nel pannello c'è ancora, ma senza totali né grafico.
-
-Il grosso è già pronto: `SpeseViewModel.calcola()` filtra su `YearMonth.from(oggi)`,
-e basterebbe che quel mese venisse da uno stato invece che dall'orologio — la
-stessa mossa già fatta con `StatoConto.oggi`.
-
-### Cosa manca ancora, senza fretta
-
-- **Modificare una ricorrenza.** Oggi si sospende e se ne crea una nuova. Prima
-  serve sciogliere una domanda: cambiare l'importo dell'affitto vale da adesso o
-  anche per i mesi già generati?
-- Riordinare le categorie (il campo `ordine` c'è già)
-- Cambiare il verso di un'operazione: oggi un addebito resta un addebito
-- Valuta, giorno di inizio del mese (utile se lo stipendio arriva il 27),
-  esporta/importa i dati
-
----|---|---|
-| 1 | Modello: categorie come dati, movimenti con verso | ✅ fatta |
-| 2 | Grafico ad anello con le icone | ✅ fatta |
-| 3 | Navigazione + Impostazioni, con tema chiaro/scuro/sistema | ✅ fatta |
-| 4 | Gestione categorie: crea, rinomina, cambia icona e colore | ✅ fatta |
-| 5 | Pannello trascinabile, cerchio più grande, addebiti e accrediti al centro | ✅ fatta |
-| 6 | Operazioni ricorrenti | ✅ fatta |
-| **7** | **Modificare un'operazione già registrata** | ← proposta |
-| 8 | Rifiniture: animazioni, tipografia, stato vuoto | da fare |
-
-### Perché la modifica di un'operazione resta in cima
-
-La fetta 4 l'aveva resa la cosa che manca di più, e la 6 non ha cambiato le
-cose: una categoria in uso non si elimina e non c'è modo di spostare altrove le
-sue operazioni, quindi l'unica via d'uscita è cancellarle una a una.
-
-Il lavoro è quasi tutto già scritto: `NuovoMovimentoSheet` prende già importo,
-categoria, nota e data, e servirebbe soprattutto un `onSalva` che aggiorni
-invece di inserire, più un `@Update` in `MovimentoDao` (oggi non c'è).
-
-Vale anche per le ricorrenze, dove oggi si può solo sospendere e ricreare. Lì
-però la modifica ha una domanda in più da sciogliere prima: cambiare l'importo
-dell'affitto vale da adesso, o anche per i mesi già generati? Per questo il form
-delle ricorrenze non ha (ancora) la modifica.
-
-Altre cose sul tavolo, senza fretta: riordino delle categorie (il campo `ordine`
-c'è già), navigazione fra i mesi, valuta, giorno di inizio del mese (utile se lo
-stipendio arriva il 27), esporta/importa i dati.
 
 ---
 
@@ -700,7 +693,7 @@ occhio nudo. Se ricapita: guardare il database prima di allarmarsi.
 
 ```powershell
 . D:\Dev\env.ps1                 # sempre per primo: JDK, SDK, adb
-.\gradlew test                   # 27 test JVM, pochi secondi
+.\gradlew test                   # 104 test JVM, pochi secondi
 .\gradlew installDebug           # compila e installa
 ```
 
