@@ -86,8 +86,19 @@ fun AppSpese(
 
     // Indietro dal pannello: prima si torna alla schermata precedente dentro il
     // pannello, e solo quando non ce n'e' piu' nessuna si chiude tutto.
+    //
+    // Si guarda PRIMA se c'e' dove tornare, invece di provare a tornarci e
+    // vedere com'e' andata. Chiamare popBackStack() sulla prima schermata del
+    // pannello toglie dal back stack anche quella, e restituisce false perche'
+    // non e' arrivato da nessuna parte: il pannello si chiudeva, quindi
+    // sembrava funzionare, ma il NavHost restava senza destinazioni e alla
+    // riapertura si vedeva un pannello **vuoto**. Succedeva solo chiudendo con
+    // la freccia o col gesto di sistema, non toccando la velina, perche'
+    // quella non passa di qui.
     val indietro = {
-        if (!navController.popBackStack()) {
+        if (navController.previousBackStackEntry != null) {
+            navController.popBackStack()
+        } else {
             pannelloAperto = false
         }
         Unit

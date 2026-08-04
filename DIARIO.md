@@ -603,6 +603,39 @@ nuova.
 Provato sull'emulatore sull'affitto vero: la regola passa da 800 a 850, e
 l'operazione già generata resta a 800.
 
+### Il pannello che si riapriva vuoto
+
+Segnalato provando l'app: apri le Impostazioni, le chiudi, le riapri — e dentro
+non c'è più niente. Un pannello bianco.
+
+La causa è una riga sola, e il modo in cui sbagliava è istruttivo:
+
+```kotlin
+if (!navController.popBackStack()) { pannelloAperto = false }
+```
+
+L'idea era «prova a tornare indietro; se non c'era dove tornare, chiudi tutto».
+Ma `popBackStack()` sull'ultima schermata rimasta **toglie anche quella** e poi
+restituisce `false`, perché `false` significa «non sono arrivato da nessuna
+parte», non «non ho fatto niente». Quindi il pannello si chiudeva — sembrava
+funzionare — lasciando però il `NavHost` senza destinazioni. Alla riapertura non
+c'era più niente da disegnare.
+
+Due cose che l'hanno tenuto nascosto:
+
+- **Il difetto non si vede nel gesto che lo causa**, si vede due gesti dopo. La
+  chiusura funzionava perfettamente.
+- **Non si vedeva da tutte le strade.** Chiudendo il pannello toccando la velina
+  non succedeva niente di male, perché quella scorciatoia non passa da
+  `popBackStack`. Solo la freccia ← e il gesto indietro del sistema lo
+  innescavano.
+
+Ora si guarda prima se c'è dove tornare (`previousBackStackEntry != null`)
+invece di provarci e leggere l'esito. È la regola 28 di `CLAUDE.md`.
+
+Verificati tutti e quattro i percorsi: freccia, gesto di sistema, velina, e il
+ritorno da una sotto-schermata (Categorie → Impostazioni → chiudi → riapri).
+
 ### «− 0,00 €» non è un totale
 
 Su un periodo senza operazioni al centro dell'anello comparivano **«− 0,00 €» e

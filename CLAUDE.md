@@ -403,6 +403,36 @@ Quando si apre una scelta all'utente, guardare quali valori porterebbero a un
 risultato rotto e togliere quelli dall'intervallo, invece di lasciarli
 raggiungibili e poi lamentarsene.
 
+### 28. Un valore di ritorno non dice cosa e' successo per strada
+
+`navController.popBackStack()` sull'ultima schermata rimasta **toglie anche
+quella** e restituisce `false`, perche' `false` vuol dire "non sono arrivato da
+nessuna parte", non "non ho fatto niente".
+
+Il pannello si chiudeva usando quel `false` come segnale:
+
+```kotlin
+if (!navController.popBackStack()) { pannelloAperto = false }   // SBAGLIATO
+```
+
+Sembrava funzionare — il pannello si chiudeva davvero — ma il `NavHost` restava
+senza destinazioni, e **alla riapertura il pannello era vuoto**. Si guarda prima
+se c'e' dove tornare, invece di provarci e leggere l'esito:
+
+```kotlin
+if (navController.previousBackStackEntry != null) navController.popBackStack()
+else pannelloAperto = false
+```
+
+*Perche' e' facile non accorgersene:* il difetto non si vede nel gesto che lo
+causa, si vede due gesti dopo. E non si vede da tutte le strade: chiudendo il
+pannello toccando la velina non succedeva, perche' quella non passa da
+`popBackStack`. Un'interazione va provata **anche rifacendola**, non solo la
+prima volta.
+
+*Regola generale:* prima di usare il valore di ritorno di una funzione come
+condizione, chiedersi che cosa ha gia' cambiato quando restituisce quel valore.
+
 ---
 
 ## Test
