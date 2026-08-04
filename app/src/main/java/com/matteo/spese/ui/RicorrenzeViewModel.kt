@@ -109,6 +109,49 @@ class RicorrenzeViewModel(
     }
 
     /**
+     * Riscrive una regola gia' esistente.
+     *
+     * **Vale da adesso in poi.** Le operazioni gia' generate non si toccano:
+     * non sono una previsione, sono soldi che si sono davvero mossi, e
+     * riscriverle cambierebbe la storia di mesi gia' chiusi. Alzare l'affitto
+     * da 800 a 850 vuol dire che il prossimo sara' 850, non che quelli
+     * dell'anno scorso lo siano sempre stati.
+     *
+     * Per questo qui non c'e' nessun ricalcolo all'indietro: e' un aggiornamento
+     * della riga della regola e basta.
+     *
+     * `prossimaScadenza` puo' solo essere spostata in avanti, e il form lo
+     * impedisce gia' a monte: portarla indietro rimetterebbe "da fare" delle
+     * scadenze gia' registrate, e alla prima passata del generatore
+     * comparirebbero i doppioni che tutto il meccanismo esiste per evitare
+     * (vedi regola 17). Il controllo sta anche qui perche' e' un invariante del
+     * modello, non una gentilezza dell'interfaccia.
+     */
+    fun modifica(
+        originale: Ricorrenza,
+        importoCentesimi: Long,
+        tipo: Tipo,
+        categoriaId: Long?,
+        nota: String,
+        frequenza: Frequenza,
+        prossimaScadenza: LocalDate
+    ) {
+        viewModelScope.launch {
+            val giorno = maxOf(prossimaScadenza.toEpochDay(), originale.prossimoGiorno)
+            ricorrenzaDao.aggiorna(
+                originale.copy(
+                    importoCentesimi = importoCentesimi,
+                    tipo = tipo,
+                    categoriaId = if (tipo == Tipo.USCITA) categoriaId else null,
+                    nota = nota.trim(),
+                    frequenza = frequenza,
+                    prossimoGiorno = giorno
+                )
+            )
+        }
+    }
+
+    /**
      * Accende o spegne una regola.
      *
      * Spegnere e' diverso da eliminare: la regola resta com'e' e riaccenderla

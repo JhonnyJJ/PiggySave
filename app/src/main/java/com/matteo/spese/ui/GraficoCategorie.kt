@@ -257,32 +257,51 @@ fun GraficoCategorie(
         // Niente etichette "Addebiti"/"Accrediti": il segno e il colore dicono
         // gia' quale e' quale, e quattro righe di testo non ci starebbero senza
         // ingrandire l'anello oltre la larghezza dello schermo.
+        // Una riga si mostra solo se ha qualcosa da dire. "− 0,00 €" non e' un
+        // totale: il segno davanti a uno zero non significa niente, e due zeri
+        // non si leggono come "qui non hai speso" ma come un numero che non e'
+        // arrivato. Vale anche per il periodo in cui e' solo entrato qualcosa:
+        // li' l'assenza della riga rossa dice gia' tutto.
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.width(larghezzaCentro)
         ) {
-            Text(
-                stringResource(
-                    R.string.importo_addebito,
-                    totaleUsciteCentesimi.formattaEuro()
-                ),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                color = MaterialTheme.colorScheme.error
-            )
-            Text(
-                stringResource(
-                    R.string.importo_accredito,
-                    totaleAccreditiCentesimi.formattaEuro()
-                ),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                color = MaterialTheme.colorScheme.primary
-            )
+            if (totaleUsciteCentesimi == 0L && totaleAccreditiCentesimi == 0L) {
+                Text(
+                    stringResource(R.string.periodo_senza_operazioni),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                if (totaleUsciteCentesimi != 0L) {
+                    Text(
+                        stringResource(
+                            R.string.importo_addebito,
+                            totaleUsciteCentesimi.formattaEuro()
+                        ),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                if (totaleAccreditiCentesimi != 0L) {
+                    Text(
+                        stringResource(
+                            R.string.importo_accredito,
+                            totaleAccreditiCentesimi.formattaEuro()
+                        ),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
 
         // Ogni icona davanti alla propria fetta, spostata se serve.

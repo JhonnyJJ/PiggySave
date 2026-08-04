@@ -75,6 +75,9 @@ fun RicorrenzeScreen(
 ) {
     val stato by vm.stato.collectAsStateWithLifecycle()
     var formAperto by rememberSaveable { mutableStateOf(false) }
+    // L'id e non la regola: cosi' il form ridisegna con i valori appena salvati
+    // invece di tenere in mano una copia vecchia.
+    var idInModifica by rememberSaveable { mutableStateOf<Long?>(null) }
 
     Scaffold(
         topBar = {
@@ -120,6 +123,7 @@ fun RicorrenzeScreen(
                     RigaRicorrenza(
                         voce = voce,
                         onAttiva = { attiva -> vm.cambiaAttiva(voce.ricorrenza, attiva) },
+                        onModifica = { idInModifica = voce.ricorrenza.id },
                         onElimina = { vm.elimina(voce.ricorrenza) }
                     )
                 }
@@ -137,12 +141,27 @@ fun RicorrenzeScreen(
             }
         )
     }
+
+    stato.voci.firstOrNull { it.ricorrenza.id == idInModifica }?.let { voce ->
+        NuovaRicorrenzaSheet(
+            categorie = stato.categorie,
+            esistente = voce.ricorrenza,
+            onChiudi = { idInModifica = null },
+            onSalva = { centesimi, tipo, categoriaId, nota, frequenza, scadenza ->
+                vm.modifica(
+                    voce.ricorrenza, centesimi, tipo, categoriaId, nota, frequenza, scadenza
+                )
+                idInModifica = null
+            }
+        )
+    }
 }
 
 @Composable
 private fun RigaRicorrenza(
     voce: VoceRicorrenza,
     onAttiva: (Boolean) -> Unit,
+    onModifica: () -> Unit,
     onElimina: () -> Unit
 ) {
     val regola = voce.ricorrenza
@@ -153,7 +172,16 @@ private fun RigaRicorrenza(
 
     var confermaAperta by rememberSaveable(regola.id) { mutableStateOf(false) }
 
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+    // Si tocca la riga per correggerla, come per le operazioni nell'elenco.
+    // Non un'icona a matita in piu': la riga ha gia' un interruttore e un
+    // cestino, e un terzo comando in fila renderebbe ognuno piu' difficile da
+    // prendere.
+    Card(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onModifica),
+        shape = RoundedCornerShape(12.dp)
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()

@@ -573,19 +573,54 @@ Provato sull'emulatore su un addebito vero da 20,00 €: nel database diventa
 appunto il doppio), Casa scende da 900 a 880 e la riga nell'elenco diventa
 «Accredito + 20,00 €» restando al suo giorno.
 
-### Un difetto della fetta 10, fotografato
+### Una ricorrenza si può correggere
 
-Gli screenshot di Luglio e Giugno lo mostrano bene: su un periodo senza
-operazioni al centro dell'anello compaiono **«− 0,00 €» e «+ 0,00 €»**. Il segno
-davanti a uno zero non significa niente, e due zeri non dicono «qui non hai
-speso»: sembrano un totale che non è stato caricato. È il primo punto della
-fetta 10, ora con la prova sotto gli occhi.
+Era l'ultima cosa rimasta ferma per una domanda aperta, e la domanda è stata
+sciolta: **vale da adesso in poi**. Alzare l'affitto da 800 a 850 vuol dire che
+il prossimo sarà 850, non che quelli dell'anno scorso lo siano sempre stati.
+
+Da questa scelta discende tutto il resto, ed è il motivo per cui la modifica è
+finita piccola: non c'è nessun ricalcolo all'indietro, è un aggiornamento della
+riga della regola e basta.
+
+**L'unico vincolo vero è la data.** La prossima scadenza si può spostare in
+avanti — serve a saltare un mese senza spegnere la regola — ma mai indietro.
+Portarla indietro rimetterebbe «da fare» delle scadenze già registrate, e alla
+prima passata del generatore comparirebbero i doppioni che tutto il meccanismo
+della regola 17 esiste per evitare. Il limite sta in due posti: nel form, che
+non lascia scegliere prima; e nel ViewModel, perché è un invariante del modello,
+non una gentilezza dell'interfaccia.
+
+Si apre toccando la riga, come per le operazioni. Non un'icona a matita: la riga
+ha già un interruttore e un cestino, e un terzo comando in fila renderebbe
+ognuno più difficile da prendere.
+
+Cinque test nuovi in `RicorrenzeViewModelTest`, che prima non esisteva. Quello
+che conta di più dice che correggere una regola **non fa nascere nessuna
+operazione**: se ne comparisse una, l'idempotenza sarebbe rotta da una strada
+nuova.
+
+Provato sull'emulatore sull'affitto vero: la regola passa da 800 a 850, e
+l'operazione già generata resta a 800.
+
+### «− 0,00 €» non è un totale
+
+Su un periodo senza operazioni al centro dell'anello comparivano **«− 0,00 €» e
+«+ 0,00 €»**. Il segno davanti a uno zero non significa niente, e due zeri non
+si leggono come «qui non hai speso» ma come un numero che non è arrivato — è
+esattamente l'equivoco della pista in fondo a questo file, dove un'app che
+sembrava vuota aveva regolarmente i suoi dati.
+
+Ora ogni riga compare solo se ha qualcosa da dire, e se non c'è niente si legge
+**«Niente di registrato»**. Vale anche per il periodo in cui è solo entrato
+qualcosa: lì l'assenza della riga rossa dice già tutto, senza bisogno di uno
+zero col meno davanti.
 
 ---
 
 ## Dove siamo adesso
 
-L'app compila, **107 test verdi** (`.\gradlew test`), nessun crash nel logcat,
+L'app compila, **112 test verdi** (`.\gradlew test`), nessun crash nel logcat,
 installata e funzionante sull'emulatore.
 
 Quattro schermate: la principale (anello grande con le icone attorno, addebiti e
@@ -616,10 +651,13 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 - Tornare indietro nel tempo trascinando il cerchio, con i periodi vicini
   che si intravedono ai lati
 
+- Correggere un'operazione anche nel verso: un addebito può diventare accredito
+- Correggere una ricorrenza già creata, importo compreso: vale dalla prossima
+  scadenza, e le operazioni già registrate restano come sono
+
 ### Cosa NON si può ancora fare
 
-- Modificare una ricorrenza già creata (si sospende e se ne fa una nuova)
-- Cambiare il verso di un'operazione: un addebito resta un addebito
+- Riportare indietro la prossima scadenza di una ricorrenza (in avanti sì)
 - Riordinare le categorie sull'anello (si accodano in fondo)
 - Eliminare una categoria in uso, se non cancellando prima le sue operazioni
 
@@ -638,30 +676,18 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 | 7 | Modificare un'operazione, scheda di dettaglio, origine | ✅ fatta |
 | 8 | Filtro per periodo, pannello laterale, barra centrata | ✅ fatta |
 | 9 | Navigare fra i periodi passati | ✅ fatta |
-| **10** | **Rifiniture: animazioni, tipografia, stato vuoto** | ← prossima |
+| **10** | **Rifiniture: animazioni, tipografia, stato vuoto** | ← in corso |
 
-### Cosa c'è nella fetta 10
+Tutto quello che era stato deciso il 5 agosto è fatto: i periodi passati col loro
+nome, il verso di un'operazione, la modifica di una ricorrenza e il «− 0,00 €».
 
-Adesso che le funzioni ci sono tutte, quello che resta è come si sente l'app.
-Due cose viste passando:
+### Cosa resta della fetta 10
 
-- **«− 0,00 €» su un periodo vuoto.** Il segno meno su uno zero è brutto e non
-  dice niente. Un periodo senza spese meriterebbe una frase invece di due zeri.
 - **L'elenco nel pannello ignora il periodo.** È voluto, ma tornando a marzo si
-  vede un anello di marzo sopra un elenco che parte da oggi. Va almeno pensato.
-
-### Deciso il 5 agosto, da fare
-
-- **Modificare una ricorrenza.** La domanda che la teneva ferma è sciolta:
-  cambiare l'importo vale **da adesso in poi**, e le operazioni dei mesi già
-  generati non si toccano. È la scelta che tiene: quelle righe non sono una
-  previsione, sono soldi che si sono davvero mossi, e riscriverle cambierebbe la
-  storia di mesi già chiusi. Conseguenza pratica: modificare una ricorrenza è
-  un `@Update` sulla regola e basta, nessun ricalcolo all'indietro.
-- ~~Cambiare il verso di un'operazione.~~ ✅ fatta il 5 agosto, vedi la sessione
-  qui sopra.
-- ~~I periodi passati si chiamano col loro nome.~~ ✅ fatta il 5 agosto, vedi
-  la sessione qui sopra.
+  vede un anello di marzo sopra un elenco che parte da oggi. Va almeno pensato:
+  è l'unico punto in cui due parti della stessa schermata parlano di due tempi
+  diversi.
+- Animazioni e tipografia, che non sono ancora state guardate con intenzione.
 
 ### Deciso di no, per ora
 
@@ -727,7 +753,7 @@ occhio nudo. Se ricapita: guardare il database prima di allarmarsi.
 
 ```powershell
 . D:\Dev\env.ps1                 # sempre per primo: JDK, SDK, adb
-.\gradlew test                   # 107 test JVM, pochi secondi
+.\gradlew test                   # 112 test JVM, pochi secondi
 .\gradlew installDebug           # compila e installa
 ```
 

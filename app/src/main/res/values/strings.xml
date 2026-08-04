@@ -61,6 +61,11 @@
     <string name="operazione_eliminata">Operazione eliminata</string>
     <string name="azione_annulla">Annulla</string>
     <string name="vuoto_titolo">Nessuna operazione</string>
+    <!-- Al centro dell'anello, quando nel periodo non c'è niente. Sta al posto
+         di "− 0,00 €" e "+ 0,00 €": due zeri col segno non dicono "qui non hai
+         speso", sembrano un totale che non è stato caricato. Corto perché lo
+         spazio è quello del buco dell'anello. -->
+    <string name="periodo_senza_operazioni">Niente di registrato</string>
     <string name="vuoto_messaggio">Tocca l\'icona di una categoria qui sopra, oppure i pulsanti in basso.</string>
     <string name="senza_categoria">Senza categoria</string>
     <!-- %1$s = l'importo gia' formattato. Il segno lo mette il segnaposto,
@@ -179,6 +184,7 @@
     <string name="impostazioni_ricorrenze_sotto">Affitto, stipendio, abbonamenti</string>
     <string name="azione_nuova_ricorrenza">Nuova</string>
     <string name="nuova_ricorrenza">Nuova ricorrenza</string>
+    <string name="modifica_ricorrenza">Modifica ricorrenza</string>
     <string name="campo_frequenza">Ogni quanto</string>
     <string name="frequenza_settimanale">Ogni settimana</string>
     <string name="frequenza_mensile">Ogni mese</string>
@@ -190,6 +196,9 @@
     <string name="ricorrenza_sospesa">Sospesa</string>
     <!-- %1$s = la data scelta. -->
     <string name="prima_scadenza">Prima scadenza: %1$s</string>
+    <!-- Correggendo una regola gia' partita, la data che si tocca non e' piu'
+         la prima scadenza: e' quella che deve ancora arrivare. -->
+    <string name="prossima_scadenza">Prossima scadenza: %1$s</string>
     <string name="avviso_scadenze_arretrate">La data è nel passato: salvando, le scadenze già trascorse verranno registrate subito e il saldo cambierà.</string>
     <string name="elimina_ricorrenza_titolo">Eliminare questa ricorrenza?</string>
     <string name="elimina_ricorrenza_messaggio">Non genererà più operazioni. Quelle già registrate restano dove sono: quei soldi si sono mossi davvero.</string>

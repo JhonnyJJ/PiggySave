@@ -14,7 +14,7 @@ saldo, ripartizione ed elenco delle operazioni.
 . D:\Dev\env.ps1              # attiva JDK, SDK e adb
 cd D:\Dev\progetti\spese
 
-.\gradlew test                # 107 test JVM, pochi secondi, nessun dispositivo
+.\gradlew test                # 112 test JVM, pochi secondi, nessun dispositivo
 .\gradlew assembleDebug       # produce app\build\outputs\apk\debug\app-debug.apk
 .\gradlew installDebug        # compila e installa sul dispositivo collegato
 ```

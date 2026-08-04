@@ -42,8 +42,10 @@ import androidx.compose.ui.unit.dp
 import com.matteo.spese.R
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.Frequenza
+import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.Tipo
 import com.matteo.spese.data.parseImportoInCentesimi
+import com.matteo.spese.data.perIlCampoImporto
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -64,16 +66,24 @@ private val formatoData = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ITAL
 private const val MESI_INDIETRO = 12L
 
 /**
- * Il form di una nuova ricorrenza.
+ * Il form di una ricorrenza, per crearne una o correggerne una esistente.
  *
- * Non c'e' la modifica: cambiare l'importo di una regola gia' partita sarebbe
- * ambiguo (vale da adesso? anche per i mesi gia' generati?). Si spegne la
- * vecchia e se ne crea una nuova, e la storia resta leggibile.
+ * La modifica prima non c'era, perche' la domanda "cambiare l'importo vale da
+ * adesso o anche per i mesi gia' generati?" non era stata sciolta. Ora lo e':
+ * vale **da adesso**. Le operazioni gia' registrate non sono una previsione,
+ * sono soldi che si sono mossi, e riscriverle cambierebbe mesi gia' chiusi.
+ *
+ * Da questo discende l'unico vincolo del form: la prossima scadenza si puo'
+ * spostare in avanti, mai indietro. Portarla indietro rimetterebbe "da fare"
+ * delle scadenze gia' registrate, e alla prima passata del generatore
+ * comparirebbero dei doppioni.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NuovaRicorrenzaSheet(
     categorie: List<Categoria>,
+    /** La regola da correggere, oppure null per crearne una nuova. */
+    esistente: Ricorrenza? = null,
     onChiudi: () -> Unit,
     onSalva: (
         centesimi: Long,
@@ -87,13 +97,34 @@ fun NuovaRicorrenzaSheet(
     val statoSheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scuro = sfondoScuro()
 
-    var importo by rememberSaveable { mutableStateOf("") }
-    var nota by rememberSaveable { mutableStateOf("") }
-    var uscita by rememberSaveable { mutableStateOf(true) }
-    var categoriaId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var frequenza by rememberSaveable { mutableStateOf(Frequenza.MENSILE) }
-    var giorno by rememberSaveable { mutableStateOf(LocalDate.now().toEpochDay()) }
+    // Come nel form delle operazioni, la chiave sull'id fa ripartire i campi
+    // quando si apre una regola diversa invece di lasciarli su quella di prima.
+    var importo by rememberSaveable(esistente?.id) {
+        mutableStateOf(esistente?.importoCentesimi?.perIlCampoImporto() ?: "")
+    }
+    var nota by rememberSaveable(esistente?.id) { mutableStateOf(esistente?.nota ?: "") }
+    var uscita by rememberSaveable(esistente?.id) {
+        mutableStateOf(esistente?.tipo != Tipo.ENTRATA)
+    }
+    var categoriaId by rememberSaveable(esistente?.id) {
+        mutableStateOf(esistente?.categoriaId)
+    }
+    var frequenza by rememberSaveable(esistente?.id) {
+        mutableStateOf(esistente?.frequenza ?: Frequenza.MENSILE)
+    }
+    var giorno by rememberSaveable(esistente?.id) {
+        mutableStateOf(esistente?.prossimoGiorno ?: LocalDate.now().toEpochDay())
+    }
     var calendarioAperto by rememberSaveable { mutableStateOf(false) }
+
+    // Il primo giorno scegliibile. Creando si puo' tornare indietro fino a un
+    // anno per recuperare un affitto che si paga da qualche mese; correggendo
+    // non si puo' andare prima della scadenza gia' raggiunta, o si
+    // rigenererebbero operazioni gia' registrate.
+    val giornoMinimo = remember(esistente?.id) {
+        esistente?.let { LocalDate.ofEpochDay(it.prossimoGiorno) }
+            ?: LocalDate.now().minusMonths(MESI_INDIETRO)
+    }
 
     val scadenza = remember(giorno) { LocalDate.ofEpochDay(giorno) }
     val categoriaScelta = categoriaId ?: categorie.firstOrNull()?.id
@@ -110,7 +141,10 @@ fun NuovaRicorrenzaSheet(
                 .padding(bottom = 32.dp)
         ) {
             Text(
-                stringResource(R.string.nuova_ricorrenza),
+                stringResource(
+                    if (esistente != null) R.string.modifica_ricorrenza
+                    else R.string.nuova_ricorrenza
+                ),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold
             )
@@ -209,7 +243,8 @@ fun NuovaRicorrenzaSheet(
             TextButton(onClick = { calendarioAperto = true }) {
                 Text(
                     stringResource(
-                        R.string.prima_scadenza,
+                        if (esistente != null) R.string.prossima_scadenza
+                        else R.string.prima_scadenza,
                         scadenza.format(formatoData)
                     )
                 )
@@ -270,8 +305,7 @@ fun NuovaRicorrenzaSheet(
                         // Il limite all'indietro e' qui e non nel DatePicker:
                         // selectableDates nasconde le date, ma il campanello
                         // d'allarme serve anche a chi digita.
-                        val minimo = LocalDate.now().minusMonths(MESI_INDIETRO)
-                        giorno = maxOf(giornoScelto, minimo).toEpochDay()
+                        giorno = maxOf(giornoScelto, giornoMinimo).toEpochDay()
                     }
                     calendarioAperto = false
                 }) { Text(stringResource(R.string.azione_ok)) }
