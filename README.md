@@ -14,7 +14,7 @@ saldo, ripartizione ed elenco delle operazioni.
 . D:\Dev\env.ps1              # attiva JDK, SDK e adb
 cd D:\Dev\progetti\spese
 
-.\gradlew test                # 112 test JVM, pochi secondi, nessun dispositivo
+.\gradlew test                # 117 test JVM, pochi secondi, nessun dispositivo
 .\gradlew assembleDebug       # produce app\build\outputs\apk\debug\app-debug.apk
 .\gradlew installDebug        # compila e installa sul dispositivo collegato
 ```
@@ -47,6 +47,8 @@ app/src/main/java/com/matteo/spese/
 │   ├── GeneratoreRicorrenze.kt  registra le scadenze arretrate, una volta sola
 │   ├── AppDatabase.kt           configurazione di Room, migrazioni, categorie iniziali
 │   ├── Denaro.kt                conversioni centesimi <-> testo
+│   ├── Giorni.kt                mezzanotte locale <-> mezzanotte UTC del calendario
+│   ├── Orologio.kt              che giorno è, e lo ridice a mezzanotte
 │   ├── Periodo.kt               giorno / settimana / mese / anno, e come ci si sposta
 │   └── Impostazioni.kt          la preferenza del tema, su DataStore
 │
@@ -131,8 +133,10 @@ Stanno in `app/src/test/`, girano sulla JVM, si lanciano con `.\gradlew test`.
 | `PeriodoTest` | i confini dei periodi e gli spostamenti avanti/indietro |
 | `GeneratoreRicorrenzeTest` | il più importante: l'unico posto che scrive senza che nessuno tocchi niente |
 | `SpeseViewModelTest` | lo stato della schermata, con un DAO finto in memoria |
+| `RicorrenzeViewModelTest` | correggere una regola vale da adesso, non sui mesi già generati |
 | `CategorieViewModelTest` | categorie, e le invarianti fra elenchi che il compilatore non vede |
 | `GraficoCategorieTest` | le icone che si allontanano quando si accavallano, e restano nel riquadro |
+| `GiorniTest` | mezzanotte locale contro mezzanotte UTC, coi fusi scritti a mano |
 | `ImpostazioniTest` | DataStore vero, puntato a una cartella temporanea |
 
 ## Da leggere prima di scrivere codice

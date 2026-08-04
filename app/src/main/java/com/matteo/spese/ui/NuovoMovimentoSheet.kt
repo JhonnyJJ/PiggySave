@@ -42,11 +42,13 @@ import com.matteo.spese.R
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.Movimento
 import com.matteo.spese.data.Tipo
+import com.matteo.spese.data.aMezzanotteLocale
+import com.matteo.spese.data.giornoDalCalendario
+import com.matteo.spese.data.giornoLocale
+import com.matteo.spese.data.perIlCalendario
 import com.matteo.spese.data.parseImportoInCentesimi
 import com.matteo.spese.data.perIlCampoImporto
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -66,6 +68,12 @@ private val formatoData = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ITAL
 fun NuovoMovimentoSheet(
     tipo: Tipo,
     categorie: List<Categoria>,
+    /**
+     * Che giorno e'. Arriva dallo stato e non da `LocalDate.now()` qui dentro:
+     * vedi la regola 3. Decide la data di partenza di un'operazione nuova e
+     * fin dove arriva il calendario, che non deve lasciar scegliere il futuro.
+     */
+    oggi: LocalDate,
     /** Gia' scelta quando il form lo apre un'icona del grafico. */
     categoriaIniziale: Long? = null,
     /** L'operazione da modificare, oppure null per crearne una nuova. */
@@ -95,7 +103,10 @@ fun NuovoMovimentoSheet(
         mutableStateOf(esistente?.categoriaId ?: categoriaIniziale)
     }
     var dataMillis by rememberSaveable(esistente?.id) {
-        mutableStateOf(esistente?.data ?: System.currentTimeMillis())
+        // Mezzanotte di oggi, non "adesso": la data di un'operazione e' un
+        // giorno, e portarsi dietro l'ora la farebbe cadere nel giorno
+        // sbagliato appena la si confronta passando da un altro fuso.
+        mutableStateOf(esistente?.data ?: oggi.aMezzanotteLocale())
     }
     var calendarioAperto by rememberSaveable { mutableStateOf(false) }
 
@@ -103,13 +114,17 @@ fun NuovoMovimentoSheet(
     // nulla: cosi' salvare un'uscita al volo resta questione di due gesti.
     val categoriaScelta = categoriaId ?: categorie.firstOrNull()?.id
 
-    // Il pulsante Salva resta spento finche' l'importo non e' valido e > 0.
     val centesimi = parseImportoInCentesimi(importo)
-    val puoSalvare = centesimi != null && centesimi > 0
 
-    val dataScelta = remember(dataMillis) {
-        Instant.ofEpochMilli(dataMillis).atZone(ZoneId.systemDefault()).toLocalDate()
-    }
+    // L'importo buono, o null se non c'e'. Tenerlo in una variabile sola invece
+    // di un booleano piu' un `centesimi!!` al momento di salvare: il `!!` era
+    // corretto — il pulsante e' spento quando l'importo manca — ma affidava la
+    // garanzia a una riga lontana, e sarebbe bastato spostare `enabled` per
+    // trasformarlo in un crash.
+    val importoDaSalvare = centesimi?.takeIf { it > 0 }
+    val puoSalvare = importoDaSalvare != null
+
+    val dataScelta = remember(dataMillis) { dataMillis.giornoLocale() }
 
     ModalBottomSheet(onDismissRequest = onChiudi, sheetState = statoSheet) {
         Column(
@@ -220,13 +235,15 @@ fun NuovoMovimentoSheet(
 
             Button(
                 onClick = {
-                    onSalva(
-                        centesimi!!,
-                        if (isUscita) Tipo.USCITA else Tipo.ENTRATA,
-                        if (isUscita) categoriaScelta else null,
-                        nota,
-                        dataMillis
-                    )
+                    importoDaSalvare?.let { valore ->
+                        onSalva(
+                            valore,
+                            if (isUscita) Tipo.USCITA else Tipo.ENTRATA,
+                            if (isUscita) categoriaScelta else null,
+                            nota,
+                            dataMillis
+                        )
+                    }
                 },
                 enabled = puoSalvare,
                 modifier = Modifier.fillMaxWidth()
@@ -238,19 +255,20 @@ fun NuovoMovimentoSheet(
 
     if (calendarioAperto) {
         val statoCalendario = rememberDatePickerState(
-            initialSelectedDateMillis = dataMillis,
+            // perIlCalendario() e non dataMillis: quello e' mezzanotte LOCALE,
+            // e il DatePicker legge i millisecondi come mezzanotte UTC. Passarlo
+            // cosi' com'e' costa un giorno in tutti i fusi a est di Greenwich —
+            // il campo diceva "5 agosto" e il calendario apriva sul 4. Vedi
+            // data/Giorni.kt.
+            initialSelectedDateMillis = dataScelta.perIlCalendario(),
             // Nessuno registra movimenti futuri: le date successive a oggi
             // restano visibili ma non selezionabili.
             selectableDates = object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long): Boolean {
-                    val giorno = Instant.ofEpochMilli(utcTimeMillis)
-                        .atZone(ZoneId.of("UTC"))
-                        .toLocalDate()
-                    return !giorno.isAfter(LocalDate.now())
-                }
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                    !utcTimeMillis.giornoDalCalendario().isAfter(oggi)
 
                 override fun isSelectableYear(year: Int): Boolean =
-                    year <= LocalDate.now().year
+                    year <= oggi.year
             }
         )
 
@@ -259,16 +277,9 @@ fun NuovoMovimentoSheet(
             confirmButton = {
                 TextButton(onClick = {
                     statoCalendario.selectedDateMillis?.let { scelto ->
-                        // Il DatePicker restituisce mezzanotte UTC. Lo riconverto
-                        // alla data locale, altrimenti chi sta in fuso orario
-                        // negativo si vedrebbe il movimento registrato il giorno prima.
-                        val giorno = Instant.ofEpochMilli(scelto)
-                            .atZone(ZoneId.of("UTC"))
-                            .toLocalDate()
-                        dataMillis = giorno
-                            .atStartOfDay(ZoneId.systemDefault())
-                            .toInstant()
-                            .toEpochMilli()
+                        // Dal calendario (UTC) al giorno, e dal giorno a come si
+                        // salva (mezzanotte locale). Le due sponde di Giorni.kt.
+                        dataMillis = scelto.giornoDalCalendario().aMezzanotteLocale()
                     }
                     calendarioAperto = false
                 }) { Text(stringResource(R.string.azione_ok)) }

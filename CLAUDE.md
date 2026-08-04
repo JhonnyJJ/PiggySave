@@ -433,6 +433,33 @@ prima volta.
 *Regola generale:* prima di usare il valore di ritorno di una funzione come
 condizione, chiedersi che cosa ha gia' cambiato quando restituisce quel valore.
 
+### 29. Una data attraversa due fusi, e vanno chiamati per nome
+
+Nel database il giorno di un'operazione e' la sua **mezzanotte locale**: "la
+spesa di martedi'" vuol dire martedi' dove sta chi l'ha fatta. Il `DatePicker`
+di Material invece parla solo in **mezzanotte UTC**: non e' una scelta di questo
+progetto, e' come e' fatto quel componente.
+
+Passargli la mezzanotte locale costa esattamente un giorno. E' successo: il form
+diceva «Data: 5 agosto» e il calendario apriva col **4** selezionato, quindi
+confermando senza toccare niente l'operazione slittava indietro.
+
+Le quattro conversioni stanno in `data/Giorni.kt` e hanno un nome ciascuna
+(`aMezzanotteLocale`, `giornoLocale`, `perIlCalendario`, `giornoDalCalendario`).
+Non scriverle a mano: e' proprio scrivendole a mano che si sbaglia sponda.
+
+*Perche' e' facile non accorgersene:* **l'emulatore sta su GMT**, e li' le due
+sponde coincidono. Qualunque confusione fra locale e UTC e' invisibile finche'
+non si sposta il fuso:
+
+```powershell
+adb shell service call alarm 3 s16 Europe/Rome    # e GMT per tornare indietro
+```
+
+Per lo stesso motivo `GiorniTest` **nomina i fusi** invece di usare quello di
+sistema: un test che gira su GMT non puo' accorgersi di un errore che esiste
+solo fuori da GMT.
+
 ---
 
 ## Test
@@ -440,12 +467,16 @@ condizione, chiedersi che cosa ha gia' cambiato quando restituisce quel valore.
 Stanno in `app/src/test/`, girano sulla JVM, si lanciano con `.\gradlew test`.
 
 - `DenaroTest` prova la logica pura: e' il posto giusto per i casi limite.
-- `SpeseViewModelTest` usa un `DaoFinto` in memoria che implementa `SpesaDao`.
-  Il DAO e' un'interfaccia proprio per questo.
-
+- `SpeseViewModelTest` usa dei DAO finti in memoria. I DAO sono interfacce
+  proprio per questo.
 - `ImpostazioniTest` punta un DataStore vero a una cartella temporanea.
 - `CategorieViewModelTest` copre il conteggio delle operazioni, il rifiuto di
   eliminare una categoria in uso, e le invarianti della regola 16.
+- `RicorrenzeViewModelTest` copre la modifica di una regola: che valga da adesso
+  e non sui mesi gia' generati, e che correggerla non faccia nascere operazioni.
+- `GiorniTest` copre le conversioni della regola 29, nominando i fusi.
+- `PeriodoTest` copre i confini dei periodi e l'andata e ritorno sul calendario.
+- `GraficoCategorieTest` copre le icone che si allontanano quando si accavallano.
 - `GeneratoreRicorrenzeTest` e' il piu' importante di tutti: e' l'unico posto
   dell'app che scrive senza che nessuno abbia toccato niente. Le date li' sono
   ancorate a un giorno fisso e non a `LocalDate.now()`, perche' e' il tempo

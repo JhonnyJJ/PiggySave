@@ -12,6 +12,7 @@ import com.matteo.spese.data.CategoriaDao
 import com.matteo.spese.data.Frequenza
 import com.matteo.spese.data.GeneratoreRicorrenze
 import com.matteo.spese.data.Ricorrenza
+import com.matteo.spese.data.giornoCorrente
 import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.Tipo
 import kotlinx.coroutines.CoroutineDispatcher
@@ -35,7 +36,15 @@ data class VoceRicorrenza(
 data class StatoRicorrenze(
     val voci: List<VoceRicorrenza> = emptyList(),
     /** Serve al form per far scegliere la categoria. */
-    val categorie: List<Categoria> = emptyList()
+    val categorie: List<Categoria> = emptyList(),
+    /**
+     * Che giorno e'. Arriva da qui e non da `LocalDate.now()` dentro il form:
+     * il corpo di un composable rigira quando gli pare, e leggere l'orologio
+     * li' dentro dipende dal momento del ridisegno (regola 3). Serve al form
+     * per la data di partenza di una regola nuova, per il limite all'indietro
+     * e per l'avviso sulle scadenze arretrate.
+     */
+    val oggi: LocalDate = LocalDate.now()
 )
 
 class RicorrenzeViewModel(
@@ -54,14 +63,16 @@ class RicorrenzeViewModel(
     val stato: StateFlow<StatoRicorrenze> =
         combine(
             ricorrenzaDao.osservaTutte(),
-            categoriaDao.osservaTutte()
-        ) { ricorrenze, categorie ->
+            categoriaDao.osservaTutte(),
+            giornoCorrente()
+        ) { ricorrenze, categorie, oggi ->
             val categoriaPerId = categorie.associateBy { it.id }
             StatoRicorrenze(
                 voci = ricorrenze.map { regola ->
                     VoceRicorrenza(regola, regola.categoriaId?.let { categoriaPerId[it] })
                 },
-                categorie = categorie
+                categorie = categorie,
+                oggi = oggi
             )
         }
             .flowOn(dispatcher)

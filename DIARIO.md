@@ -636,6 +636,61 @@ invece di provarci e leggere l'esito. È la regola 28 di `CLAUDE.md`.
 Verificati tutti e quattro i percorsi: freccia, gesto di sistema, velina, e il
 ritorno da una sotto-schermata (Categorie → Impostazioni → chiudi → riapri).
 
+### Una passata a caccia degli errori tipici
+
+Richiesta esplicita: cercare nel codice gli sbagli che di solito si fanno
+scrivendo un'app così, e correggerli. La maggior parte non c'era — sono proprio
+quelli che le 28 regole hanno già impedito. Controllati e **puliti**:
+`collectAsStateWithLifecycle` ovunque (mai `collectAsState`), nessun
+`GlobalScope` né `runBlocking`, `key` su tutti gli `items`, nessun calcolo nel
+corpo di un composable, singleton del database con `@Volatile` + doppio
+controllo, nessun `MutableStateFlow` esposto, nessuna stringa scritta in Kotlin,
+plurali veri per «1 operazione / 2 operazioni».
+
+Tre cose invece c'erano.
+
+**L'orologio letto mentre si disegna.** I due form leggevano `LocalDate.now()`
+nel proprio corpo: è la regola 3, e c'era già `StatoConto.oggi` apposta. Il
+flusso che riemette a mezzanotte era però privato dentro un solo ViewModel;
+ora sta in `data/Orologio.kt` e lo usano in due. Averne due copie avrebbe voluto
+dire che un giorno una passa la mezzanotte e l'altra no.
+
+**Due `!!`.** `centesimi!!` al momento di salvare. Era corretto — il pulsante è
+spento quando l'importo manca — ma affidava la garanzia a una riga lontana:
+sarebbe bastato spostare `enabled` per trasformarlo in un crash. Ora l'importo
+buono è una variabile sola.
+
+**E uno vero, trovato per caso.** Vedi qui sotto.
+
+### Il calendario che apriva sul giorno prima
+
+Cercando le altre cose ne è saltata fuori una che nessuno aveva visto: nel form
+di un'operazione il campo diceva **«Data: 5 agosto»** e il calendario apriva col
+**4** selezionato. Confermando senza toccare niente, l'operazione slittava
+indietro di un giorno in silenzio.
+
+Il motivo sono due sponde diverse. Nel database il giorno è la sua **mezzanotte
+locale** — «la spesa di martedì» vuol dire martedì dove sta chi l'ha fatta. Il
+`DatePicker` di Material invece legge i millisecondi come **mezzanotte UTC**.
+A Roma in agosto le due cose distano due ore: partendo da mezzanotte, un giorno
+intero.
+
+**Perché non si era mai visto: l'emulatore sta su GMT**, dove le due sponde
+coincidono e qualunque confusione passa liscia. Si vede solo spostando il fuso:
+
+```powershell
+adb shell service call alarm 3 s16 Europe/Rome
+```
+
+Le quattro conversioni ora hanno un nome ciascuna in `data/Giorni.kt`, e
+`GiorniTest` **nomina i fusi** invece di usare quello di sistema — un test che
+gira su GMT non può accorgersi di un errore che esiste solo fuori da GMT. È la
+regola 29.
+
+Curiosità utile: il form delle ricorrenze era già giusto, perché salva il giorno
+come `epochDay` e non come istante. Non c'era nessuna mezzanotte locale in mezzo
+in cui sbagliarsi.
+
 ### «− 0,00 €» non è un totale
 
 Su un periodo senza operazioni al centro dell'anello comparivano **«− 0,00 €» e
@@ -653,7 +708,7 @@ zero col meno davanti.
 
 ## Dove siamo adesso
 
-L'app compila, **112 test verdi** (`.\gradlew test`), nessun crash nel logcat,
+L'app compila, **117 test verdi** (`.\gradlew test`), nessun crash nel logcat,
 installata e funzionante sull'emulatore.
 
 Quattro schermate: la principale (anello grande con le icone attorno, addebiti e
@@ -786,7 +841,7 @@ occhio nudo. Se ricapita: guardare il database prima di allarmarsi.
 
 ```powershell
 . D:\Dev\env.ps1                 # sempre per primo: JDK, SDK, adb
-.\gradlew test                   # 112 test JVM, pochi secondi
+.\gradlew test                   # 117 test JVM, pochi secondi
 .\gradlew installDebug           # compila e installa
 ```
 

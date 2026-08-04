@@ -14,24 +14,21 @@ import com.matteo.spese.data.Periodo
 import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.contiene
+import com.matteo.spese.data.giornoCorrente
 import com.matteo.spese.data.sposta
 import com.matteo.spese.data.Tipo
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 
 /**
  * I movimenti di un singolo giorno, gia' raggruppati e sommati.
@@ -205,24 +202,6 @@ class SpeseViewModel(
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = StatoConto()
             )
-
-    /**
-     * Emette il giorno corrente, e poi lo riemette allo scoccare di ogni
-     * mezzanotte, cosi' le etichette "Oggi" e "Ieri" si aggiornano da sole
-     * anche in un'app lasciata aperta durante la notte.
-     */
-    private fun giornoCorrente(): Flow<LocalDate> = flow {
-        while (true) {
-            val oggi = LocalDate.now()
-            emit(oggi)
-
-            val mezzanotte = oggi.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant()
-            // coerceAtLeast(1): un orologio che va all'indietro (cambio di fuso,
-            // ora legale) darebbe un'attesa negativa e il while girerebbe a
-            // vuoto bruciando batteria.
-            delay(ChronoUnit.MILLIS.between(Instant.now(), mezzanotte).coerceAtLeast(1))
-        }
-    }
 
     private fun calcola(
         movimenti: List<Movimento>,

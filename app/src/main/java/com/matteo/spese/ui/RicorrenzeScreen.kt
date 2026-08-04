@@ -134,6 +134,7 @@ fun RicorrenzeScreen(
     if (formAperto) {
         NuovaRicorrenzaSheet(
             categorie = stato.categorie,
+            oggi = stato.oggi,
             onChiudi = { formAperto = false },
             onSalva = { centesimi, tipo, categoriaId, nota, frequenza, scadenza ->
                 vm.crea(centesimi, tipo, categoriaId, nota, frequenza, scadenza)
@@ -145,6 +146,7 @@ fun RicorrenzeScreen(
     stato.voci.firstOrNull { it.ricorrenza.id == idInModifica }?.let { voce ->
         NuovaRicorrenzaSheet(
             categorie = stato.categorie,
+            oggi = stato.oggi,
             esistente = voce.ricorrenza,
             onChiudi = { idInModifica = null },
             onSalva = { centesimi, tipo, categoriaId, nota, frequenza, scadenza ->

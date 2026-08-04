@@ -347,6 +347,7 @@ fun SpeseScreen(
         NuovoMovimentoSheet(
             tipo = tipo,
             categorie = stato.categorie,
+            oggi = stato.oggi,
             categoriaIniziale = formCategoriaId,
             onChiudi = chiudiForm,
             onSalva = { centesimi, tipoScelto, categoriaId, nota, data ->
@@ -388,6 +389,7 @@ fun SpeseScreen(
         NuovoMovimentoSheet(
             tipo = voce.movimento.tipo,
             categorie = stato.categorie,
+            oggi = stato.oggi,
             esistente = voce.movimento,
             onChiudi = { idInModifica = null },
             onSalva = { centesimi, tipoScelto, categoriaId, nota, data ->

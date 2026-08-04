@@ -44,11 +44,11 @@ import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.Frequenza
 import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.Tipo
+import com.matteo.spese.data.giornoDalCalendario
+import com.matteo.spese.data.perIlCalendario
 import com.matteo.spese.data.parseImportoInCentesimi
 import com.matteo.spese.data.perIlCampoImporto
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -82,6 +82,12 @@ private const val MESI_INDIETRO = 12L
 @Composable
 fun NuovaRicorrenzaSheet(
     categorie: List<Categoria>,
+    /**
+     * Che giorno e'. Arriva dallo stato e non da `LocalDate.now()` qui dentro:
+     * vedi la regola 3. Serve alla data di partenza, al limite all'indietro e
+     * all'avviso sulle scadenze arretrate.
+     */
+    oggi: LocalDate,
     /** La regola da correggere, oppure null per crearne una nuova. */
     esistente: Ricorrenza? = null,
     onChiudi: () -> Unit,
@@ -113,7 +119,7 @@ fun NuovaRicorrenzaSheet(
         mutableStateOf(esistente?.frequenza ?: Frequenza.MENSILE)
     }
     var giorno by rememberSaveable(esistente?.id) {
-        mutableStateOf(esistente?.prossimoGiorno ?: LocalDate.now().toEpochDay())
+        mutableStateOf(esistente?.prossimoGiorno ?: oggi.toEpochDay())
     }
     var calendarioAperto by rememberSaveable { mutableStateOf(false) }
 
@@ -121,16 +127,20 @@ fun NuovaRicorrenzaSheet(
     // anno per recuperare un affitto che si paga da qualche mese; correggendo
     // non si puo' andare prima della scadenza gia' raggiunta, o si
     // rigenererebbero operazioni gia' registrate.
-    val giornoMinimo = remember(esistente?.id) {
+    val giornoMinimo = remember(esistente?.id, oggi) {
         esistente?.let { LocalDate.ofEpochDay(it.prossimoGiorno) }
-            ?: LocalDate.now().minusMonths(MESI_INDIETRO)
+            ?: oggi.minusMonths(MESI_INDIETRO)
     }
 
     val scadenza = remember(giorno) { LocalDate.ofEpochDay(giorno) }
     val categoriaScelta = categoriaId ?: categorie.firstOrNull()?.id
 
     val centesimi = parseImportoInCentesimi(importo)
-    val puoSalvare = centesimi != null && centesimi > 0
+
+    // Come nel form delle operazioni: l'importo buono in una variabile sola,
+    // invece di un booleano piu' un `centesimi!!` al momento di salvare.
+    val importoDaSalvare = centesimi?.takeIf { it > 0 }
+    val puoSalvare = importoDaSalvare != null
 
     ModalBottomSheet(onDismissRequest = onChiudi, sheetState = statoSheet) {
         Column(
@@ -253,7 +263,7 @@ fun NuovaRicorrenzaSheet(
             // Avvisa prima di salvare, non dopo: con una data passata il saldo
             // cambia nell'istante in cui si preme, e senza spiegazione
             // sembrerebbe un errore dell'app.
-            if (scadenza.isBefore(LocalDate.now())) {
+            if (scadenza.isBefore(oggi)) {
                 Text(
                     stringResource(R.string.avviso_scadenze_arretrate),
                     style = MaterialTheme.typography.bodySmall,
@@ -266,14 +276,16 @@ fun NuovaRicorrenzaSheet(
 
             Button(
                 onClick = {
-                    onSalva(
-                        centesimi!!,
-                        if (uscita) Tipo.USCITA else Tipo.ENTRATA,
-                        if (uscita) categoriaScelta else null,
-                        nota,
-                        frequenza,
-                        scadenza
-                    )
+                    importoDaSalvare?.let { valore ->
+                        onSalva(
+                            valore,
+                            if (uscita) Tipo.USCITA else Tipo.ENTRATA,
+                            if (uscita) categoriaScelta else null,
+                            nota,
+                            frequenza,
+                            scadenza
+                        )
+                    }
                 },
                 enabled = puoSalvare,
                 modifier = Modifier.fillMaxWidth()
@@ -285,10 +297,11 @@ fun NuovaRicorrenzaSheet(
 
     if (calendarioAperto) {
         val statoCalendario = rememberDatePickerState(
-            initialSelectedDateMillis = scadenza
-                .atStartOfDay(ZoneId.of("UTC"))
-                .toInstant()
-                .toEpochMilli()
+            // Qui non c'e' la trappola del form delle operazioni: una
+            // ricorrenza salva il giorno come epochDay, non come istante,
+            // quindi non c'e' nessuna mezzanotte locale in mezzo. Le due
+            // sponde erano gia' tutte e due UTC; ora hanno anche un nome.
+            initialSelectedDateMillis = scadenza.perIlCalendario()
         )
 
         DatePickerDialog(
@@ -296,12 +309,7 @@ fun NuovaRicorrenzaSheet(
             confirmButton = {
                 TextButton(onClick = {
                     statoCalendario.selectedDateMillis?.let { scelto ->
-                        // Il DatePicker ragiona in UTC: qui interessa solo il
-                        // giorno, quindi si legge come data UTC e si tiene
-                        // quella, senza passare per il fuso locale.
-                        val giornoScelto = Instant.ofEpochMilli(scelto)
-                            .atZone(ZoneId.of("UTC"))
-                            .toLocalDate()
+                        val giornoScelto = scelto.giornoDalCalendario()
                         // Il limite all'indietro e' qui e non nel DatePicker:
                         // selectableDates nasconde le date, ma il campanello
                         // d'allarme serve anche a chi digita.
