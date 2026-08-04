@@ -724,6 +724,35 @@ Tolta anche la codina: a 48dp si leggeva come il manico di una tazza.
 ritagliata e ingrandita — qui con `System.Drawing` in PowerShell — perché a 60
 pixel questi quattro difetti sembravano tutti «va bene così».
 
+### L'app sul telefono vero: per ora quella di debug
+
+Serviva un APK da installare sul telefono. Le due build sono più diverse di
+quanto sembri, e la differenza è stata misurata invece che immaginata:
+
+| | debug | release |
+|---|---|---|
+| peso | **19,76 MB** | **1,86 MB** |
+| pacchetto | `com.matteo.spese.debug` | `com.matteo.spese` |
+| firma | chiave di debug | **nessuna** |
+| R8 | no | sì |
+
+`apksigner verify` sulla release risponde `DOES NOT VERIFY — Missing
+META-INF/MANIFEST.MF`: senza una chiave non si installa e basta. Il dieci a uno
+sul peso è tutto R8, che nella debug non gira.
+
+**Scelta: si parte dalla debug, la release si fa dopo.** Il motivo per cui non è
+una scelta neutra non è il peso, è il nome del pacchetto: registrare spese vere
+nella debug e passare poi alla release significa che Android vede **un'app
+diversa**, non aggiorna sopra, e i dati restano nella vecchia. Quindi la debug
+serve a provare l'anello, i gesti e il tema scuro alla luce vera di un telefono
+— cose che sull'emulatore si giudicano male — ma non a tenerci la contabilità.
+
+Quando si farà la release servono tre cose, in quest'ordine: una chiave fuori
+dal repo, le sue password in un file gitignorato, e **una prova della release
+sull'emulatore prima di consegnarla**. R8 rimuove il codice che crede inutile, e
+con Room va verificato invece che dato per buono: e' esattamente il tipo di cosa
+che funziona in debug e si rompe solo nella build che poi usi tutti i giorni.
+
 ### «− 0,00 €» non è un totale
 
 Su un periodo senza operazioni al centro dell'anello comparivano **«− 0,00 €» e
@@ -817,6 +846,11 @@ nome, il verso di un'operazione, la modifica di una ricorrenza e il «− 0,00 �
 
 ### Cosa manca ancora, senza fretta
 
+- **La release firmata.** Rimandata di proposito il 5 agosto: sul telefono c'è
+  la debug. Servono una chiave fuori dal repo, le password in un file
+  gitignorato e una prova della release sull'emulatore prima di usarla, perché
+  R8 gira solo lì. Finché si sta sulla debug, non registrarci spese vere: il
+  pacchetto è `com.matteo.spese.debug` e i dati non seguirebbero il passaggio.
 - Valuta, giorno di inizio del mese (utile se lo stipendio arriva il 27),
   esporta/importa i dati
 
