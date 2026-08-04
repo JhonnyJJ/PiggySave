@@ -691,6 +691,39 @@ Curiosità utile: il form delle ricorrenze era già giusto, perché salva il gio
 come `epochDay` e non come istante. Non c'era nessuna mezzanotte locale in mezzo
 in cui sbagliarsi.
 
+### L'icona è un salvadanaio
+
+Il portafoglio stonava, ora che l'app si chiama PiggySave. Il disegno è un
+vettore in `res/drawable/ic_launcher_foreground.xml`: niente PNG a cinque
+risoluzioni, e soprattutto niente sfocature quando il sistema lo usa come icona
+monocromatica.
+
+**I dettagli scavati — fessura, occhio, narici — sono buchi veri**, cioè
+sottopercorsi girati al contrario, non forme verniciate del colore di sfondo.
+Nel file non compare `#1B5E4A` da nessuna parte. Serve perché lo stesso disegno
+fa da icona monocromatica su Android 13+, e lì il sistema guarda solo la
+trasparenza e tinge tutto il resto di un colore solo: una fessura verniciata di
+verde sparirebbe, un buco resta un buco.
+
+Ci sono voluti quattro giri, e ogni difetto si vedeva **solo ingrandendo lo
+screenshot del launcher**, mai leggendo il path:
+
+1. La fessura era strozzata in mezzo come una clessidra: gli archi avevano
+   `sweep 0` e curvavano verso l'interno.
+2. L'occhio stava a cavallo del bordo del muso e ci scavava una mezzaluna.
+3. **Il muso sembrava staccato**, con una riga verde a separarlo. Corpo e muso
+   stavano nello stesso path e giravano in versi opposti, quindi la loro
+   sovrapposizione diventava un buco. Le zampe non avevano il problema perché
+   erano già in path separati: il verso di percorrenza vale *dentro* un path,
+   non fra path diversi. Ora il muso ha il suo.
+4. La narice di sinistra era mangiata a metà dal corpo, che è disegnato dopo.
+
+Tolta anche la codina: a 48dp si leggeva come il manico di una tazza.
+
+*Nota pratica:* un'icona non si giudica sul file né sullo screenshot intero. Va
+ritagliata e ingrandita — qui con `System.Drawing` in PowerShell — perché a 60
+pixel questi quattro difetti sembravano tutti «va bene così».
+
 ### «− 0,00 €» non è un totale
 
 Su un periodo senza operazioni al centro dell'anello comparivano **«− 0,00 €» e
