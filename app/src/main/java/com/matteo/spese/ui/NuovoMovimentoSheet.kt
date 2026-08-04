@@ -19,7 +19,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -68,11 +71,17 @@ fun NuovoMovimentoSheet(
     /** L'operazione da modificare, oppure null per crearne una nuova. */
     esistente: Movimento? = null,
     onChiudi: () -> Unit,
-    onSalva: (centesimi: Long, categoriaId: Long?, nota: String, data: Long) -> Unit
+    onSalva: (centesimi: Long, tipo: Tipo, categoriaId: Long?, nota: String, data: Long) -> Unit
 ) {
     val statoSheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val isUscita = tipo == Tipo.USCITA
     val scuro = sfondoScuro()
+
+    // Il verso e' modificabile, quindi e' stato e non piu' solo il parametro.
+    // La chiave comprende `tipo` perche' aprendo il form su un'operazione
+    // diversa deve ripartire dal verso di quella, non da quello lasciato prima.
+    var isUscita by rememberSaveable(esistente?.id, tipo) {
+        mutableStateOf(tipo == Tipo.USCITA)
+    }
 
     // rememberSaveable e non remember: se ruoti il telefono col form aperto,
     // quello che hai gia' digitato non va perso. La chiave sull'id fa ripartire
@@ -121,6 +130,26 @@ fun NuovoMovimentoSheet(
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(Modifier.height(20.dp))
+
+            // Il verso si sceglie solo in modifica. Creando, lo si e' appena
+            // detto col pulsante Addebito o Accredito, e rifarlo chiedere sarebbe
+            // un campo in piu' sulla strada piu' battuta; ma su un'operazione
+            // gia' registrata questo e' l'unico posto in cui si puo' correggere.
+            if (esistente != null) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = isUscita,
+                        onClick = { isUscita = true },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                    ) { Text(stringResource(R.string.azione_addebito)) }
+                    SegmentedButton(
+                        selected = !isUscita,
+                        onClick = { isUscita = false },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                    ) { Text(stringResource(R.string.azione_accredito)) }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
 
             OutlinedTextField(
                 value = importo,
@@ -193,6 +222,7 @@ fun NuovoMovimentoSheet(
                 onClick = {
                     onSalva(
                         centesimi!!,
+                        if (isUscita) Tipo.USCITA else Tipo.ENTRATA,
                         if (isUscita) categoriaScelta else null,
                         nota,
                         dataMillis

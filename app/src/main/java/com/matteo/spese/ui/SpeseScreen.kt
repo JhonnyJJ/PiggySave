@@ -349,8 +349,8 @@ fun SpeseScreen(
             categorie = stato.categorie,
             categoriaIniziale = formCategoriaId,
             onChiudi = chiudiForm,
-            onSalva = { centesimi, categoriaId, nota, data ->
-                vm.registra(centesimi, tipo, categoriaId, nota, data)
+            onSalva = { centesimi, tipoScelto, categoriaId, nota, data ->
+                vm.registra(centesimi, tipoScelto, categoriaId, nota, data)
                 chiudiForm()
             }
         )
@@ -390,8 +390,8 @@ fun SpeseScreen(
             categorie = stato.categorie,
             esistente = voce.movimento,
             onChiudi = { idInModifica = null },
-            onSalva = { centesimi, categoriaId, nota, data ->
-                vm.modifica(voce.movimento, centesimi, categoriaId, nota, data)
+            onSalva = { centesimi, tipoScelto, categoriaId, nota, data ->
+                vm.modifica(voce.movimento, centesimi, tipoScelto, categoriaId, nota, data)
                 idInModifica = null
             }
         )

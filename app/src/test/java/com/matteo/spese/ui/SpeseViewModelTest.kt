@@ -552,6 +552,7 @@ class SpeseViewModelTest {
         vm.modifica(
             originale = originale,
             importoCentesimi = 2_500,
+            tipo = Tipo.USCITA,
             categoriaId = SVAGO.id,
             nota = "  corretto  ",
             data = originale.data
@@ -574,7 +575,7 @@ class SpeseViewModelTest {
         val movimenti = MovimentiFinti(listOf(originale))
         val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
 
-        vm.modifica(originale, 20_000, CASA.id, "", originale.data)
+        vm.modifica(originale, 20_000, Tipo.ENTRATA, CASA.id, "", originale.data)
         runCurrent()
 
         // Come in registra(): una categoria su un accredito lo farebbe comparire
@@ -591,13 +592,65 @@ class SpeseViewModelTest {
             val movimenti = MovimentiFinti(listOf(generata))
             val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
 
-            vm.modifica(generata, 85_000, CASA.id, "aumento", generata.data)
+            vm.modifica(generata, 85_000, Tipo.USCITA, CASA.id, "aumento", generata.data)
             runCurrent()
 
             // Correggere l'importo di un affitto non lo trasforma in una spesa
             // scritta a mano: il dettaglio deve continuare a dire da dove viene.
             assertEquals(1L, movimenti.righe.value.single().ricorrenzaId)
         }
+
+    // --- il verso ---
+
+    @Test
+    fun `un addebito che diventa accredito perde la categoria`() = runTest(dispatcher) {
+        val originale = uscita(id = 5, centesimi = 3_000, giorno = giornoDelMese(2), categoria = CASA)
+        val movimenti = MovimentiFinti(listOf(originale))
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
+
+        // Categoria passata comunque: e' il caso di chi tocca "Accredito" senza
+        // che il form abbia avuto modo di azzerarla. Deve decidere il verso nuovo.
+        vm.modifica(originale, 3_000, Tipo.ENTRATA, CASA.id, "", originale.data)
+        runCurrent()
+
+        val dopo = movimenti.righe.value.single()
+        assertEquals(Tipo.ENTRATA, dopo.tipo)
+        // Un accredito con una categoria comparirebbe nel grafico delle uscite.
+        assertNull(dopo.categoriaId)
+    }
+
+    @Test
+    fun `un accredito che diventa addebito prende la categoria scelta`() = runTest(dispatcher) {
+        val originale = entrata(id = 6, centesimi = 4_000, giorno = giornoDelMese(2))
+        val movimenti = MovimentiFinti(listOf(originale))
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
+
+        vm.modifica(originale, 4_000, Tipo.USCITA, SVAGO.id, "", originale.data)
+        runCurrent()
+
+        val dopo = movimenti.righe.value.single()
+        assertEquals(Tipo.USCITA, dopo.tipo)
+        // Senza categoria l'operazione sparirebbe dall'anello pur essendo una spesa.
+        assertEquals(SVAGO.id, dopo.categoriaId)
+    }
+
+    @Test
+    fun `cambiare il verso muove il saldo del doppio dell'importo`() = runTest(dispatcher) {
+        val originale = uscita(id = 8, centesimi = 5_000, giorno = giornoDelMese(3), categoria = CASA)
+        val movimenti = MovimentiFinti(listOf(originale))
+        val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
+        backgroundScope.launch { vm.stato.collect { } }
+        runCurrent()
+
+        assertEquals(-5_000L, vm.stato.value.saldoCentesimi)
+
+        vm.modifica(originale, 5_000, Tipo.ENTRATA, null, "", originale.data)
+        runCurrent()
+
+        // Non e' un dettaglio: gli stessi soldi passano da tolti ad aggiunti,
+        // quindi il saldo si sposta di due volte l'importo, non di una.
+        assertEquals(5_000L, vm.stato.value.saldoCentesimi)
+    }
 
     // --- origine ---
 

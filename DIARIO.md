@@ -539,6 +539,40 @@ Verificato sull'emulatore scorrendo due volte: Agosto → Luglio → Giugno. A
 schermo è stato controllato il caso del mese; gli altri tre periodi passano
 esattamente dalle stesse due righe.
 
+### Un addebito può diventare un accredito
+
+Era l'ultima cosa che non si poteva correggere di un'operazione già registrata.
+La ragione per cui non si poteva era scritta nel codice: *«un addebito che
+diventa accredito è quasi sempre un errore di chi tocca, non un'intenzione»*.
+Vera a metà — il tocco sbagliato esiste, ma l'unica via d'uscita era eliminare e
+riscrivere, che perde la data, la nota e il legame con la ricorrenza. Sbagliare
+pulsante all'inizio è facile, e l'errore restava per sempre.
+
+Il controllo esisteva già in `NuovaRicorrenzaSheet`, col suo commento: *«il verso
+si sceglie qui e non con due pulsanti diversi come nella schermata principale:
+lì sono l'azione, qui è un campo del form»*. Copiato quello invece di inventarne
+un altro.
+
+**Si vede solo in modifica.** Creando, il verso lo si è appena detto col pulsante
+Addebito o Accredito, e richiederlo sarebbe un campo in più sulla strada più
+battuta; su un'operazione già registrata è invece l'unico posto in cui si può
+correggere.
+
+Il punto delicato è la categoria. Un accredito non ne ha, quindi passando a
+quel verso il campo va azzerato: il controllo in `modifica()` guarda il verso
+**nuovo**, non quello di partenza, altrimenti l'operazione resterebbe agganciata
+a una categoria che nell'anello non compare più. Nella direzione opposta la
+prima categoria è preselezionata, come quando se ne crea una.
+
+Tre test nuovi, e uno dice una cosa che conviene avere scritta: cambiare il verso
+sposta il saldo di **due volte** l'importo, non di una — gli stessi soldi passano
+da tolti ad aggiunti.
+
+Provato sull'emulatore su un addebito vero da 20,00 €: nel database diventa
+`ENTRATA` con `categoriaId` nullo, il saldo passa da 724,50 a 764,50 € (+40,00,
+appunto il doppio), Casa scende da 900 a 880 e la riga nell'elenco diventa
+«Accredito + 20,00 €» restando al suo giorno.
+
 ### Un difetto della fetta 10, fotografato
 
 Gli screenshot di Luglio e Giugno lo mostrano bene: su un periodo senza
@@ -551,7 +585,7 @@ fetta 10, ora con la prova sotto gli occhi.
 
 ## Dove siamo adesso
 
-L'app compila, **104 test verdi** (`.\gradlew test`), nessun crash nel logcat,
+L'app compila, **107 test verdi** (`.\gradlew test`), nessun crash nel logcat,
 installata e funzionante sull'emulatore.
 
 Quattro schermate: la principale (anello grande con le icone attorno, addebiti e
@@ -624,8 +658,8 @@ Due cose viste passando:
   previsione, sono soldi che si sono davvero mossi, e riscriverle cambierebbe la
   storia di mesi già chiusi. Conseguenza pratica: modificare una ricorrenza è
   un `@Update` sulla regola e basta, nessun ricalcolo all'indietro.
-- **Cambiare il verso di un'operazione.** Oggi un addebito resta un addebito.
-  Nel form la scelta del verso oggi c'è solo alla creazione.
+- ~~Cambiare il verso di un'operazione.~~ ✅ fatta il 5 agosto, vedi la sessione
+  qui sopra.
 - ~~I periodi passati si chiamano col loro nome.~~ ✅ fatta il 5 agosto, vedi
   la sessione qui sopra.
 
@@ -693,7 +727,7 @@ occhio nudo. Se ricapita: guardare il database prima di allarmarsi.
 
 ```powershell
 . D:\Dev\env.ps1                 # sempre per primo: JDK, SDK, adb
-.\gradlew test                   # 104 test JVM, pochi secondi
+.\gradlew test                   # 107 test JVM, pochi secondi
 .\gradlew installDebug           # compila e installa
 ```
 

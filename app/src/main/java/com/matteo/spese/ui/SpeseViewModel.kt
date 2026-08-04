@@ -374,13 +374,20 @@ class SpeseViewModel(
      * sarebbe un'altra riga (vedi ripristina), il secondo perche' correggere
      * l'importo di un affitto non lo trasforma in una spesa scritta a mano.
      *
-     * Il verso non si cambia: un addebito che diventa accredito e' quasi sempre
-     * un errore di chi tocca, non un'intenzione, e chi lo volesse davvero puo'
-     * eliminare e riscrivere.
+     * Il verso si puo' cambiare. Prima no, per il timore che un addebito
+     * diventato accredito fosse un tocco sbagliato piu' che un'intenzione; ma
+     * l'unica via d'uscita era eliminare e riscrivere, che perde la data, la
+     * nota e il legame con la ricorrenza. Sbagliare pulsante all'inizio e'
+     * facile, e l'errore restava per sempre.
+     *
+     * Un'entrata non ha categoria: passando ad ACCREDITO il campo va azzerato,
+     * o resterebbe agganciata a una categoria che nell'anello non compare piu'.
+     * Il controllo guarda il verso NUOVO, non quello di partenza.
      */
     fun modifica(
         originale: Movimento,
         importoCentesimi: Long,
+        tipo: Tipo,
         categoriaId: Long?,
         nota: String,
         data: Long
@@ -389,7 +396,8 @@ class SpeseViewModel(
             movimentoDao.aggiorna(
                 originale.copy(
                     importoCentesimi = importoCentesimi,
-                    categoriaId = if (originale.tipo == Tipo.USCITA) categoriaId else null,
+                    tipo = tipo,
+                    categoriaId = if (tipo == Tipo.USCITA) categoriaId else null,
                     nota = nota.trim(),
                     data = data
                 )
