@@ -104,6 +104,18 @@ val ICONE: Map<String, ImageVector> = mapOf(
 )
 
 /**
+ * L'icona che si da' a una categoria nata da sola, importando un file.
+ *
+ * Generica di proposito: importando da un'altra app arrivano nomi qualunque
+ * ("Groceries", "Bollette", "Palestra") e indovinare l'icona giusta a partire
+ * dal nome andrebbe storto abbastanza spesso da essere fastidioso. Meglio una
+ * neutra, che l'utente cambia in due tocchi dalle Impostazioni.
+ *
+ * Deve esistere in ICONE: lo verifica lo stesso test della regola 16.
+ */
+const val ICONA_PREDEFINITA = "altro"
+
+/**
  * Come si chiama ogni icona, per chi non la vede.
  *
  * Le chiavi qui sopra sono tecniche e non tradotte: nel selettore darebbero

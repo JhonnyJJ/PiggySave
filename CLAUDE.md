@@ -1,8 +1,15 @@
 # Regole del progetto Spese
 
 App Android per le spese personali. Kotlin + Jetpack Compose + Room, dati solo
-sul telefono, nessuna rete. Progetto anche didattico: chi lo scrive vuole capire
-cosa succede, quindi le scelte non ovvie vanno spiegate in un commento.
+sul telefono. Progetto anche didattico: chi lo scrive vuole capire cosa succede,
+quindi le scelte non ovvie vanno spiegate in un commento.
+
+**La rete c'e' in un punto solo**, ed e' bene sapere quale: l'app non passa dal
+Play Store e si aggiorna da sola, quindi chiede a un indirizzo se e' uscita una
+versione nuova e ne scarica l'APK (`data/Rete.kt`, regola 30). Le spese non
+escono da li' e non c'e' nessun server a cui potrebbero andare: se ti ritrovi a
+mandare in rete qualcosa che non sia una richiesta di aggiornamento, ti sei
+perso.
 
 Questo file lo legge Claude a ogni sessione. Le regole qui sotto non sono
 consigli generici: sono errori realmente commessi in questo repo e corretti nel
@@ -37,6 +44,21 @@ adb shell run-as com.matteo.spese.debug sqlite3 databases/spese.db "'select * fr
 Il quoting di `adb shell` e' ostile: per SQL con parentesi o apici conviene
 scrivere il comando in un file `.sql`, farne `adb push` e poi
 `adb shell 'cat /data/local/tmp/x.sql | run-as ... sqlite3 databases/spese.db'`.
+
+## Pubblicare una versione
+
+```powershell
+.\rilascia.ps1 -Note "Cos'e' cambiato, in una frase."
+```
+
+Compila la release firmata, ne calcola lo `sha256` e scrive in `build\rilascio\`
+i due file da allegare alla release su GitHub: l'APK e `aggiornamenti.json`.
+Prima di lanciarlo va alzato `versionCode` in `app/build.gradle.kts`.
+
+La chiave di firma sta **fuori dal repo** e le sue password in
+`keystore.properties`, che non e' versionato (il modello e'
+`keystore.properties.esempio`). Perdere quel file `.jks` significa non poter piu'
+aggiornare le installazioni esistenti: vedi la regola 31.
 
 ## Come e' fatto
 
@@ -460,6 +482,100 @@ Per lo stesso motivo `GiorniTest` **nomina i fusi** invece di usare quello di
 sistema: un test che gira su GMT non puo' accorgersi di un errore che esiste
 solo fuori da GMT.
 
+### 30. Quello che si scarica va verificato prima di proporlo
+
+Senza Play Store non c'e' nessuno che garantisca che l'APK arrivato sia quello
+pubblicato. HTTPS protegge il trasporto e non dice niente sul contenuto: un
+download troncato, una release rifatta a meta' o un mirror sbagliato passano
+lo stesso.
+
+Per questo l'annuncio (`aggiornamenti.json`) porta lo `sha256` dell'APK,
+`Rete.scarica` lo calcola **sui byte che scrive** mentre li scrive, e se non
+combacia il file viene cancellato senza nemmeno essere proposto. Calcolarlo
+rileggendo il file dopo sarebbe lavoro doppio; tenerlo tutto in memoria per
+poi passarlo a una funzione vorrebbe dire caricare decine di megabyte nella
+heap.
+
+Tre cose che non vanno toccate:
+
+- `leggiAnnuncio` **non lancia mai**. Quel testo viene da fuori, e un'eccezione
+  li' dentro sarebbe un crash all'avvio causato da un file scritto male su un
+  server, cioe' da un posto che non si puo' raggiungere per rimediare.
+- `Json { ignoreUnknownKeys = true }`. Il giorno in cui si aggiunge un campo
+  all'annuncio, tutte le versioni gia' installate devono continuare a leggerlo:
+  se smettessero, si perderebbe proprio il canale con cui aggiustarle.
+- Solo `https://`, sia per l'annuncio sia per l'APK. `http://` vorrebbe dire
+  scaricare da chiunque stia sulla stessa rete wi-fi un file che poi si chiede
+  all'utente di installare.
+
+L'impronta non protegge da chi controlla il server: quello cambierebbe annuncio
+e impronta insieme. Contro quello vale la firma (regola 31), che sta su un
+disco e non su un server.
+
+*Trappola gia' incontrata:* `MessageDigest.digest()` **azzera** l'oggetto.
+Leggere l'impronta due volte da' la seconda volta quella di zero byte, e un APK
+scaricato benissimo verrebbe rifiutato con un messaggio che accusa il server.
+Per questo `Impronta.risultato()` calcola una volta sola e tiene il valore.
+
+*Altra trappola, trovata alla prima prova di `rilascia.ps1`:* PowerShell 5.1
+con `Set-Content -Encoding utf8` scrive un BOM, tre byte invisibili in testa al
+file. Il JSON diventa illeggibile per un parser rigoroso e l'app dichiara
+"annuncio illeggibile" un file che a occhio e' perfetto. Lo script ora scrive
+senza BOM **e** `leggiAnnuncio` lo perdona lo stesso, perche' l'annuncio puo'
+essere scritto anche a mano.
+
+### 31. La chiave di firma e' l'unica cosa che non si puo' rigenerare
+
+Android installa una versione nuova sopra quella vecchia **solo se le due sono
+firmate dalla stessa chiave**. Non e' una formalita': e' cio' che rende
+possibile aggiornare invece che disinstallare, e disinstallare porta via i dati
+dell'utente.
+
+Ne consegue che:
+
+- il `.jks` non sta nel repo e non ci deve entrare mai. Una chiave finita nella
+  storia di git non si toglie piu';
+- `keystore.properties` (che contiene le password) e' gitignorato, e il modello
+  senza segreti e' `keystore.properties.esempio`;
+- se il file delle credenziali non c'e', il `signingConfig` **non viene creato**
+  e la release esce non firmata. Crearlo comunque con i campi vuoti farebbe
+  fallire `assembleRelease` con un errore che non dice qual e' il problema;
+- una copia dell'archivio va tenuta fuori da questo computer.
+
+`versionCode` e' l'unico numero che conta: e' quello che l'app confronta e
+quello che Android usa per rifiutare un'installazione all'indietro. Va alzato di
+uno a ogni release e non deve mai tornare indietro. `versionName` e' solo la
+scritta che legge l'utente.
+
+*Da sapere:* con `minSdk 26` AGP salta comunque la firma v1, anche chiedendola.
+Vederla assente in `apksigner verify` e' normale, non e' un problema da
+inseguire.
+
+### 32. L'app non installa niente: lo chiede al sistema
+
+L'ultimo passo di un aggiornamento non lo fa l'app e non lo potrebbe fare. Si
+scarica, si verifica, e poi si passa il file all'installer di Android, che
+mostra una schermata che non e' nostra e chiede il permesso all'utente.
+
+Due dettagli che non si scoprono leggendo il codice:
+
+- il file **non** si passa come `file://`. Da Android 7 mandare a un'altra app
+  un percorso dentro casa nostra fa cadere l'app con `FileUriExposedException`.
+  Serve il `FileProvider` dichiarato nel manifest, con authority
+  `${applicationId}.aggiornamenti` — con `${applicationId}` e non un nome
+  scritto a mano, perche' in debug il pacchetto ha il suffisso `.debug` e due
+  app con la stessa authority non si installano insieme;
+- `REQUEST_INSTALL_PACKAGES` da solo non basta: da Android 8 l'utente deve
+  autorizzare **questa** app dalle impostazioni di sistema, e non esiste modo di
+  ottenerlo da dentro l'app. Si guarda `canRequestPackageInstalls()`, si spiega
+  perche' serve, e si apre `ACTION_MANAGE_UNKNOWN_APP_SOURCES` con
+  `Uri.parse("package:$packageName")`: senza il `package:` si apre l'elenco di
+  tutte le app e l'utente deve cercarsi la nostra.
+
+Al ritorno da quella schermata si riprova da soli. Mandare qualcuno a girare un
+interruttore e poi fargli ritrovare la stessa schermata ferma, da toccare di
+nuovo, sembra che non sia servito a niente.
+
 ---
 
 ## Test
@@ -481,6 +597,14 @@ Stanno in `app/src/test/`, girano sulla JVM, si lanciano con `.\gradlew test`.
   dell'app che scrive senza che nessuno abbia toccato niente. Le date li' sono
   ancorate a un giorno fisso e non a `LocalDate.now()`, perche' e' il tempo
   stesso l'oggetto del test.
+- `AggiornamentiTest` prova che un annuncio storto, troncato o ostile diventi
+  un "no" e non un crash: e' l'unico testo che l'app prende da fuori.
+- `AggiornamentiViewModelTest` e' il gemello del precedente per il
+  comportamento: `riaprire l'app dieci volte non fa dieci controlli` sta al
+  controllo automatico come il test omonimo sta alle ricorrenze, e
+  `un apk con l'impronta sbagliata viene rifiutato e cancellato` e' la ragione
+  per cui l'impronta esiste. La rete e' un'interfaccia (`Rete`) proprio per
+  poterli scrivere senza un server acceso.
 
 Tre trappole gia' incontrate:
 

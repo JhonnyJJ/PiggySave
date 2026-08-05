@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -76,6 +79,22 @@ fun AppSpese(
     var pannelloAperto by rememberSaveable { mutableStateOf(false) }
     val navController = rememberNavController()
 
+    // Vive qui, sopra sia la schermata principale sia il pannello, perche' lo
+    // stesso stato serve a tutti e due: il pallino sull'icona delle
+    // impostazioni e la scheda dentro le impostazioni devono raccontare la
+    // stessa cosa. Creato dentro il NavHost sarebbe legato alla schermata e
+    // ricomincerebbe da capo a ogni apertura del pannello.
+    val aggiornamenti: AggiornamentiViewModel = viewModel(factory = AggiornamentiViewModel.Factory)
+    val statoAggiornamenti by aggiornamenti.stato.collectAsStateWithLifecycle()
+
+    // Una volta per avvio, e il ViewModel decide se sono passate 24 ore
+    // dall'ultima volta. LaunchedEffect(Unit) e non una chiamata nel corpo:
+    // il corpo di un composable rigira decine di volte, e ognuna sarebbe una
+    // richiesta di rete (regola 4).
+    LaunchedEffect(Unit) {
+        aggiornamenti.controlloAutomatico(System.currentTimeMillis())
+    }
+
     val apri = {
         // Riporta il pannello alla sua prima schermata PRIMA di mostrarlo: se lo
         // si facesse alla chiusura, si vedrebbe cambiare schermata mentre esce.
@@ -106,7 +125,14 @@ fun AppSpese(
 
     Box(Modifier.fillMaxSize()) {
 
-        SpeseScreen(onImpostazioni = apri)
+        SpeseScreen(
+            onImpostazioni = apri,
+            // Il pallino compare solo quando c'e' davvero qualcosa da
+            // scaricare: durante il controllo, o dopo un errore, non si segnala
+            // niente. Un avviso che appare all'avvio e non porta da nessuna
+            // parte si impara a ignorare, e con lui tutti gli altri.
+            aggiornamentoDisponibile = statoAggiornamenti is StatoAggiornamenti.Disponibile
+        )
 
         // La velina che scurisce. Compare in dissolvenza mentre il pannello
         // scorre: e' cio' che sposta l'attenzione, piu' del movimento stesso.
@@ -157,6 +183,7 @@ fun AppSpese(
                         ImpostazioniScreen(
                             tema = tema,
                             onTema = onTema,
+                            aggiornamenti = aggiornamenti,
                             onCategorie = { navController.navigate(ROTTA_CATEGORIE) },
                             onRicorrenze = { navController.navigate(ROTTA_RICORRENZE) },
                             onIndietro = indietro

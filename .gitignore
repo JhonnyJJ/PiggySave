@@ -10,7 +10,13 @@ captures/
 *.apk
 *.aab
 *.keystore
+*.jks
 !debug.keystore
+
+# La chiave di firma e le sue password. Il .jks vive fuori dal repo; questo file
+# dice solo dove sta, ma contiene le password in chiaro e non va versionato.
+# Il modello senza segreti e' keystore.properties.esempio.
+keystore.properties
 
 # I dati veri non stanno nel repo: esportazioni, backup di altre app,
 # estratti conto. Il file resta sul disco, fuori dalla storia di git.

@@ -1,0 +1,296 @@
+package com.matteo.spese.ui
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SettingsBackupRestore
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.matteo.spese.R
+import com.matteo.spese.data.EsitoImportazione
+import java.time.LocalDate
+
+/**
+ * Portare i dati fuori e riportarli dentro, dalle Impostazioni.
+ *
+ * Le quattro voci sono due coppie e la scheda le tiene in quest'ordine apposta:
+ * sopra quello che si porta via (CSV, backup), sotto quello che si rimette
+ * dentro (importa, ripristina). Le due colonne non sono intercambiabili — il
+ * CSV esce e rientra fondendosi, il backup esce e rientra **sostituendo** — e
+ * il sottotitolo di ogni riga esiste per dirlo prima, non dopo.
+ *
+ * **Il file non lo apre ne' questo composable ne' il ViewModel.** Qui si apre
+ * il selettore di sistema, che restituisce un `Uri`; da quello si ricavano una
+ * funzione che legge e una che scrive, e sono quelle a essere passate al
+ * ViewModel. Cosi' il ViewModel resta senza niente di Android dentro e
+ * provabile sulla JVM (vedi DatiViewModel), e l'app non deve chiedere il
+ * permesso di leggere tutta la memoria del telefono per salvare un file: il
+ * selettore le da' accesso a quel file soltanto.
+ */
+@Composable
+fun SezioneDati(
+    snackbar: SnackbarHostState,
+    modifier: Modifier = Modifier,
+    vm: DatiViewModel = viewModel(factory = DatiViewModel.Factory)
+) {
+    val contesto = LocalContext.current
+    val esito by vm.esito.collectAsStateWithLifecycle()
+    val inCorso = esito == EsitoDati.InCorso
+
+    // stringResource e' @Composable: va letta qui, nel corpo, perche' dentro le
+    // callback dei selettori e delle coroutine non si puo' chiamare (regola 6).
+    val erroreFile = stringResource(R.string.dati_file_non_accessibile)
+
+    // Il backup scelto, in attesa di conferma. rememberSaveable e non remember:
+    // un Uri e' Parcelable, e ruotando il telefono con la domanda aperta
+    // altrimenti resterebbe la domanda senza piu' sapere su quale file.
+    var daRipristinare by rememberSaveable { mutableStateOf<Uri?>(null) }
+
+    val esportaCsv = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(TIPO_CSV)
+    ) { uri ->
+        // null = l'utente ha chiuso il selettore senza scegliere. Non e' un
+        // errore e non va raccontato: ha gia' visto lui cos'e' successo.
+        if (uri != null) vm.salvaCsv { testo -> contesto.scrivi(uri, testo, erroreFile) }
+    }
+
+    val salvaBackup = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(TIPO_JSON)
+    ) { uri ->
+        if (uri != null) {
+            vm.salvaBackup(
+                scrivi = { testo -> contesto.scrivi(uri, testo, erroreFile) },
+                adesso = System.currentTimeMillis()
+            )
+        }
+    }
+
+    val importaCsv = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) vm.caricaCsv { contesto.leggi(uri, erroreFile) }
+    }
+
+    val scegliBackup = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        // Qui non si ripristina ancora niente: si tiene da parte il file e si
+        // chiede. E' l'unica operazione dell'app che cancella dati che l'utente
+        // non ha scelto uno per uno, e si chiede DOPO aver visto il file, cosi'
+        // la domanda arriva solo a chi e' arrivato davvero fino in fondo.
+        daRipristinare = uri
+    }
+
+    val messaggio = messaggioDi(esito)
+    LaunchedEffect(messaggio) {
+        if (messaggio == null) return@LaunchedEffect
+        // Regola 8: senza, i messaggi si accodano e si finisce per leggere il
+        // resoconto di un'operazione mentre se ne guarda un'altra.
+        snackbar.currentSnackbarData?.dismiss()
+        snackbar.showSnackbar(messaggio)
+        // Solo adesso: showSnackbar torna quando il messaggio se n'e' andato.
+        // Azzerandolo subito, il messaggio verrebbe tolto nell'istante in cui
+        // compare, perche' cambierebbe la chiave di questo LaunchedEffect.
+        vm.esitoVisto()
+    }
+
+    Column(modifier) {
+        Text(
+            stringResource(R.string.impostazioni_esportazione),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+            Column {
+                VoceImpostazioni(
+                    icona = Icons.Default.FileDownload,
+                    titolo = stringResource(R.string.impostazioni_esporta_csv),
+                    sottotitolo = stringResource(R.string.impostazioni_esporta_csv_sotto),
+                    abilitata = !inCorso,
+                    // LocalDate.now() qui va bene: siamo in una callback, non
+                    // nel corpo del composable. La regola 3 vieta di leggere
+                    // l'orologio mentre si disegna, non quando si tocca.
+                    onClick = { esportaCsv.launch(vm.nomeFile("csv", LocalDate.now())) }
+                )
+                HorizontalDivider()
+                VoceImpostazioni(
+                    icona = Icons.Default.Save,
+                    titolo = stringResource(R.string.impostazioni_backup),
+                    sottotitolo = stringResource(R.string.impostazioni_backup_sotto),
+                    abilitata = !inCorso,
+                    onClick = { salvaBackup.launch(vm.nomeFile("json", LocalDate.now())) }
+                )
+                HorizontalDivider()
+                VoceImpostazioni(
+                    icona = Icons.Default.FileUpload,
+                    titolo = stringResource(R.string.impostazioni_importa_csv),
+                    sottotitolo = stringResource(R.string.impostazioni_importa_csv_sotto),
+                    abilitata = !inCorso,
+                    onClick = { importaCsv.launch(QUALUNQUE_FILE) }
+                )
+                HorizontalDivider()
+                VoceImpostazioni(
+                    icona = Icons.Default.SettingsBackupRestore,
+                    titolo = stringResource(R.string.impostazioni_ripristina),
+                    sottotitolo = stringResource(R.string.impostazioni_ripristina_sotto),
+                    abilitata = !inCorso,
+                    onClick = { scegliBackup.launch(QUALUNQUE_FILE) }
+                )
+
+                // Un file di duemila righe non e' istantaneo, e senza niente
+                // che si muova sembra che il tocco non sia arrivato. Sta in
+                // fondo alla scheda e non sopra: comparendo sopra spingerebbe
+                // giu' le righe proprio mentre il dito e' ancora li'.
+                if (inCorso) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+
+    val backup = daRipristinare
+    if (backup != null) {
+        AlertDialog(
+            onDismissRequest = { daRipristinare = null },
+            title = { Text(stringResource(R.string.ripristino_conferma_titolo)) },
+            text = { Text(stringResource(R.string.ripristino_conferma_messaggio)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        daRipristinare = null
+                        vm.ripristinaBackup { contesto.leggi(backup, erroreFile) }
+                    }
+                ) {
+                    Text(stringResource(R.string.ripristino_conferma_azione))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { daRipristinare = null }) {
+                    Text(stringResource(R.string.azione_annulla))
+                }
+            }
+        )
+    }
+}
+
+/** Il tipo che il selettore propone salvando. */
+private const val TIPO_CSV = "text/csv"
+private const val TIPO_JSON = "application/json"
+
+/**
+ * Che file far scegliere aprendo: tutti.
+ *
+ * Filtrare sarebbe piu' pulito e non funzionerebbe. Lo stesso CSV arriva
+ * dichiarato come `text/csv`, `text/comma-separated-values`,
+ * `application/vnd.ms-excel` o `application/octet-stream` a seconda di chi lo
+ * ha scritto e di dove sta, e un filtro fa sparire dal selettore proprio il
+ * file che l'utente vede con i suoi occhi nella cartella. Meglio lasciar
+ * scegliere qualunque cosa e dirlo dopo se non si legge: e' il motivo per cui
+ * `leggiBackup` e `importaCsv` non lanciano mai.
+ */
+private val QUALUNQUE_FILE = arrayOf("*/*")
+
+/**
+ * Scrive un testo nel file che il selettore ha restituito.
+ *
+ * Modalita' **"wt"**, non "w": "w" scrive dall'inizio ma non accorcia il file,
+ * quindi riscrivendo sopra un backup piu' lungo resterebbe attaccata in coda la
+ * fine di quello vecchio. Il JSON risulterebbe rotto proprio nel file che serve
+ * a rimettere le cose a posto, e ce ne si accorgerebbe il giorno in cui serve.
+ * La "t" sta per truncate.
+ */
+private fun Context.scrivi(uri: Uri, testo: String, seNonSiApre: String) {
+    // In UTF-8: gli accenti nelle note e nei nomi delle categorie sono la
+    // normalita' in italiano, e la codifica di sistema su Windows non li scrive
+    // negli stessi byte.
+    val flusso = contentResolver.openOutputStream(uri, "wt") ?: error(seNonSiApre)
+    flusso.use { it.write(testo.toByteArray()) }
+}
+
+/**
+ * Il messaggio non e' un testo scritto qui a caso: `error()` lancia, e chi
+ * chiama (DatiViewModel.lavora) trasforma qualunque eccezione nel resoconto che
+ * l'utente legge. Per questo la frase arriva da fuori, gia' letta da
+ * strings.xml nel corpo del composable (regola 6).
+ */
+private fun Context.leggi(uri: Uri, seNonSiApre: String): String {
+    val flusso = contentResolver.openInputStream(uri) ?: error(seNonSiApre)
+    return flusso.use { it.readBytes().decodeToString() }
+}
+
+/**
+ * Com'e' andata, in una frase.
+ *
+ * Sta qui e non nel ViewModel perche' e' testo, e il testo sta in strings.xml:
+ * un ViewModel che leggesse le risorse avrebbe bisogno di un Context, cioe'
+ * proprio della cosa che tenerlo fuori dalla UI serve a evitare.
+ */
+@Composable
+private fun messaggioDi(esito: EsitoDati?): String? = when (esito) {
+    null, EsitoDati.InCorso -> null
+    is EsitoDati.Esportato ->
+        pluralStringResource(R.plurals.dati_esportate, esito.quante, esito.quante)
+    is EsitoDati.Importato -> riassuntoImport(esito.esito)
+    is EsitoDati.Ripristinato -> stringResource(R.string.dati_ripristinato, esito.movimenti)
+    EsitoDati.FileNonValido -> stringResource(R.string.dati_non_valido)
+    is EsitoDati.VersioneTroppoNuova -> stringResource(R.string.dati_versione_nuova)
+    is EsitoDati.Fallito -> stringResource(R.string.dati_fallito, esito.messaggio)
+}
+
+/**
+ * "12 operazioni aggiunte, 3 gia' presenti, 2 categorie nuove".
+ *
+ * Le aggiunte si dicono sempre, anche zero: reimportando lo stesso file due
+ * volte la risposta giusta e' "0 aggiunte, 40 gia' presenti", e un messaggio
+ * che tacesse lo zero sembrerebbe che non sia successo niente. Il resto compare
+ * solo se c'e' qualcosa da dire, altrimenti ogni import finirebbe con una fila
+ * di zeri da leggere.
+ */
+@Composable
+private fun riassuntoImport(esito: EsitoImportazione): String {
+    val parti = buildList {
+        add(pluralStringResource(R.plurals.dati_importate, esito.aggiunte, esito.aggiunte))
+        if (esito.saltate > 0) {
+            add(pluralStringResource(R.plurals.dati_saltate, esito.saltate, esito.saltate))
+        }
+        if (esito.categorieCreate.isNotEmpty()) {
+            val quante = esito.categorieCreate.size
+            add(pluralStringResource(R.plurals.dati_categorie_create, quante, quante))
+        }
+        if (esito.scartate.isNotEmpty()) {
+            val quante = esito.scartate.size
+            add(pluralStringResource(R.plurals.dati_scartate, quante, quante))
+        }
+    }
+    return parti.joinToString(", ")
+}

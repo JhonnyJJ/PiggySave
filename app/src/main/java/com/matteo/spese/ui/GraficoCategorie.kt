@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +67,28 @@ private const val F_MARGINE_CENTRO = 0.05f
 
 /** Oltre questo il grafico non cresce: su un tablet diventerebbe un manifesto. */
 private val LATO_MASSIMO = 420.dp
+
+/**
+ * Come si divide il cerchietto di un'icona che porta anche la sua percentuale.
+ *
+ * La percentuale sta **dentro** il cerchietto, sotto al simbolo, e non sotto al
+ * cerchietto. Non e' una scelta di gusto: le icone orbitano gia' a un passo dal
+ * bordo del riquadro (F_INGOMBRO_ICONE e' 0.4975 su un massimo di 0.5), quindi
+ * fuori non c'e' un millimetro dove scrivere. Metterlo comunque avrebbe voluto
+ * dire tirare le icone verso il centro, dove pero' c'e' l'anello, e quindi
+ * rimpicciolire anche l'anello e il buco in cui stanno i totali: un numero in
+ * piu' pagato con tutto il resto piu' piccolo.
+ *
+ * Il corpo del testo e' una frazione del cerchietto e non una misura in sp:
+ * questa scritta e' parte di un disegno, e se seguisse la dimensione di
+ * carattere del sistema, con quella grande sfonderebbe il cerchio che la
+ * contiene. Chi ha bisogno di caratteri grandi la percentuale la trova scritta
+ * per esteso nella legenda sotto il grafico, e il lettore di schermo la
+ * annuncia insieme al nome della categoria.
+ */
+private const val F_GLIFO = 0.5f
+private const val F_GLIFO_CON_QUOTA = 0.40f
+private const val F_TESTO_QUOTA = 0.24f
 
 private val SPESSORE_LINEA = 2.dp
 /** Quanto la linea si stacca dall'icona prima di partire. */
@@ -311,6 +334,7 @@ fun GraficoCategorie(
                 colore = fetta.colore,
                 onClick = { onCategoria(fetta.categoria) },
                 lato = latoIcona,
+                percentuale = fetta.percentuale,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .offset(
@@ -349,15 +373,32 @@ private fun DrawScope.disegnaCollegamento(
     )
 }
 
+/**
+ * Il cerchietto di una categoria, con dentro il suo simbolo e — sull'anello —
+ * quanto pesa sul totale del periodo.
+ *
+ * `percentuale` e' null dove la domanda non ha senso: nella riga delle
+ * categorie in cui non e' uscito niente, dove sarebbe zero per tutte.
+ */
 @Composable
 internal fun IconaCategoria(
     categoria: Categoria,
     colore: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    lato: Dp = 48.dp
+    lato: Dp = 48.dp,
+    percentuale: Int? = null
 ) {
-    val descrizione = stringResource(R.string.registra_in_categoria, categoria.nome)
+    val quota = percentuale?.let { quotaScritta(it) }
+
+    // La percentuale entra nella descrizione invece di essere un secondo
+    // annuncio: sono la stessa informazione, e un lettore di schermo che dicesse
+    // "Casa" e poi "38%" costringerebbe a tenere insieme due voci separate.
+    val descrizione = if (quota == null) {
+        stringResource(R.string.registra_in_categoria, categoria.nome)
+    } else {
+        stringResource(R.string.registra_in_categoria_quota, categoria.nome, quota)
+    }
 
     Box(
         modifier
@@ -368,17 +409,59 @@ internal fun IconaCategoria(
             // Il nome della categoria non e' scritto da nessuna parte: senza
             // questa descrizione un lettore di schermo annuncerebbe "pulsante"
             // e basta, e l'app sarebbe inservibile per chi non vede.
-            .semantics { contentDescription = descrizione },
+            // mergeDescendants: la percentuale qui dentro e' gia' nella
+            // descrizione, e senza verrebbe annunciata anche per conto suo.
+            .semantics(mergeDescendants = true) { contentDescription = descrizione },
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            iconaDi(categoria.icona),
-            contentDescription = null,
-            tint = colore,
-            modifier = Modifier.size(lato / 2)
-        )
+        if (quota == null) {
+            Icon(
+                iconaDi(categoria.icona),
+                contentDescription = null,
+                tint = colore,
+                modifier = Modifier.size(lato * F_GLIFO)
+            )
+        } else {
+            // Il corpo del testo si ricava dal lato del cerchietto: vedi il
+            // commento su F_TESTO_QUOTA per il perche' non sia in sp.
+            val corpo = with(LocalDensity.current) { (lato * F_TESTO_QUOTA).toSp() }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    iconaDi(categoria.icona),
+                    contentDescription = null,
+                    tint = colore,
+                    modifier = Modifier.size(lato * F_GLIFO_CON_QUOTA)
+                )
+                Text(
+                    quota,
+                    color = colore,
+                    fontSize = corpo,
+                    // Senza, l'interlinea resterebbe quella dello stile (16sp
+                    // fissi) e la scritta si porterebbe dietro un margine piu'
+                    // alto di lei, spingendo il simbolo fuori dal cerchio.
+                    lineHeight = corpo * 1.1f,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
     }
 }
+
+/**
+ * La percentuale come va scritta.
+ *
+ * Zero non vuol dire "niente": vuol dire meno di mezzo punto, cioe' una spesa
+ * che esiste ma non arriva all'uno per cento. Scrivere "0%" accanto a un'icona
+ * che sull'anello ha comunque la sua fetta si leggerebbe come un errore.
+ */
+@Composable
+internal fun quotaScritta(percentuale: Int): String =
+    if (percentuale <= 0) stringResource(R.string.quota_categoria_minima)
+    else stringResource(R.string.quota_categoria, percentuale)
 
 /** Una fetta pronta da disegnare, con la categoria a cui appartiene. */
 private data class Fetta(
@@ -387,7 +470,16 @@ private data class Fetta(
     val inizio: Float,
     val ampiezza: Float,
     /** Meta' della fetta: e' li' che sta l'icona. */
-    val centro: Float
+    val centro: Float,
+    /**
+     * Quanto pesa sul totale, gia' arrotondata dal ViewModel.
+     *
+     * Non si ricava dall'ampiezza della fetta, che qui sopra viene allargata al
+     * minimo visibile (FETTA_MINIMA): quella e' una bugia utile per far vedere
+     * le spese piccole, e leggerla come un numero la trasformerebbe in una
+     * bugia e basta.
+     */
+    val percentuale: Int
 )
 
 private fun fetteDi(
@@ -408,7 +500,8 @@ private fun fetteDi(
             // sfondo e riporterebbe il grigio sul cerchio. A distinguerle basta
             // che i colori siano diversi.
             ampiezza = ampiezza.coerceAtLeast(FETTA_MINIMA),
-            centro = inizio + ampiezza / 2
+            centro = inizio + ampiezza / 2,
+            percentuale = voce.percentuale
         )
         inizio += ampiezza
         fetta

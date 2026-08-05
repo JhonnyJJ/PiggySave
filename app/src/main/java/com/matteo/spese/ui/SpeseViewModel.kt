@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.roundToInt
 
 /**
  * I movimenti di un singolo giorno, gia' raggruppati e sommati.
@@ -71,8 +72,29 @@ data class GiornoDiMovimenti(
 /** Quanto e' stato speso in una categoria, con la categoria gia' risolta. */
 data class TotaleCategoria(
     val categoria: Categoria,
-    val totaleCentesimi: Long
+    val totaleCentesimi: Long,
+    /**
+     * Quanto pesa sul totale uscito nel periodo, gia' arrotondata: da 0 a 100.
+     *
+     * Arriva calcolata da qui e non dal grafico perche' e' un conto sui dati
+     * (regola 3), e soprattutto perche' il denominatore e' il totale del
+     * **proprio** periodo: nel carosello ci sono tre anelli alla volta, e uno
+     * che si calcolasse la quota sul totale mostrato al centro direbbe
+     * numeri del periodo sbagliato.
+     */
+    val percentuale: Int = 0
 )
+
+/**
+ * Che percentuale e' `parte` di `totale`, arrotondata all'intero piu' vicino.
+ *
+ * Zero quando non c'e' un totale su cui misurarsi, e zero anche per le spese
+ * sotto il mezzo punto: quelle esistono ma non arrivano a un punto percentuale,
+ * e chi le mostra ha il compito di dirlo (vedi `quota_categoria_minima`).
+ * Alzarle a 1 sarebbe piu' carino e farebbe una somma che non fa 100.
+ */
+internal fun quotaPercento(parte: Long, totale: Long): Int =
+    if (totale <= 0L) 0 else (parte * 100.0 / totale).roundToInt()
 
 /**
  * Un periodo pronto da disegnare come anello.
@@ -295,6 +317,14 @@ class SpeseViewModel(
 
         val uscite = delPeriodo.filter { it.tipo == Tipo.USCITA }
 
+        // Il denominatore delle percentuali e' TUTTO quello che e' uscito nel
+        // periodo, comprese le uscite senza categoria, che qui sotto vengono
+        // scartate. E' lo stesso numero che compare al centro dell'anello: se
+        // si dividesse solo per le categorie disegnate, le fette sommerebbero
+        // 100% pur non coprendo tutta la spesa, e la percentuale piu' grande
+        // non tornerebbe con il totale che l'utente ha davanti.
+        val totaleUscite = uscite.sumOf { it.importoCentesimi }
+
         val perCategoria = uscite
             .groupBy { it.categoriaId }
             .mapNotNull { (categoriaId, movimentiCategoria) ->
@@ -303,7 +333,8 @@ class SpeseViewModel(
                 // grafico: non saprebbero che colore e che icona avere.
                 val categoria = categoriaId?.let { categoriaPerId[it] }
                     ?: return@mapNotNull null
-                TotaleCategoria(categoria, movimentiCategoria.sumOf { it.importoCentesimi })
+                val totale = movimentiCategoria.sumOf { it.importoCentesimi }
+                TotaleCategoria(categoria, totale, quotaPercento(totale, totaleUscite))
             }
 
         return VistaPeriodo(
@@ -312,7 +343,7 @@ class SpeseViewModel(
             // Nell'ordine delle categorie e non per importo: e' cosi' che il
             // grafico tiene ferme le fette da un periodo all'altro.
             uscite = perCategoria.sortedBy { it.categoria.ordine },
-            totaleUscite = uscite.sumOf { it.importoCentesimi },
+            totaleUscite = totaleUscite,
             totaleAccrediti = delPeriodo
                 .filter { it.tipo == Tipo.ENTRATA }
                 .sumOf { it.importoCentesimi }

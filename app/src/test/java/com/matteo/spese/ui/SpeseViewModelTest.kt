@@ -309,6 +309,71 @@ class SpeseViewModelTest {
             assertEquals(emptyList<TotaleCategoria>(), stato.usciteDelPeriodo)
         }
 
+    // --- quanto pesa ogni categoria ---
+
+    @Test
+    fun `la percentuale di una categoria e' sul totale uscito nel periodo`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(
+                listOf(
+                    uscita(id = 1, centesimi = 7_500, giorno = giornoDelMese(2), categoria = CASA),
+                    uscita(id = 2, centesimi = 2_500, giorno = giornoDelMese(3), categoria = SVAGO),
+                    // Le entrate non c'entrano: la quota e' sulle uscite.
+                    entrata(id = 3, centesimi = 100_000, giorno = giornoDelMese(4))
+                )
+            )
+
+            val stato = statoDi(movimenti)
+
+            assertEquals(listOf(75, 25), stato.usciteDelPeriodo.map { it.percentuale })
+        }
+
+    @Test
+    fun `le uscite senza categoria restano nel denominatore`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                uscita(id = 1, centesimi = 5_000, giorno = giornoDelMese(2), categoria = CASA),
+                Movimento(
+                    id = 2,
+                    importoCentesimi = 5_000,
+                    tipo = Tipo.USCITA,
+                    categoriaId = null,
+                    data = millisDi(giornoDelMese(3))
+                )
+            )
+        )
+
+        val stato = statoDi(movimenti)
+
+        // Casa e' meta' di quello che e' uscito, non il 100%: l'altra meta' e'
+        // uscita davvero, e sta nel totale che l'utente legge al centro
+        // dell'anello. Dividere solo per le categorie disegnate darebbe una
+        // somma di 100% che non torna con quel numero.
+        assertEquals(10_000L, stato.totaleUscitePeriodo)
+        assertEquals(50, stato.usciteDelPeriodo.single().percentuale)
+    }
+
+    @Test
+    fun `una spesa sotto il mezzo punto vale zero e non uno`() {
+        // Zero e' il modo di dire "esiste ma non arriva all'uno per cento": chi
+        // la mostra scrive "<1%". Alzarla a 1 farebbe una somma oltre il 100.
+        assertEquals(0, quotaPercento(parte = 30, totale = 100_000))
+        assertEquals(1, quotaPercento(parte = 700, totale = 100_000))
+    }
+
+    @Test
+    fun `senza uscite la percentuale non divide per zero`() {
+        assertEquals(0, quotaPercento(parte = 0, totale = 0))
+    }
+
+    @Test
+    fun `la percentuale si arrotonda invece di troncare`() {
+        // 2/3 e' 66,66%: troncando darebbe 66, che sommato agli altri lascia
+        // sempre un punto per strada.
+        assertEquals(67, quotaPercento(parte = 2, totale = 3))
+        assertEquals(33, quotaPercento(parte = 1, totale = 3))
+    }
+
     // --- scritture ---
 
     @Test

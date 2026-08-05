@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Le uniche due cose che l'app fa con la rete: chiedere se e' uscita una
+         versione nuova e scaricarne l'APK. Le spese non escono da qui: non c'e'
+         nessun server a cui potrebbero andare. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Serve per passare l'APK scaricato all'installer di sistema. Non
+         installa niente da sola: apre la schermata di Android, che chiede il
+         permesso all'utente. La prima volta il sistema chiede anche di
+         autorizzare questa app come "origine sconosciuta", ed e' giusto che lo
+         chieda: e' l'unico posto in cui il Play Store si farebbe garante al
+         posto nostro. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -28,6 +41,26 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- L'installer e' un'altra app, e dal 2018 Android vieta di passare a
+             un'altra app un file:// che punta dentro casa nostra: l'intent
+             verrebbe rifiutato con FileUriExposedException. Il FileProvider
+             trasforma il file in un content:// a cui si concede il permesso di
+             lettura per quella singola operazione, e solo per il file indicato.
+
+             L'authority porta dentro ${applicationId}, non un nome scritto a
+             mano: in debug il pacchetto e' com.matteo.spese.debug, e due
+             authority uguali su due app installate insieme fanno fallire
+             l'installazione della seconda. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.aggiornamenti"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/percorsi_aggiornamenti" />
+        </provider>
     </application>
 
 </manifest>

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -57,8 +58,31 @@ class Impostazioni(private val store: DataStore<Preferences>) {
         store.edit { preferenze -> preferenze[CHIAVE_TEMA] = scelto.name }
     }
 
+    /**
+     * Quando si e' guardato l'ultima volta se c'era una versione nuova, in
+     * millisecondi dall'epoca. 0 = mai.
+     *
+     * Sta su file e non in memoria perche' deve valere fra un'apertura e
+     * l'altra: e' proprio riaprendo l'app dieci volte in un pomeriggio che un
+     * controllo "all'avvio" diventa dieci richieste di rete.
+     *
+     * E' un istante e non una data perche' il confronto e' "sono passate 24
+     * ore", non "e' un altro giorno": con la data, aprire l'app alle 23:55 e
+     * poi alle 00:05 farebbe due controlli a dieci minuti di distanza.
+     */
+    val ultimoControlloAggiornamenti: Flow<Long> = store.data
+        .catch { errore ->
+            if (errore is IOException) emit(emptyPreferences()) else throw errore
+        }
+        .map { preferenze -> preferenze[CHIAVE_ULTIMO_CONTROLLO] ?: 0L }
+
+    suspend fun segnaControlloAggiornamenti(quando: Long) {
+        store.edit { preferenze -> preferenze[CHIAVE_ULTIMO_CONTROLLO] = quando }
+    }
+
     companion object {
         private val CHIAVE_TEMA = stringPreferencesKey("tema")
+        private val CHIAVE_ULTIMO_CONTROLLO = longPreferencesKey("ultimo_controllo_aggiornamenti")
 
         fun get(context: Context): Impostazioni =
             Impostazioni(context.applicationContext.fileImpostazioni)

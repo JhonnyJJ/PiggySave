@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -75,6 +77,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -147,12 +151,17 @@ private val SOGLIA_TRASCINAMENTO = 72.dp
 @Composable
 fun SpeseScreen(
     onImpostazioni: () -> Unit,
+    aggiornamentoDisponibile: Boolean = false,
     vm: SpeseViewModel = viewModel(factory = SpeseViewModel.Factory)
 ) {
 
     // collectAsStateWithLifecycle (e non collectAsState) sospende la raccolta
     // quando l'app va in background: niente lavoro inutile a schermo spento.
     val stato by vm.stato.collectAsStateWithLifecycle()
+
+    // Letto qui e non dove serve: dentro un blocco `semantics` non si puo'
+    // chiamare stringResource, che e' @Composable (regola 6).
+    val avvisoAggiornamento = stringResource(R.string.aggiornamenti_disponibile_badge)
 
     // Quale form e' aperto: null = nessuno. Il tipo dice il verso del movimento,
     // la categoria serve quando il form lo apre un'icona del grafico.
@@ -269,13 +278,32 @@ fun SpeseScreen(
                 },
                 actions = {
                     IconButton(onClick = onImpostazioni) {
-                        Icon(
-                            Icons.Default.Settings,
-                            // Un'icona da sola e' muta per chi usa un lettore di
-                            // schermo: senza questa descrizione il pulsante
-                            // verrebbe annunciato come "pulsante" e basta.
-                            contentDescription = stringResource(R.string.titolo_impostazioni)
-                        )
+                        // Il pallino sta sull'icona e non altrove perche' e'
+                        // esattamente la strada da fare: l'aggiornamento si
+                        // scarica dalle impostazioni. Un avviso che segnala una
+                        // cosa senza indicare dove si fa e' solo un fastidio.
+                        BadgedBox(
+                            badge = {
+                                if (aggiornamentoDisponibile) {
+                                    Badge(
+                                        // Un pallino senza numero e' muto: per
+                                        // chi usa un lettore di schermo va
+                                        // detto a parole cosa segnala.
+                                        modifier = Modifier.semantics {
+                                            contentDescription = avvisoAggiornamento
+                                        }
+                                    )
+                                }
+                            }
+                        ) {
+                            Icon(
+                                Icons.Default.Settings,
+                                // Un'icona da sola e' muta per chi usa un lettore di
+                                // schermo: senza questa descrizione il pulsante
+                                // verrebbe annunciato come "pulsante" e basta.
+                                contentDescription = stringResource(R.string.titolo_impostazioni)
+                            )
+                        }
                     }
                 }
             )
@@ -302,37 +330,60 @@ fun SpeseScreen(
                 .padding(padding),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.weight(1f))
+            // Lo spazio fra la barra in alto e i pulsanti e' sempre lo stesso, e
+            // il cerchio ne occupa il centro: e' quello che lo tiene fermo.
+            //
+            // La riga delle categorie non usate si appoggia al fondo di questo
+            // spazio invece di stare in fila sotto al cerchio. In fila era piu'
+            // ordinato ma spostava tutto: comparendo allungava la colonna, e la
+            // colonna e' centrata, quindi il cerchio saliva di meta' della riga.
+            // Succede scorrendo fra i periodi — in un mese hai usato tutte le
+            // categorie, in quello prima no — e li' il salto e' proprio dove
+            // l'occhio sta guardando. Compare qualcosa in basso, il cerchio
+            // resta dov'e'.
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    // Dice cosa sono i numeri dentro l'anello, e li' sopra e'
+                    // l'unico posto in cui non puo' essere frainteso. Senza,
+                    // "450 €" non direbbe se e' di oggi o dell'anno.
+                    EtichettaPeriodo(
+                        periodo = stato.periodo,
+                        scostamento = stato.scostamento,
+                        riferimento = stato.riferimento,
+                        oggi = stato.oggi
+                    )
+                    Spacer(Modifier.height(12.dp))
 
-            // Dice cosa sono i numeri dentro l'anello, e li' sopra e' l'unico
-            // posto in cui non puo' essere frainteso. Senza, "450 €" non
-            // direbbe se e' di oggi o dell'anno.
-            EtichettaPeriodo(
-                periodo = stato.periodo,
-                scostamento = stato.scostamento,
-                riferimento = stato.riferimento,
-                oggi = stato.oggi
-            )
-            Spacer(Modifier.height(12.dp))
+                    // Il grafico c'e' sempre, anche a periodo vuoto: le sue
+                    // icone sono il modo principale per registrare una spesa,
+                    // quindi nasconderle quando non c'e' ancora nulla renderebbe
+                    // la schermata inutilizzabile proprio nel momento in cui
+                    // serve di piu'.
+                    CaroselloPeriodi(
+                        stato = stato,
+                        onCategoria = apriUscitaIn,
+                        onSposta = vm::spostaPeriodo
+                    )
+                }
 
-            // Il grafico c'e' sempre, anche a periodo vuoto: le sue icone sono
-            // il modo principale per registrare una spesa, quindi nasconderle
-            // quando non c'e' ancora nulla renderebbe la schermata inutilizzabile
-            // proprio nel momento in cui serve di piu'.
-            CaroselloPeriodi(
-                stato = stato,
-                onCategoria = apriUscitaIn,
-                onSposta = vm::spostaPeriodo
-            )
-
-            if (stato.categorieSenzaUscite.isNotEmpty()) {
-                Spacer(Modifier.height(20.dp))
-                Box(Modifier.padding(horizontal = 16.dp)) {
-                    CategorieSenzaSpese(stato.categorieSenzaUscite, apriUscitaIn)
+                if (stato.categorieSenzaUscite.isNotEmpty()) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            // Il distacco dai pulsanti va messo qui sotto e non
+                            // fra i due: appoggiandosi al fondo, la riga non ha
+                            // piu' niente dopo di se' che la tenga lontana.
+                            .padding(horizontal = 16.dp, vertical = 20.dp)
+                    ) {
+                        CategorieSenzaSpese(stato.categorieSenzaUscite, apriUscitaIn)
+                    }
                 }
             }
-
-            Spacer(Modifier.weight(1f))
 
             PulsantiMovimento(
                 onEntrata = { formTipo = Tipo.ENTRATA },
@@ -898,6 +949,15 @@ private fun LegendaUscite(
                         voce.categoria.nome,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f)
+                    )
+                    // La stessa percentuale che sta dentro l'icona sull'anello.
+                    // Qui e' testo normale, quindi segue la dimensione di
+                    // carattere scelta nel sistema: sul disegno non puo'.
+                    Text(
+                        quotaScritta(voce.percentuale),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 10.dp)
                     )
                     Text(
                         voce.totaleCentesimi.formattaEuro(),

@@ -50,6 +50,16 @@
          legge il lettore di schermo toccando un'icona, che altrimenti sarebbe
          muta perche' il nome non e' scritto da nessuna parte. -->
     <string name="registra_in_categoria">Registra un addebito in %1$s</string>
+    <!-- La stessa cosa, per le icone sull'anello, che mostrano anche quanto
+         pesa la categoria. %2$s = la percentuale già scritta ("38%", "<1%"). -->
+    <string name="registra_in_categoria_quota">Registra un addebito in %1$s, %2$s delle uscite</string>
+    <!-- La percentuale dentro l'icona. Il segno percento va raddoppiato perché
+         la stringa ha un argomento: con uno solo la formattazione lo prende per
+         l'inizio di un segnaposto e lancia. -->
+    <string name="quota_categoria">%1$d%%</string>
+    <!-- Sotto il mezzo punto l'arrotondamento darebbe "0%", che accanto a una
+         fetta colorata si legge come un errore invece che come "pochissimo". -->
+    <string name="quota_categoria_minima">&lt;1%</string>
     <!-- Il periodo lo dice gia' l'etichetta sopra il cerchio: ripeterlo qui
          costringerebbe a quattro varianti che direbbero la stessa cosa. -->
     <string name="non_usate_questo_mese">Non ancora usate</string>
@@ -105,6 +115,83 @@
     <string name="impostazioni_dati">Dati</string>
     <string name="impostazioni_categorie">Categorie</string>
     <string name="impostazioni_categorie_sotto">Crea, rinomina, cambia icona e colore</string>
+
+    <!-- Esportazione e backup. Sono due cose diverse e i sottotitoli devono
+         dirlo, perché la differenza si paga solo dopo: il CSV lo apri ovunque
+         ma perde ricorrenze e colori, il backup rimette tutto ma lo legge
+         soltanto quest'app. -->
+    <string name="impostazioni_esportazione">Esportazione e backup</string>
+    <string name="impostazioni_esporta_csv">Esporta le operazioni</string>
+    <string name="impostazioni_esporta_csv_sotto">Un file CSV, da aprire con un foglio di calcolo o un\'altra app</string>
+    <string name="impostazioni_backup">Salva un backup completo</string>
+    <string name="impostazioni_backup_sotto">Operazioni, categorie e ricorrenze, per rimettere tutto com\'era</string>
+    <string name="impostazioni_importa_csv">Importa da un file</string>
+    <string name="impostazioni_importa_csv_sotto">Aggiunge le operazioni di un CSV, saltando quelle già presenti</string>
+    <string name="impostazioni_ripristina">Ripristina un backup</string>
+    <string name="impostazioni_ripristina_sotto">Sostituisce tutto quello che c\'è adesso</string>
+
+    <!-- Aggiornamenti. L'app non passa dal Play Store: se ne occupa da sé,
+         chiedendo a un solo indirizzo se è uscita una versione nuova. I testi
+         qui sotto devono dire con calma cosa sta per succedere, perché
+         installare qualcosa scaricato dalla rete è la cosa più delicata che
+         questa app faccia. -->
+    <string name="impostazioni_aggiornamenti">Aggiornamenti</string>
+    <string name="aggiornamenti_cerca">Cerca aggiornamenti</string>
+    <!-- %1$s = nome della versione, %2$d = numero di versione. -->
+    <string name="aggiornamenti_versione_installata">Versione %1$s (%2$d)</string>
+    <string name="aggiornamenti_in_corso">Sto guardando…</string>
+    <string name="aggiornamenti_gia_aggiornata">Sei già all\'ultima versione</string>
+    <!-- %1$s = nome della versione nuova. -->
+    <string name="aggiornamenti_disponibile">È disponibile la versione %1$s</string>
+    <string name="aggiornamenti_scarica">Scarica</string>
+    <string name="aggiornamenti_scaricamento">Scaricamento in corso…</string>
+    <string name="aggiornamenti_installa">Installa</string>
+    <string name="aggiornamenti_pronto">Scaricato e verificato: puoi installarlo</string>
+    <string name="aggiornamenti_piu_tardi">Più tardi</string>
+    <string name="aggiornamenti_errore_rete">Non sono riuscito a scaricare: controlla la connessione</string>
+    <string name="aggiornamenti_errore_annuncio">Il file degli aggiornamenti non è leggibile</string>
+    <string name="aggiornamenti_errore_non_sicuro">L\'aggiornamento arriva da un indirizzo non sicuro: annullato</string>
+    <string name="aggiornamenti_errore_impronta">Il file scaricato non corrisponde a quello annunciato: l\'ho eliminato</string>
+    <string name="aggiornamenti_permesso_titolo">Serve il tuo permesso</string>
+    <string name="aggiornamenti_permesso_messaggio">Android chiede di autorizzare Spese a installare applicazioni. Senza il Play Store è l\'unico modo di aggiornarsi. Puoi togliere l\'autorizzazione dalle impostazioni del telefono quando vuoi.</string>
+    <string name="aggiornamenti_permesso_vai">Apri le impostazioni</string>
+    <string name="aggiornamenti_disponibile_badge">Aggiornamento disponibile</string>
+
+    <!-- Il ripristino è l'unica cosa che cancella dati non scelti a mano. -->
+    <string name="ripristino_conferma_titolo">Sostituire tutto?</string>
+    <string name="ripristino_conferma_messaggio">Le operazioni, le categorie e le ricorrenze di adesso vengono cancellate e sostituite con quelle del backup. Non si può annullare.</string>
+    <string name="ripristino_conferma_azione">Sostituisci</string>
+
+    <!-- Esiti. %1$d = quante. -->
+    <string name="dati_in_corso">Un momento…</string>
+    <plurals name="dati_esportate">
+        <item quantity="one">%1$d operazione esportata</item>
+        <item quantity="other">%1$d operazioni esportate</item>
+    </plurals>
+    <plurals name="dati_importate">
+        <item quantity="one">%1$d operazione aggiunta</item>
+        <item quantity="other">%1$d operazioni aggiunte</item>
+    </plurals>
+    <!-- Si aggiunge alla frase sopra: "12 operazioni aggiunte, 3 già presenti". -->
+    <plurals name="dati_saltate">
+        <item quantity="one">%1$d già presente</item>
+        <item quantity="other">%1$d già presenti</item>
+    </plurals>
+    <plurals name="dati_categorie_create">
+        <item quantity="one">%1$d categoria nuova</item>
+        <item quantity="other">%1$d categorie nuove</item>
+    </plurals>
+    <plurals name="dati_scartate">
+        <item quantity="one">%1$d riga illeggibile</item>
+        <item quantity="other">%1$d righe illeggibili</item>
+    </plurals>
+    <string name="dati_ripristinato">Ripristinate %1$d operazioni</string>
+    <string name="dati_non_valido">Questo file non è un backup di PiggySave</string>
+    <string name="dati_versione_nuova">Backup fatto con una versione più recente dell\'app</string>
+    <string name="dati_fallito">Non è riuscito: %1$s</string>
+    <!-- Il selettore restituisce un file che poi non si apre: succede con una
+         chiavetta staccata a metà o con un file su un cloud non raggiungibile. -->
+    <string name="dati_file_non_accessibile">il file non si è aperto</string>
 
     <!-- Gestione delle categorie -->
     <string name="titolo_categorie">Categorie</string>

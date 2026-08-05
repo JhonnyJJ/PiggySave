@@ -1,10 +1,43 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     // NB: da AGP 9 il plugin 'org.jetbrains.kotlin.android' NON va piu' applicato:
     // il supporto Kotlin e' integrato dentro AGP. Se lo aggiungi, la build fallisce.
     alias(libs.plugins.kotlin.compose)   // compilatore Compose (serve ancora)
+    alias(libs.plugins.kotlin.serialization) // genera il codice del backup JSON
     alias(libs.plugins.ksp)              // genera il codice di Room a compile time
 }
+
+/**
+ * Le credenziali della chiave di firma, lette da un file fuori da git.
+ *
+ * Nel file non c'e' la chiave, c'e' solo dove trovarla e come aprirla: il .jks
+ * vero sta fuori dal repository (vedi keystore.properties.esempio). Cosi' chi
+ * clona il progetto compila lo stesso — la release gli esce non firmata invece
+ * di non uscire affatto — e la chiave non finisce nella storia di git, da dove
+ * non si toglie piu'.
+ */
+val fileChiavi = rootProject.file("keystore.properties")
+val chiavi = Properties().apply {
+    if (fileChiavi.exists()) fileChiavi.inputStream().use { load(it) }
+}
+
+/**
+ * L'indirizzo del file che annuncia le versioni nuove.
+ *
+ * Con GitHub Releases si scrive una volta sola e non cambia piu':
+ *
+ *     https://github.com/UTENTE/REPO/releases/latest/download/aggiornamenti.json
+ *
+ * `latest/download/` e' una scorciatoia di GitHub che rimanda sempre all'ultima
+ * release pubblicata, quindi non c'e' niente da aggiornare qui a ogni versione:
+ * basta allegare i due file (aggiornamenti.json e l'APK) alla release nuova.
+ *
+ * Finche' e' vuota l'app non ha nessun posto a cui chiedere, e la ricerca
+ * aggiornamenti resta invisibile e spenta.
+ */
+val URL_AGGIORNAMENTI = ""
 
 android {
     namespace = "com.matteo.spese"
@@ -25,12 +58,56 @@ android {
         // gia' adeguata. Il Play Store impone di tenerlo aggiornato.
         targetSdk = 37
 
+        // versionCode e' il numero che conta: e' l'unica cosa che l'app guarda
+        // per decidere se quella pubblicata e' piu' recente di quella
+        // installata, e Android rifiuta di installare un APK con un
+        // versionCode piu' basso di quello gia' presente. Va aumentato di uno
+        // a ogni release, senza saltare indietro mai.
+        //
+        // versionName e' solo la scritta che legge l'utente.
         versionCode = 1
         versionName = "1.0"
+
+        // Dove l'app va a chiedere se esiste una versione nuova. Finisce in
+        // BuildConfig, cioe' dentro l'APK: cambiarla richiede una release, ed
+        // e' voluto, perche' e' l'indirizzo da cui l'app accetta di scaricare
+        // codice da installare.
+        //
+        // Lasciarla vuota spegne del tutto la ricerca aggiornamenti: la voce
+        // nelle impostazioni non compare e l'app non tocca la rete.
+        buildConfigField("String", "URL_AGGIORNAMENTI", "\"$URL_AGGIORNAMENTI\"")
+    }
+
+    signingConfigs {
+        // Si crea solo se le credenziali ci sono davvero. Crearlo comunque, con
+        // i campi vuoti, farebbe fallire assembleRelease con un errore che non
+        // dice qual e' il problema.
+        if (fileChiavi.exists()) {
+            create("release") {
+                storeFile = file(chiavi.getProperty("archivio"))
+                storePassword = chiavi.getProperty("passwordArchivio")
+                keyAlias = chiavi.getProperty("alias")
+                keyPassword = chiavi.getProperty("passwordChiave")
+
+                // v2 e v3 firmano il file intero; v1 era la vecchia firma dentro
+                // META-INF e serviva solo sotto Android 7. Con minSdk 26 AGP la
+                // salta comunque, quindi non la si chiede: chiederla e vederla
+                // poi assente in apksigner fa solo perdere tempo a capire
+                // perche'.
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
 
     buildTypes {
         release {
+            // La firma e' cio' che rende possibile l'aggiornamento: Android
+            // installa una versione nuova sopra quella vecchia solo se le due
+            // sono firmate dalla stessa chiave. Perdere il .jks vuol dire che
+            // chi ha l'app installata dovra' disinstallarla, perdendo i dati.
+            signingConfig = signingConfigs.findByName("release")
+
             // R8 rimuove il codice non usato e offusca: APK piu' piccolo.
             // Obbligatorio di fatto se un giorno pubblichi sul Play Store.
             isMinifyEnabled = true
@@ -56,6 +133,10 @@ android {
 
     buildFeatures {
         compose = true
+        // Genera la classe BuildConfig. Serve all'app per sapere due cose che
+        // solo la build conosce: il proprio versionCode e l'indirizzo da cui
+        // chiedere gli aggiornamenti.
+        buildConfig = true
     }
 }
 
@@ -87,6 +168,10 @@ dependencies {
     ksp(libs.androidx.room.compiler)     // 'ksp', non 'implementation': genera codice
 
     implementation(libs.androidx.datastore.preferences)
+
+    // Il backup completo. Sta in 'implementation' e non in un plugin a parte:
+    // il plugin genera il codice, questa e' la libreria che lo esegue.
+    implementation(libs.kotlinx.serialization.json)
 
     // Solo nelle build di debug: alimenta l'anteprima delle @Preview in Android Studio.
     debugImplementation(libs.androidx.ui.tooling)

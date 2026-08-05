@@ -25,11 +25,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -51,11 +55,21 @@ import com.matteo.spese.data.TemaScelto
 fun ImpostazioniScreen(
     tema: TemaScelto,
     onTema: (TemaScelto) -> Unit,
+    // Arriva da fuori per lo stesso motivo del tema: lo stesso oggetto serve
+    // anche alla schermata principale, che segnala con un pallino che c'e' una
+    // versione nuova. Con due istanze i due posti direbbero cose diverse.
+    aggiornamenti: AggiornamentiViewModel,
     onCategorie: () -> Unit,
     onRicorrenze: () -> Unit,
     onIndietro: () -> Unit
 ) {
+    // Lo snackbar sta qui e non dentro SezioneDati: uno snackbar vuole uno
+    // Scaffold sopra di se' per sapere dove mettersi e di quanto scansare quello
+    // che c'e' sotto, e lo Scaffold di questa schermata e' questo.
+    val snackbar = remember { SnackbarHostState() }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = {
@@ -139,23 +153,43 @@ fun ImpostazioniScreen(
                 }
             }
 
+            Spacer(Modifier.height(24.dp))
+
+            // Esportazione e backup in una scheda a parte, non insieme a
+            // categorie e ricorrenze: quelle si aprono, queste fanno qualcosa.
+            SezioneDati(snackbar = snackbar)
+
+            Spacer(Modifier.height(24.dp))
+
+            // In fondo, e non in cima: e' la cosa che si cerca piu' di rado, e
+            // l'unica che porta dentro qualcosa dalla rete.
+            SezioneAggiornamenti(vm = aggiornamenti, snackbar = snackbar)
+
             Spacer(Modifier.height(16.dp))
         }
     }
 }
 
-/** Una riga della scheda "Dati": icona, titolo, riga di spiegazione. */
+/**
+ * Una riga di una scheda delle impostazioni: icona, titolo, riga di spiegazione.
+ *
+ * `abilitata` serve alle voci che fanno qualcosa invece di aprire una schermata:
+ * mentre un import e' in corso non ha senso poterne far partire un altro, e il
+ * grigio lo dice prima che il dito arrivi.
+ */
 @Composable
-private fun VoceImpostazioni(
+internal fun VoceImpostazioni(
     icona: ImageVector,
     titolo: String,
     sottotitolo: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    abilitata: Boolean = true
 ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = abilitata, onClick = onClick)
+            .alpha(if (abilitata) 1f else 0.4f)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

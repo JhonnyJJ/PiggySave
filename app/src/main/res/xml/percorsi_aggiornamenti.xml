@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Quali file il FileProvider accetta di condividere.
+
+    Solo la sottocartella "aggiornamenti" della cache, cioe' esattamente il
+    posto in cui finisce l'APK scaricato. Scrivere qui un percorso piu' largo
+    (la cache intera, o peggio i files/) vorrebbe dire dare a chiunque riceva un
+    content:// da noi la possibilita' di leggere anche il resto, database
+    compreso.
+-->
+<paths>
+    <cache-path
+        name="aggiornamenti"
+        path="aggiornamenti/" />
+</paths>
