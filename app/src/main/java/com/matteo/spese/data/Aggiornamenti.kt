@@ -139,8 +139,14 @@ private val IMPRONTA_VALIDA = Regex("[0-9a-fA-F]{64}")
 fun impronteUguali(attesa: String, trovata: String): Boolean =
     attesa.equals(trovata, ignoreCase = true)
 
-/** Il nome con cui l'APK scaricato si ferma nella cache. */
-fun nomeFileApk(versionCode: Int): String = "spese-$versionCode.apk"
+/**
+ * Il nome con cui l'APK scaricato si ferma nella cache.
+ *
+ * Col versionCode dentro, e non un "aggiornamento.apk" fisso: cosi' due
+ * versioni diverse non possono finire nello stesso file, e un download
+ * interrotto non lascia in giro un file che sembra quello nuovo.
+ */
+fun nomeFileApk(versionCode: Int): String = "piggysave-$versionCode.apk"
 
 /**
  * Un calcolatore di SHA-256 che si alimenta un pezzo per volta.

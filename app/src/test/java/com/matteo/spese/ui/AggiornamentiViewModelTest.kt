@@ -271,7 +271,7 @@ class AggiornamentiViewModelTest {
         val stato = vm.stato.value
         assertTrue("stato inatteso: $stato", stato is StatoAggiornamenti.Pronto)
         assertTrue((stato as StatoAggiornamenti.Pronto).apk.exists())
-        assertEquals("spese-2.apk", stato.apk.name)
+        assertEquals("piggysave-2.apk", stato.apk.name)
     }
 
     /**
@@ -296,7 +296,7 @@ class AggiornamentiViewModelTest {
             StatoAggiornamenti.Fallito(MotivoFallimento.IMPRONTA),
             vm.stato.value
         )
-        assertFalse(File(cartella.root, "spese-2.apk").exists())
+        assertFalse(File(cartella.root, "piggysave-2.apk").exists())
     }
 
     /**
@@ -328,7 +328,7 @@ class AggiornamentiViewModelTest {
      */
     @Test
     fun `scaricare una versione nuova toglie di mezzo quelle vecchie`() = runTest(dispatcher) {
-        val vecchio = File(cartella.root, "spese-1.apk").apply { writeText("roba vecchia") }
+        val vecchio = File(cartella.root, "piggysave-1.apk").apply { writeText("roba vecchia") }
         val rete = ReteFinta(annuncio = annuncio())
         var memoria = 0L
         val vm = creaVm(rete, { memoria }, { memoria = it })
@@ -339,7 +339,7 @@ class AggiornamentiViewModelTest {
         runCurrent()
 
         assertFalse(vecchio.exists())
-        assertTrue(File(cartella.root, "spese-2.apk").exists())
+        assertTrue(File(cartella.root, "piggysave-2.apk").exists())
     }
 
     /**

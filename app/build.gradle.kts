@@ -37,7 +37,8 @@ val chiavi = Properties().apply {
  * Finche' e' vuota l'app non ha nessun posto a cui chiedere, e la ricerca
  * aggiornamenti resta invisibile e spenta.
  */
-val URL_AGGIORNAMENTI = ""
+val URL_AGGIORNAMENTI =
+    "https://github.com/JhonnyJJ/PiggySave/releases/latest/download/aggiornamenti.json"
 
 android {
     namespace = "com.matteo.spese"

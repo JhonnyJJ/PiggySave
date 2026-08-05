@@ -22,3 +22,7 @@ keystore.properties
 # estratti conto. Il file resta sul disco, fuori dalla storia di git.
 monefy_backup_*
 *.csv
+
+# Gli appunti su cosa fare dopo: si scrivono per se stessi, non per chi legge
+# il repo. Restano sul disco.
+IDEE.md

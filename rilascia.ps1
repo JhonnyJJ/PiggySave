@@ -55,7 +55,7 @@ if (-not $repo) {
 }
 
 $tag = "v$versionName"
-$nomeApk = "spese-$versionName.apk"
+$nomeApk = "piggysave-$versionName.apk"
 $urlApk = "https://github.com/$repo/releases/download/$tag/$nomeApk"
 
 Write-Host ""

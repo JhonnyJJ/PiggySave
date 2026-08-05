@@ -204,6 +204,6 @@ class AggiornamentiTest {
 
     @Test
     fun `il nome del file scaricato porta con se' la versione`() {
-        assertEquals("spese-7.apk", nomeFileApk(7))
+        assertEquals("piggysave-7.apk", nomeFileApk(7))
     }
 }
