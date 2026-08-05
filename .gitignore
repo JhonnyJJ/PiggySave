@@ -11,3 +11,8 @@ captures/
 *.aab
 *.keystore
 !debug.keystore
+
+# I dati veri non stanno nel repo: esportazioni, backup di altre app,
+# estratti conto. Il file resta sul disco, fuori dalla storia di git.
+monefy_backup_*
+*.csv
