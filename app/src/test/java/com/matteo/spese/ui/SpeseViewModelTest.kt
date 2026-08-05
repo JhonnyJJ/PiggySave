@@ -374,6 +374,114 @@ class SpeseViewModelTest {
         assertEquals(33, quotaPercento(parte = 1, totale = 3))
     }
 
+    // --- l'elenco per categoria ---
+
+    @Test
+    fun `l'elenco per categoria e' in ordine di spesa, dalla piu' grande`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(
+                listOf(
+                    uscita(id = 1, centesimi = 1_000, giorno = giornoDelMese(2), categoria = CASA),
+                    uscita(id = 2, centesimi = 9_000, giorno = giornoDelMese(3), categoria = SVAGO),
+                    uscita(id = 3, centesimi = 5_000, giorno = giornoDelMese(4), categoria = SALUTE)
+                )
+            )
+
+            val gruppi = statoDi(movimenti).gruppiDelPeriodo
+
+            // Non l'ordine delle categorie (quello serve all'anello, per tenere
+            // ferme le fette): qui la domanda e' "in cosa se ne va di piu'".
+            assertEquals(listOf(SVAGO.id, SALUTE.id, CASA.id), gruppi.map { it.chiave })
+            assertEquals(listOf(9_000L, 5_000L, 1_000L), gruppi.map { it.totaleCentesimi })
+        }
+
+    @Test
+    fun `gli accrediti stanno in un gruppo loro, e senza percentuale`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                entrata(id = 1, centesimi = 150_000, giorno = giornoDelMese(1)),
+                uscita(id = 2, centesimi = 9_000, giorno = giornoDelMese(3), categoria = SVAGO)
+            )
+        )
+
+        val gruppi = statoDi(movimenti).gruppiDelPeriodo
+
+        // In cima, perche' sono l'altra cosa: soldi entrati, che in una
+        // classifica di quanto si e' speso non hanno un posto.
+        val accrediti = gruppi.first()
+        assertEquals(CHIAVE_ACCREDITI, accrediti.chiave)
+        assertEquals(150_000L, accrediti.totaleCentesimi)
+        // Una percentuale ci sarebbe solo se fossero una parte delle uscite.
+        assertNull(accrediti.percentuale)
+    }
+
+    @Test
+    fun `le uscite senza categoria hanno un gruppo loro`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                Movimento(
+                    id = 1,
+                    importoCentesimi = 3_000,
+                    tipo = Tipo.USCITA,
+                    categoriaId = null,
+                    data = millisDi(giornoDelMese(2))
+                )
+            )
+        )
+
+        val gruppi = statoDi(movimenti).gruppiDelPeriodo
+
+        // Nell'anello non hanno una fetta, ma qui l'elenco prende il posto della
+        // lista completa: senza un gruppo per loro, quei soldi sparirebbero
+        // dall'unica schermata che li mostrava.
+        assertEquals(CHIAVE_SENZA_CATEGORIA, gruppi.single().chiave)
+        assertNull(gruppi.single().categoria)
+        assertEquals(3_000L, gruppi.single().totaleCentesimi)
+    }
+
+    @Test
+    fun `un gruppo contiene solo le operazioni del periodo che mostra`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                uscita(id = 1, centesimi = 2_000, giorno = giornoDelMese(1), categoria = CASA),
+                uscita(
+                    id = 2,
+                    centesimi = 8_000,
+                    giorno = giornoDelMesePrecedente(15),
+                    categoria = CASA
+                )
+            )
+        )
+
+        val gruppo = statoDi(movimenti).gruppiDelPeriodo.single()
+
+        // E' l'invariante che tiene in piedi la tendina: il numero scritto in
+        // testa e le righe che si aprono sotto sono la stessa cosa. Se le righe
+        // arrivassero da tutto lo storico, aprendo "Casa" si vedrebbero 10.000
+        // sotto un'intestazione che dice 2.000.
+        assertEquals(2_000L, gruppo.totaleCentesimi)
+        assertEquals(listOf(1L), gruppo.voci.map { it.movimento.id })
+        assertEquals(
+            gruppo.totaleCentesimi,
+            gruppo.voci.sumOf { it.movimento.importoCentesimi }
+        )
+    }
+
+    @Test
+    fun `dentro un gruppo le operazioni sono dalla piu' recente`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                uscita(id = 1, centesimi = 1_000, giorno = giornoDelMese(2), categoria = CASA),
+                uscita(id = 2, centesimi = 1_000, giorno = giornoDelMese(9), categoria = CASA),
+                uscita(id = 3, centesimi = 1_000, giorno = giornoDelMese(5), categoria = CASA)
+            )
+        )
+
+        val gruppo = statoDi(movimenti).gruppiDelPeriodo.single()
+
+        assertEquals(listOf(2L, 3L, 1L), gruppo.voci.map { it.movimento.id })
+    }
+
     // --- scritture ---
 
     @Test

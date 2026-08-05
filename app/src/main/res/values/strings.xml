@@ -78,6 +78,26 @@
     <string name="periodo_senza_operazioni">Niente di registrato</string>
     <string name="vuoto_messaggio">Tocca l\'icona di una categoria qui sopra, oppure i pulsanti in basso.</string>
     <string name="senza_categoria">Senza categoria</string>
+
+    <!-- Il pannello ha due modi di mostrare le stesse operazioni: raggruppate
+         per categoria (di partenza) o in ordine di tempo. Non sono testi
+         visibili: sono quello che legge il lettore di schermo sul pulsante in
+         alto a sinistra, e dicono cosa succede toccandolo, non dove si è. -->
+    <string name="azione_mostra_categorie">Mostra per categoria</string>
+    <string name="azione_mostra_storico">Mostra lo storico</string>
+    <!-- Gli accrediti non hanno una categoria: nell'elenco per categoria stanno
+         insieme, in un gruppo loro. -->
+    <string name="gruppo_accrediti">Accrediti</string>
+    <!-- Cosa fa toccare la riga di un gruppo. Un lettore di schermo li legge
+         attaccati all'azione ("Casa, apri"), non da soli. -->
+    <string name="azione_apri_gruppo">Apri</string>
+    <string name="azione_chiudi_gruppo">Chiudi</string>
+    <!-- Quante operazioni ci sono nel gruppo, nel cerchietto accanto al nome.
+         È solo un numero, ma passa da qui lo stesso: le cifre non si scrivono
+         uguali in tutte le lingue. Il lettore di schermo legge invece la forma
+         estesa (plurals/operazioni_nella_categoria), perché "1" da solo, dopo
+         il nome della categoria, non si capirebbe. -->
+    <string name="conteggio_operazioni">%1$d</string>
     <!-- %1$s = l'importo gia' formattato. Il segno lo mette il segnaposto,
          cosi' non si concatenano stringhe nel codice. -->
     <string name="importo_accredito">+ %1$s</string>

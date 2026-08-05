@@ -69,6 +69,48 @@ data class GiornoDiMovimenti(
     val nettoCentesimi: Long
 )
 
+/**
+ * Una voce dell'elenco per categoria: il totale in testa, le operazioni dentro.
+ *
+ * Riguarda **solo il periodo mostrato**, ed e' un vincolo, non una scelta di
+ * comodo: il numero in testa e le righe che si aprono sotto devono tornare.
+ * Un gruppo che dicesse "Casa 24,00 €" e aprendosi mostrasse anche le spese di
+ * marzo sarebbe una somma che non fa il suo totale.
+ *
+ * Ci sono anche gli accrediti e le uscite senza categoria, che nell'anello non
+ * hanno una fetta: qui pero' l'elenco prende il posto della lista completa, e
+ * un'operazione che non compare in nessuno dei due modi di guardare sarebbe
+ * un'operazione sparita.
+ */
+data class GruppoCategoria(
+    /**
+     * Che cosa distingue questo gruppo dagli altri: l'id della categoria,
+     * oppure una delle due chiavi finte qui sotto. Serve come `key` della lista
+     * e per ricordare quali tendine sono aperte.
+     */
+    val chiave: Long,
+    /** Null nei due gruppi che una categoria non ce l'hanno. */
+    val categoria: Categoria?,
+    val tipo: Tipo,
+    val totaleCentesimi: Long,
+    /**
+     * Quanto pesa sul totale uscito nel periodo. Null sugli accrediti, dove la
+     * domanda non ha senso: non sono una parte di quello che e' uscito.
+     */
+    val percentuale: Int?,
+    /** Le operazioni del gruppo, dalla piu' recente. */
+    val voci: List<VoceMovimento>
+)
+
+/**
+ * Le chiavi dei due gruppi che non corrispondono a una categoria.
+ *
+ * Negative perche' gli id veri li assegna Room e partono da 1: cosi' non
+ * possono mai accavallarsi, senza bisogno di controllare niente.
+ */
+const val CHIAVE_ACCREDITI = -1L
+const val CHIAVE_SENZA_CATEGORIA = -2L
+
 /** Quanto e' stato speso in una categoria, con la categoria gia' risolta. */
 data class TotaleCategoria(
     val categoria: Categoria,
@@ -133,6 +175,13 @@ data class StatoConto(
      * legenda invece la classifica serve, ed e' li' che si usa usciteDelPeriodo.
      */
     val usciteInOrdine: List<TotaleCategoria> = emptyList(),
+    /**
+     * Le operazioni del periodo raggruppate per categoria, dalla piu' costosa.
+     *
+     * E' l'altra faccia di `giorni`: gli stessi soldi visti per dove sono
+     * andati invece che per quando. Il pannello mostra l'una o l'altra.
+     */
+    val gruppiDelPeriodo: List<GruppoCategoria> = emptyList(),
     /** Categorie in cui nel periodo non e' uscito nulla: non hanno una fetta. */
     val categorieSenzaUscite: List<Categoria> = emptyList(),
     val totaleUscitePeriodo: Long = 0,
@@ -267,23 +316,35 @@ class SpeseViewModel(
         val totaliPerCategoria = vistaCorrente.uscite
         val conUscite = totaliPerCategoria.mapTo(mutableSetOf()) { it.categoria.id }
 
+        // Da un movimento alla riga pronta da mostrare. Sta in una variabile
+        // perche' serve a tutt'e due gli elenchi (per giorno e per categoria) e
+        // deve dare esattamente la stessa cosa: sono le stesse operazioni
+        // guardate da due parti, non due liste diverse.
+        val voceDi: (Movimento) -> VoceMovimento = { movimento ->
+            VoceMovimento(
+                movimento = movimento,
+                categoria = movimento.categoriaId?.let { categoriaPerId[it] },
+                ricorrenza = movimento.ricorrenzaId?.let { ricorrenzaPerId[it] }
+            )
+        }
+
         return StatoConto(
             saldoCentesimi = movimenti.sumOf { it.conSegno() },
             giorni = perGiorno.map { (giorno, delGiorno) ->
                 GiornoDiMovimenti(
                     giorno = giorno,
-                    voci = delGiorno.map { movimento ->
-                        VoceMovimento(
-                            movimento = movimento,
-                            categoria = movimento.categoriaId?.let { categoriaPerId[it] },
-                            ricorrenza = movimento.ricorrenzaId?.let { ricorrenzaPerId[it] }
-                        )
-                    },
+                    voci = delGiorno.map(voceDi),
                     nettoCentesimi = delGiorno.sumOf { it.conSegno() }
                 )
             },
             usciteDelPeriodo = totaliPerCategoria.sortedByDescending { it.totaleCentesimi },
             usciteInOrdine = vistaCorrente.uscite,
+            gruppiDelPeriodo = gruppiDi(
+                delPeriodo = movimentiDelPeriodo(perGiorno, periodo, riferimento),
+                categoriaPerId = categoriaPerId,
+                voceDi = voceDi,
+                totaleUscite = vistaCorrente.totaleUscite
+            ),
             categorieSenzaUscite = categorie.filterNot { it.id in conUscite },
             totaleUscitePeriodo = vistaCorrente.totaleUscite,
             totaleAccreditiPeriodo = vistaCorrente.totaleAccrediti,
@@ -310,10 +371,7 @@ class SpeseViewModel(
         riferimento: LocalDate,
         scostamento: Int
     ): VistaPeriodo {
-        val delPeriodo = perGiorno
-            .filterKeys { periodo.contiene(it, riferimento) }
-            .values
-            .flatten()
+        val delPeriodo = movimentiDelPeriodo(perGiorno, periodo, riferimento)
 
         val uscite = delPeriodo.filter { it.tipo == Tipo.USCITA }
 
@@ -348,6 +406,83 @@ class SpeseViewModel(
                 .filter { it.tipo == Tipo.ENTRATA }
                 .sumOf { it.importoCentesimi }
         )
+    }
+
+    /**
+     * I movimenti che cadono nel periodo, dal piu' recente.
+     *
+     * Una funzione sola e non due filtri uguali scritti in due posti: i totali
+     * dell'anello e le righe della tendina devono rispondere alla stessa
+     * domanda, altrimenti aprendo un gruppo si vedrebbero righe che nel totale
+     * in testa non ci sono.
+     *
+     * L'ordine e' quello che arriva dal DAO (data DESC, id DESC): groupBy
+     * conserva l'ordine di arrivo, e flatten quello dei gruppi.
+     */
+    private fun movimentiDelPeriodo(
+        perGiorno: Map<LocalDate, List<Movimento>>,
+        periodo: Periodo,
+        riferimento: LocalDate
+    ): List<Movimento> =
+        perGiorno
+            .filterKeys { periodo.contiene(it, riferimento) }
+            .values
+            .flatten()
+
+    /**
+     * Le operazioni del periodo raggruppate per dove sono andate.
+     *
+     * L'ordine e' quello che serve a rispondere a "in cosa se ne va di piu'":
+     * gli accrediti in cima, perche' sono l'altra cosa (soldi entrati, non
+     * spesi, e non hanno una classifica), poi le uscite dalla piu' cara alla
+     * piu' piccola.
+     *
+     * Le uscite senza categoria stanno nella stessa classifica delle altre, e
+     * non in fondo: sono spese come tutte, e nasconderle in coda vorrebbe dire
+     * far sparire dall'occhio proprio quelle a cui manca qualcosa.
+     */
+    private fun gruppiDi(
+        delPeriodo: List<Movimento>,
+        categoriaPerId: Map<Long, Categoria>,
+        voceDi: (Movimento) -> VoceMovimento,
+        totaleUscite: Long
+    ): List<GruppoCategoria> {
+        val (entrate, uscite) = delPeriodo.partition { it.tipo == Tipo.ENTRATA }
+
+        val gruppiUscite = uscite
+            // La chiave e' la categoria gia' risolta e non il suo id: una
+            // categoria eliminata lascia l'id valorizzato ma non trova piu'
+            // niente, e va nello stesso gruppo di chi la categoria non l'ha mai
+            // avuta, che e' quello che l'utente vede ("Senza categoria").
+            .groupBy { movimento -> movimento.categoriaId?.let { categoriaPerId[it] } }
+            .map { (categoria, suoi) ->
+                val totale = suoi.sumOf { it.importoCentesimi }
+                GruppoCategoria(
+                    chiave = categoria?.id ?: CHIAVE_SENZA_CATEGORIA,
+                    categoria = categoria,
+                    tipo = Tipo.USCITA,
+                    totaleCentesimi = totale,
+                    percentuale = quotaPercento(totale, totaleUscite),
+                    voci = suoi.map(voceDi)
+                )
+            }
+            .sortedByDescending { it.totaleCentesimi }
+
+        return buildList {
+            if (entrate.isNotEmpty()) {
+                add(
+                    GruppoCategoria(
+                        chiave = CHIAVE_ACCREDITI,
+                        categoria = null,
+                        tipo = Tipo.ENTRATA,
+                        totaleCentesimi = entrate.sumOf { it.importoCentesimi },
+                        percentuale = null,
+                        voci = entrate.map(voceDi)
+                    )
+                )
+            }
+            addAll(gruppiUscite)
+        }
     }
 
     /** L'importo salvato e' sempre positivo: il verso lo da' il tipo. */

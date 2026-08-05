@@ -1,6 +1,8 @@
 package com.matteo.spese.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -30,11 +33,14 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
@@ -64,23 +70,31 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -90,6 +104,7 @@ import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.Periodo
 import com.matteo.spese.data.Tipo
 import com.matteo.spese.data.formattaEuro
+import com.matteo.spese.data.giornoLocale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -97,6 +112,15 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val formatoGiorno = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ITALY)
+
+/**
+ * La data nelle righe della tendina: "3 ago".
+ *
+ * Il mese abbreviato e senza anno perche' quelle righe stanno tutte dentro il
+ * periodo mostrato, che ha gia' il suo nome scritto sopra il cerchio: ripetere
+ * "2026" su ogni riga occuperebbe lo spazio della nota.
+ */
+private val formatoGiornoCorto = DateTimeFormatter.ofPattern("d MMM", Locale.ITALY)
 
 /**
  * Quanto resta a schermo il messaggio di eliminazione, in millisecondi.
@@ -119,11 +143,17 @@ private const val DURATA_MESSAGGIO = 4_000L
  * pannello serviva a guadagnare.
  *
  * Il "quasi" e' voluto: sotto il saldo si intravede il bordo arrotondato della
- * prima scheda, e quel bordo dice "qui sotto c'e' altro". A 116.dp invece
- * spuntava anche la prima riga di testo tagliata a meta', che non si legge come
- * un invito ma come un difetto.
+ * prima scheda, e quel bordo dice "qui sotto c'e' altro". Piu' spazio di cosi'
+ * farebbe spuntare anche la prima riga di testo tagliata a meta', che non si
+ * legge come un invito ma come un difetto.
+ *
+ * Era 104.dp finche' la riga del saldo era di solo testo. Da quando ha a
+ * sinistra il pulsante che cambia elenco, la riga e' alta quanto l'area
+ * toccabile di quel pulsante (48dp, il minimo per essere presa col dito), e con
+ * il vecchio valore il pulsante restava mezzo nascosto sotto il bordo — cioe'
+ * proprio lo switch che deve essere raggiungibile senza aprire niente.
  */
-private val ALTEZZA_LINGUETTA = 104.dp
+private val ALTEZZA_LINGUETTA = 116.dp
 
 /** L'altezza della TopAppBar di Material 3: serve per non farcisi coprire. */
 private val ALTEZZA_BARRA = 64.dp
@@ -173,6 +203,13 @@ fun SpeseScreen(
     var idInModifica by rememberSaveable { mutableStateOf<Long?>(null) }
     var idInDettaglio by rememberSaveable { mutableStateOf<Long?>(null) }
     var selettorePeriodo by rememberSaveable { mutableStateOf(false) }
+
+    // Come sono raggruppate le operazioni nel pannello. Parte per categoria
+    // perche' e' la domanda che ci si fa aprendo l'app — "in cosa se ne vanno"
+    // — mentre l'ordine di tempo serve dopo, per ritrovare una riga precisa.
+    // E' una scelta di presentazione e sta qui, non nel ViewModel: non cambia
+    // nessun dato, e a schermo chiuso non c'e' niente da ricordare.
+    var perCategoria by rememberSaveable { mutableStateOf(true) }
 
     val voceCon: (Long?) -> VoceMovimento? = { id ->
         if (id == null) null
@@ -313,6 +350,8 @@ fun SpeseScreen(
             PannelloNumeri(
                 stato = stato,
                 altezza = altezzaPannello,
+                perCategoria = perCategoria,
+                onCambiaVista = { perCategoria = !perCategoria },
                 onElimina = eliminaConAnnulla,
                 onModifica = { idInModifica = it.movimento.id },
                 onDettaglio = { idInDettaglio = it.movimento.id }
@@ -750,10 +789,24 @@ internal fun titoloLegendaDi(periodo: Periodo): Int = when (periodo) {
 private fun PannelloNumeri(
     stato: StatoConto,
     altezza: Dp,
+    perCategoria: Boolean,
+    onCambiaVista: () -> Unit,
     onElimina: (VoceMovimento) -> Unit,
     onModifica: (VoceMovimento) -> Unit,
     onDettaglio: (VoceMovimento) -> Unit
 ) {
+    // Quali tendine sono aperte, per chiave di gruppo.
+    //
+    // Il saver e' scritto a mano perche' rememberSaveable sa cavarsela da solo
+    // solo con i tipi che stanno in un Bundle, e una lista osservabile non e'
+    // fra quelli: senza, ruotando lo schermo si richiuderebbe tutto.
+    val aperte = rememberSaveable(
+        saver = listSaver<SnapshotStateList<Long>, Long>(
+            save = { it.toList() },
+            restore = { it.toMutableStateList() }
+        )
+    ) { mutableStateListOf<Long>() }
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -766,13 +819,35 @@ private fun PannelloNumeri(
             Modifier
                 .fillMaxWidth()
                 .padding(bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            // Lo switch fra i due elenchi sta qui e non sopra la lista: e'
+            // l'unica riga che si vede anche a pannello chiuso, quindi si
+            // raggiunge senza prima tirare su niente.
+            //
+            // L'offset recupera lo spazio che l'IconButton si tiene attorno al
+            // disegno (48dp di area toccabile per un'icona da 24): senza,
+            // l'icona risulterebbe rientrata rispetto alle schede sotto, che
+            // sono allineate al bordo del pannello.
+            IconButton(
+                onClick = onCambiaVista,
+                modifier = Modifier.offset(x = (-12).dp)
+            ) {
+                Icon(
+                    // L'icona e' quella della vista in cui si va, non di quella
+                    // in cui si e': un pulsante dice cosa fa.
+                    if (perCategoria) Icons.AutoMirrored.Filled.List else Icons.Default.Category,
+                    contentDescription = stringResource(
+                        if (perCategoria) R.string.azione_mostra_storico
+                        else R.string.azione_mostra_categorie
+                    )
+                )
+            }
             Text(
                 stringResource(R.string.saldo_attuale),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
             )
             Text(
                 stato.saldoCentesimi.formattaEuro(),
@@ -804,7 +879,34 @@ private fun PannelloNumeri(
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (stato.giorni.isEmpty()) {
+            if (perCategoria) {
+                // Qui il vuoto e' quello del PERIODO, non di tutta l'app: si
+                // puo' avere un anno pieno di operazioni e un "oggi" senza
+                // niente, e in quel caso e' giusto dirlo.
+                if (stato.gruppiDelPeriodo.isEmpty()) {
+                    item(key = "vuoto") { MessaggioVuoto() }
+                } else {
+                    item(key = "totale") {
+                        IntestazioneUscite(
+                            totaleCentesimi = stato.totaleUscitePeriodo,
+                            titolo = titoloLegendaDi(stato.periodo)
+                        )
+                    }
+
+                    items(stato.gruppiDelPeriodo, key = { it.chiave }) { gruppo ->
+                        SchedaGruppo(
+                            gruppo = gruppo,
+                            aperto = gruppo.chiave in aperte,
+                            oggi = stato.oggi,
+                            onApri = {
+                                if (gruppo.chiave in aperte) aperte.remove(gruppo.chiave)
+                                else aperte.add(gruppo.chiave)
+                            },
+                            onVoce = onDettaglio
+                        )
+                    }
+                }
+            } else if (stato.giorni.isEmpty()) {
                 item(key = "vuoto") { MessaggioVuoto() }
             } else {
                 if (stato.usciteDelPeriodo.isNotEmpty()) {
@@ -967,6 +1069,275 @@ private fun LegendaUscite(
                 }
             }
         }
+    }
+}
+
+/**
+ * Quanto e' uscito nel periodo, sopra l'elenco per categoria.
+ *
+ * E' la stessa riga che nella vista per giorni fa da titolo alla legenda, qui
+ * senza scheda attorno: sotto ci sono gia' le schede dei gruppi, e una scheda
+ * dentro l'altra sembrerebbe che il totale appartenga alla prima categoria.
+ *
+ * Dice "addebiti" e non "totale" perche' e' quello che conta: gli accrediti
+ * hanno un gruppo loro, e sommare le due cose non direbbe niente di utile.
+ */
+@Composable
+private fun IntestazioneUscite(totaleCentesimi: Long, titolo: Int) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            stringResource(titolo),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            totaleCentesimi.formattaEuro(),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+/**
+ * Un gruppo dell'elenco per categoria: la riga con il totale, e la tendina.
+ *
+ * Le operazioni non si vedono finche' non si tocca. E' il punto della vista:
+ * chiuse, le categorie stanno tutte in una schermata e si leggono come una
+ * classifica; aperte una alla volta, si vede da dove viene quel totale.
+ *
+ * Qui le righe non si trascinano per eliminare come nello storico: toccandone
+ * una si apre il dettaglio, che ha i suoi pulsanti. Uno swipe dentro una
+ * tendina che a sua volta sta in una lista che scorre sarebbe un gesto in piu'
+ * su un bersaglio piu' piccolo, e l'eliminazione per sbaglio si paga.
+ */
+@Composable
+private fun SchedaGruppo(
+    gruppo: GruppoCategoria,
+    aperto: Boolean,
+    oggi: LocalDate,
+    onApri: () -> Unit,
+    onVoce: (VoceMovimento) -> Unit
+) {
+    val entrata = gruppo.tipo == Tipo.ENTRATA
+
+    // Gli accrediti e le uscite orfane non hanno un colore dell'utente: si
+    // prendono quelli del tema, gli stessi che usa la riga dello storico.
+    val colore = gruppo.categoria?.coloreSu(sfondoScuro())
+        ?: if (entrata) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onSurfaceVariant
+
+    val nome = gruppo.categoria?.nome ?: stringResource(
+        if (entrata) R.string.gruppo_accrediti else R.string.senza_categoria
+    )
+
+    // La freccia gira invece di essere sostituita da un'altra: e' lo stesso
+    // oggetto che si muove, e il movimento dice da solo che la riga si e'
+    // aperta, senza che si debba riconoscere un disegno nuovo.
+    val giro by animateFloatAsState(if (aperto) 180f else 0f, label = "freccia")
+
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+        Column {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        // Un lettore di schermo legge questa etichetta attaccata
+                        // al contenuto della riga: "Casa, apri".
+                        onClickLabel = stringResource(
+                            if (aperto) R.string.azione_chiudi_gruppo
+                            else R.string.azione_apri_gruppo
+                        ),
+                        onClick = onApri
+                    )
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(giro)
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(colore.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (entrata) Icons.Default.Add
+                        else iconaDi(gruppo.categoria?.icona ?: ""),
+                        contentDescription = null,
+                        tint = colore,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    nome,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.width(8.dp))
+                Conteggio(gruppo.voci.size)
+                Spacer(Modifier.weight(1f))
+
+                // La percentuale c'e' solo sulle uscite: un accredito non e'
+                // una parte di quello che si e' speso.
+                gruppo.percentuale?.let { quota ->
+                    Text(
+                        quotaScritta(quota),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 10.dp)
+                    )
+                }
+                Text(
+                    stringResource(
+                        if (entrata) R.string.importo_accredito else R.string.importo_addebito,
+                        gruppo.totaleCentesimi.formattaEuro()
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (entrata) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
+                )
+            }
+
+            // La tendina si apre e si chiude scorrendo: senza animazione le
+            // righe comparirebbero di colpo e la lista sotto salterebbe giu'
+            // senza che si capisca da dove sono uscite.
+            AnimatedVisibility(visible = aperto) {
+                Column(Modifier.padding(bottom = 6.dp)) {
+                    gruppo.voci.forEach { voce ->
+                        RigaOperazioneBreve(
+                            voce = voce,
+                            colore = colore,
+                            oggi = oggi,
+                            onClick = { onVoce(voce) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Quante operazioni ci sono nel gruppo.
+ *
+ * Non e' un Badge di Material: quello si colora di errore, e un pallino rosso
+ * accanto a una categoria si legge come un avviso invece che come un conteggio.
+ */
+@Composable
+private fun Conteggio(quante: Int) {
+    // Il numero da solo verrebbe letto attaccato al nome — "Casa 3" — e
+    // sembrerebbe parte del nome. A voce va detto per esteso.
+    val descrizione = pluralStringResource(
+        R.plurals.operazioni_nella_categoria, quante, quante
+    )
+
+    Box(
+        Modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .padding(horizontal = 7.dp, vertical = 1.dp)
+            .semantics(mergeDescendants = true) { contentDescription = descrizione },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            stringResource(R.string.conteggio_operazioni, quante),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer
+        )
+    }
+}
+
+/**
+ * Una riga dentro la tendina: quanto, la nota e quando.
+ *
+ * E' volutamente piu' scarna della riga dello storico: qui la categoria e'
+ * gia' scritta nell'intestazione del gruppo, e ripeterla su ogni riga
+ * riempirebbe lo schermo con la stessa parola.
+ */
+@Composable
+private fun RigaOperazioneBreve(
+    voce: VoceMovimento,
+    colore: Color,
+    oggi: LocalDate,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 56.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Il pallino non e' decorazione: e' quello che tiene insieme la riga e
+        // il gruppo a cui appartiene, adesso che il nome della categoria non
+        // c'e' piu'.
+        Box(
+            Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(colore)
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            voce.movimento.importoCentesimi.formattaEuro(),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium
+        )
+        if (voce.movimento.nota.isNotBlank()) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                voce.movimento.nota,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Una nota lunga deve cedere lei: la data che sta dopo e' corta
+                // e non ha altro posto dove andare.
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            quandoBreve(voce.movimento.data, oggi),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * La data di una riga della tendina, corta: "Oggi", "Ieri", "3 ago".
+ *
+ * Il giorno arriva da `oggi` dello stato e non da LocalDate.now(): dentro un
+ * composable l'orologio non si legge (regola 3), o le etichette resterebbero
+ * ferme a ieri finche' non si tocca qualcosa.
+ */
+@Composable
+private fun quandoBreve(millis: Long, oggi: LocalDate): String {
+    val giorno = millis.giornoLocale()
+    return when (giorno) {
+        oggi -> stringResource(R.string.giorno_oggi)
+        oggi.minusDays(1) -> stringResource(R.string.giorno_ieri)
+        else -> giorno.format(formatoGiornoCorto)
     }
 }
 

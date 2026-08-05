@@ -768,9 +768,75 @@ zero col meno davanti.
 
 ---
 
+## Sessione del 5 agosto 2026 — il pannello per categoria
+
+Il pannello mostrava una cosa sola: le operazioni in ordine di tempo. Ma la
+domanda che ci si fa aprendo l'app non è «cos'ho fatto martedì», è **«in cosa
+se ne vanno»** — e a quella l'elenco per giorni risponde solo se uno se li somma
+in testa. Adesso il pannello ha due elenchi e uno switch in alto a sinistra: per
+categoria (quello di partenza) e lo storico di prima, invariato.
+
+Ogni categoria è una riga con il suo totale, la sua quota e quante operazioni
+sono; toccandola si apre la tendina con le righe vere — importo, nota, «Oggi» /
+«Ieri» / «3 ago».
+
+### L'invariante che tiene in piedi la tendina
+
+I gruppi guardano **solo il periodo mostrato**, e non è una comodità: il numero
+scritto in testa e le righe che si aprono sotto devono tornare. Un gruppo che
+dicesse «Casa 24,00 €» e aprendosi mostrasse anche le spese di marzo sarebbe una
+somma che non fa il suo totale — e nessuno lo verificherebbe a occhio, ci si
+fida. C'è un test apposta (`un gruppo contiene solo le operazioni del periodo
+che mostra`) che confronta il totale con la somma delle sue voci.
+
+Da qui una differenza fra i due elenchi che vale la pena sapere: **lo storico
+resta completo** (il filtro del periodo non lo tocca, per la ragione già scritta
+in `cambiaPeriodo`), l'elenco per categoria no. Sono due domande diverse:
+«quanto ho speso in questo mese e dove» contro «ritrovami quella riga».
+
+### I due gruppi che nell'anello non esistono
+
+Sull'anello gli accrediti e le uscite senza categoria non hanno una fetta: il
+primo perché non è una spesa, le seconde perché non saprebbero che colore avere.
+Nell'elenco per categoria invece **devono esserci lo stesso**, perché lì
+l'elenco prende il posto della lista completa, e un'operazione che non compare
+in nessuno dei due modi di guardare è un'operazione sparita. Hanno due chiavi
+finte e negative (`CHIAVE_ACCREDITI`, `CHIAVE_SENZA_CATEGORIA`): gli id veri li
+assegna Room e partono da 1, quindi non possono accavallarsi senza controlli.
+
+Gli accrediti stanno in cima e non hanno percentuale — non sono una parte di
+quello che è uscito. Le uscite senza categoria invece stanno nella classifica
+con tutte le altre, e non in fondo: nasconderle in coda vorrebbe dire togliere
+dall'occhio proprio quelle a cui manca qualcosa.
+
+### La linguetta è cresciuta di 12dp, e non per estetica
+
+Lo switch sta nella riga del saldo, cioè **l'unica riga che si vede a pannello
+chiuso**: così si cambia elenco senza prima tirare su niente. Ma un pulsante
+vuole 48dp di area toccabile, e con `ALTEZZA_LINGUETTA` a 104 restava mezzo
+nascosto sotto il bordo. Ora è 116, misurata sull'emulatore a pannello chiuso.
+
+L'offset di −12dp sull'`IconButton` recupera lo spazio che Material si tiene
+attorno al disegno: senza, l'icona risultava rientrata rispetto alle schede
+sotto, che sono allineate al bordo del pannello.
+
+### Quali tendine sono aperte non lo sa il ViewModel
+
+È stato di presentazione, non un dato: sta nella schermata. Ma `rememberSaveable`
+sa cavarsela da solo solo con i tipi che entrano in un Bundle, e una lista
+osservabile non è fra quelli — serve un `listSaver` scritto a mano, altrimenti
+ruotando lo schermo si richiude tutto.
+
+*Provato sull'emulatore, non solo compilato:* tendina aperta e richiusa, switch
+avanti e indietro, tema scuro (i colori delle categorie si adattano, i pallini
+si vedono), e un'eliminazione fatta **da dentro un gruppo** — conteggio,
+percentuali, totale e saldo si sono aggiornati tutti insieme.
+
+---
+
 ## Dove siamo adesso
 
-L'app compila, **117 test verdi** (`.\gradlew test`), nessun crash nel logcat,
+L'app compila, **205 test verdi** (`.\gradlew test`), nessun crash nel logcat,
 installata e funzionante sull'emulatore.
 
 Quattro schermate: la principale (anello grande con le icone attorno, addebiti e
@@ -793,6 +859,9 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 - Creare operazioni ricorrenti (settimanali, mensili, annuali) che si registrano
   da sole alla scadenza; sospenderle e riattivarle senza perderle
 - Tirare su il pannello per vedere saldo, ripartizione per categoria ed elenco
+- Guardare le operazioni raggruppate per categoria, dalla più cara alla più
+  piccola, e aprire la tendina di una per vedere da dove viene quel totale;
+  con lo switch in alto a sinistra si torna allo storico in ordine di tempo
 - Modificare un'operazione già registrata: scorrendo la riga a destra, oppure
   toccandola e scegliendo Modifica
 - Toccare una riga per vedere data per esteso, nota e, se è nata da una
