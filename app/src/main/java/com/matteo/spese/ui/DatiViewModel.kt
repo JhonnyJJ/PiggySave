@@ -8,22 +8,15 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.withTransaction
 import com.matteo.spese.data.AppDatabase
 import com.matteo.spese.data.CategoriaDao
-import com.matteo.spese.data.EsitoBackup
 import com.matteo.spese.data.EsitoImportazione
 import com.matteo.spese.data.EsitoMonefy
 import com.matteo.spese.data.InTransazione
 import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.RicorrenzaDao
-import com.matteo.spese.data.aCategoria
-import com.matteo.spese.data.aMovimento
-import com.matteo.spese.data.aRicorrenza
 import com.matteo.spese.data.categorieDiPartenza
-import com.matteo.spese.data.creaBackup
 import com.matteo.spese.data.esportaCsv
 import com.matteo.spese.data.importaCsv
 import com.matteo.spese.data.importaOperazioni
-import com.matteo.spese.data.leggiBackup
-import com.matteo.spese.data.scrivi
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,10 +37,8 @@ sealed interface EsitoDati {
     data object InCorso : EsitoDati
     data class Esportato(val quante: Int) : EsitoDati
     data class Importato(val esito: EsitoImportazione) : EsitoDati
-    data class Ripristinato(val movimenti: Int, val categorie: Int, val ricorrenze: Int) : EsitoDati
     data class Svuotato(val quante: Int) : EsitoDati
     data object FileNonValido : EsitoDati
-    data class VersioneTroppoNuova(val versione: Int) : EsitoDati
     data class Fallito(val messaggio: String) : EsitoDati
 }
 
@@ -94,9 +85,9 @@ class DatiViewModel(
     }
 
     /**
-     * Il nome proposto al selettore. Con la data dentro, perche' di backup se ne
-     * fanno tanti e "backup.json" diventa "backup(3).json" senza dire quale sia
-     * il piu' recente.
+     * Il nome proposto al selettore. Con la data dentro, perche' di
+     * esportazioni se ne fanno tante e "piggysave.csv" diventa
+     * "piggysave(3).csv" senza dire quale sia la piu' recente.
      */
     fun nomeFile(estensione: String, oggi: java.time.LocalDate): String =
         "piggysave-$oggi.$estensione"
@@ -105,14 +96,6 @@ class DatiViewModel(
         val movimenti = movimentoDao.osservaTutti().first()
         val categorie = categoriaDao.osservaTutte().first()
         scrivi(esportaCsv(movimenti, categorie))
-        EsitoDati.Esportato(movimenti.size)
-    }
-
-    fun salvaBackup(scrivi: suspend (String) -> Unit, adesso: Long) = lavora {
-        val movimenti = movimentoDao.osservaTutti().first()
-        val categorie = categoriaDao.osservaTutte().first()
-        val ricorrenze = ricorrenzaDao.osservaTutte().first()
-        scrivi(creaBackup(categorie, movimenti, ricorrenze, adesso).scrivi())
         EsitoDati.Esportato(movimenti.size)
     }
 
@@ -215,9 +198,9 @@ class DatiViewModel(
         val ricorrenze = ricorrenzaDao.osservaTutte().first()
         val categorie = categoriaDao.osservaTutte().first()
 
-        // In transazione come il ripristino: fermarsi a meta' lascerebbe un
-        // archivio a pezzi, per giunta senza categorie, e senza modo di sapere
-        // quale meta' e' sopravvissuta.
+        // Tutto in una transazione: fermarsi a meta' lascerebbe un archivio a
+        // pezzi, per giunta senza categorie, e senza modo di sapere quale
+        // meta' e' sopravvissuta.
         inTransazione {
             // I movimenti per primi: puntano alle categorie. Toglierli dopo
             // funzionerebbe lo stesso (ON DELETE SET NULL), ma passerebbe per
@@ -230,40 +213,6 @@ class DatiViewModel(
         azzeraSaldoIniziale()
 
         EsitoDati.Svuotato(movimenti.size)
-    }
-
-    /**
-     * Ripristina un backup: **sostituisce tutto**.
-     *
-     * E' l'unica operazione dell'app che cancella dati senza che l'utente li
-     * abbia scelti uno per uno, e per questo la schermata la fa confermare
-     * prima. Sostituire e non fondere e' la scelta giusta per un ripristino:
-     * "rimetti le cose come stavano" non vuol dire "aggiungi le cose di allora
-     * a quelle di adesso", e con gli id delle categorie conservati una fusione
-     * finirebbe per attaccare operazioni vecchie a categorie nuove.
-     */
-    fun ripristinaBackup(leggi: suspend () -> String) = lavora {
-        when (val letto = leggiBackup(leggi())) {
-            is EsitoBackup.NonEUnBackup -> EsitoDati.FileNonValido
-            is EsitoBackup.VersioneTroppoNuova -> EsitoDati.VersioneTroppoNuova(letto.versione)
-            is EsitoBackup.Letto -> {
-                val b = letto.backup
-                inTransazione {
-                    // Prima si svuota, poi si riempie, tutto dentro la stessa
-                    // transazione: se il processo morisse in mezzo, l'utente si
-                    // ritroverebbe senza i dati vecchi e senza i nuovi.
-                    movimentoDao.osservaTutti().first().forEach { movimentoDao.elimina(it) }
-                    ricorrenzaDao.osservaTutte().first().forEach { ricorrenzaDao.elimina(it) }
-                    categoriaDao.osservaTutte().first().forEach { categoriaDao.elimina(it) }
-
-                    // Le categorie per prime: le operazioni ci puntano.
-                    b.categorie.forEach { categoriaDao.inserisci(it.aCategoria()) }
-                    b.ricorrenze.forEach { ricorrenzaDao.inserisci(it.aRicorrenza()) }
-                    b.movimenti.forEach { movimentoDao.inserisci(it.aMovimento()) }
-                }
-                EsitoDati.Ripristinato(b.movimenti.size, b.categorie.size, b.ricorrenze.size)
-            }
-        }
     }
 
     /**

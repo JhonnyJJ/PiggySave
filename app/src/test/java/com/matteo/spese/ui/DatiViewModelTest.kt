@@ -33,7 +33,7 @@ import java.time.LocalDate
  * Sono provabili sulla JVM per una ragione sola: DatiViewModel non apre nessun
  * file. Riceve una funzione che legge e una che scrive, e qui gliene passiamo
  * due che lavorano su una variabile. Se si aprisse il file da solo, per provare
- * un ripristino servirebbe un dispositivo acceso con un file dentro.
+ * un import servirebbe un dispositivo acceso con un file dentro.
  *
  * La preoccupazione di quasi tutti i test qui sotto e' una: **un file scelto da
  * un selettore puo' essere qualunque cosa**, e niente di quello che gli si da'
@@ -57,64 +57,6 @@ class DatiViewModelTest {
     // --- portare fuori ---
 
     @Test
-    fun `il backup e il ripristino rimettono le cose com'erano`() = runTest(dispatcher) {
-        val vm = viewModelCon(
-            movimenti = MovimentiFinti(listOf(SPESA_CASA, STIPENDIO)),
-            categorie = CategorieFinte(listOf(CASA, SVAGO)),
-            ricorrenze = RicorrenzeFinte(listOf(AFFITTO))
-        )
-
-        var file = ""
-        vm.salvaBackup(scrivi = { file = it }, adesso = 1_754_000_000_000)
-        runCurrent()
-
-        // Nel frattempo l'utente ha continuato a usare l'app: cancella una
-        // categoria, ne aggiunge un'altra, spende. E' la situazione vera in cui
-        // un ripristino viene chiesto, non un database vuoto.
-        val movimenti = MovimentiFinti(listOf(SPESA_INTRUSA))
-        val categorie = CategorieFinte(listOf(CASA.copy(nome = "Rinominata")))
-        val ricorrenze = RicorrenzeFinte(emptyList())
-        val vmDopo = viewModelCon(movimenti, categorie, ricorrenze)
-
-        vmDopo.ripristinaBackup { file }
-        runCurrent()
-
-        // Sostituisce, non fonde: la spesa di adesso non c'e' piu'. "Rimetti le
-        // cose come stavano" non vuol dire "aggiungi allora ad adesso".
-        assertEquals(
-            listOf(SPESA_CASA, STIPENDIO).map { it.copy(id = 0) },
-            movimenti.righe.value.map { it.copy(id = 0) }
-        )
-        assertEquals(listOf(CASA, SVAGO), categorie.righe.value)
-        assertEquals(listOf(AFFITTO), ricorrenze.righe.value)
-    }
-
-    @Test
-    fun `le operazioni ripristinate puntano ancora alla loro categoria`() = runTest(dispatcher) {
-        val vm = viewModelCon(
-            movimenti = MovimentiFinti(listOf(SPESA_CASA)),
-            categorie = CategorieFinte(listOf(CASA, SVAGO)),
-            ricorrenze = RicorrenzeFinte(emptyList())
-        )
-        var file = ""
-        vm.salvaBackup(scrivi = { file = it }, adesso = 0)
-        runCurrent()
-
-        val movimenti = MovimentiFinti(emptyList())
-        val categorie = CategorieFinte(emptyList())
-        viewModelCon(movimenti, categorie, RicorrenzeFinte(emptyList()))
-            .ripristinaBackup { file }
-        runCurrent()
-
-        // E' il motivo per cui gli id delle categorie si conservano nel backup e
-        // quelli delle operazioni no: se le categorie ne ricevessero di nuovi al
-        // reinserimento, ogni spesa si ritroverebbe attaccata alla categoria
-        // sbagliata, con il colore e l'icona di un'altra.
-        val casa = categorie.righe.value.first { it.nome == "Casa" }
-        assertEquals(casa.id, movimenti.righe.value.single().categoriaId)
-    }
-
-    @Test
     fun `esportare in CSV scrive tutte le operazioni`() = runTest(dispatcher) {
         val vm = viewModelCon(
             movimenti = MovimentiFinti(listOf(SPESA_CASA, STIPENDIO)),
@@ -132,39 +74,6 @@ class DatiViewModelTest {
     }
 
     // --- quello che arriva da fuori ---
-
-    @Test
-    fun `un file che non e' un backup non tocca i dati`() = runTest(dispatcher) {
-        val movimenti = MovimentiFinti(listOf(SPESA_CASA))
-        val vm = viewModelCon(movimenti, CategorieFinte(listOf(CASA)), RicorrenzeFinte(emptyList()))
-
-        vm.ripristinaBackup { "questo e' una fotografia, non un backup" }
-        runCurrent()
-
-        assertEquals(EsitoDati.FileNonValido, vm.esito.value)
-        // Il controllo viene PRIMA di svuotare: un file storto non deve poter
-        // lasciare l'utente senza i dati vecchi e senza i nuovi.
-        assertEquals(listOf(SPESA_CASA), movimenti.righe.value)
-    }
-
-    @Test
-    fun `un backup di una versione futura viene rifiutato e non frainteso`() =
-        runTest(dispatcher) {
-            val movimenti = MovimentiFinti(listOf(SPESA_CASA))
-            val vm = viewModelCon(
-                movimenti,
-                CategorieFinte(listOf(CASA)),
-                RicorrenzeFinte(emptyList())
-            )
-
-            vm.ripristinaBackup {
-                """{"versione":999,"creatoIl":0,"categorie":[],"movimenti":[],"ricorrenze":[]}"""
-            }
-            runCurrent()
-
-            assertEquals(EsitoDati.VersioneTroppoNuova(999), vm.esito.value)
-            assertEquals(listOf(SPESA_CASA), movimenti.righe.value)
-        }
 
     @Test
     fun `un file che non si riesce a leggere diventa un messaggio, non un crash`() =
@@ -205,14 +114,14 @@ class DatiViewModelTest {
     }
 
     @Test
-    fun `il nome proposto porta la data, cosi' due backup non si chiamano uguale`() {
+    fun `il nome proposto porta la data, cosi' due esportazioni non si chiamano uguale`() {
         val vm = viewModelCon(
             MovimentiFinti(emptyList()),
             CategorieFinte(emptyList()),
             RicorrenzeFinte(emptyList())
         )
 
-        assertEquals("piggysave-2026-08-05.json", vm.nomeFile("json", LocalDate.of(2026, 8, 5)))
+        assertEquals("piggysave-2026-08-05.csv", vm.nomeFile("csv", LocalDate.of(2026, 8, 5)))
     }
 
     @Test
@@ -297,8 +206,8 @@ class DatiViewModelTest {
          *
          * Non e' una comodita' del finto: e' esattamente cio' che fa Room, che
          * con autoGenerate scrive nella INSERT un `nullif(?, 0)`. Un finto che
-         * assegnasse sempre un id nuovo farebbe passare un ripristino che sul
-         * telefono attacca le spese alle categorie sbagliate.
+         * assegnasse sempre un id nuovo direbbe di si' a del codice che sul
+         * telefono attaccherebbe le spese alle categorie sbagliate.
          */
         override suspend fun inserisci(categoria: Categoria): Long {
             val id = if (categoria.id != 0L) {
@@ -365,11 +274,6 @@ private val STIPENDIO = Movimento(
     id = 11, importoCentesimi = 150_000, tipo = Tipo.ENTRATA, categoriaId = null,
     nota = "stipendio", data = 1_754_100_000_000, ricorrenzaId = 5
 )
-private val SPESA_INTRUSA = Movimento(
-    id = 99, importoCentesimi = 999, tipo = Tipo.USCITA, categoriaId = 1,
-    nota = "scritta dopo il backup", data = 1_754_200_000_000, ricorrenzaId = null
-)
-
 private val AFFITTO = Ricorrenza(
     id = 5, importoCentesimi = 80_000, tipo = Tipo.USCITA, categoriaId = 1,
     nota = "affitto", frequenza = Frequenza.MENSILE, prossimoGiorno = 20_699, attiva = true

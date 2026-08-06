@@ -16,8 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -55,11 +53,15 @@ import java.time.LocalDate
 /**
  * Portare i dati fuori e riportarli dentro, dalle Impostazioni.
  *
- * Le quattro voci sono due coppie e la scheda le tiene in quest'ordine apposta:
- * sopra quello che si porta via (CSV, backup), sotto quello che si rimette
- * dentro (importa, ripristina). Le due colonne non sono intercambiabili — il
- * CSV esce e rientra fondendosi, il backup esce e rientra **sostituendo** — e
- * il sottotitolo di ogni riga esiste per dirlo prima, non dopo.
+ * La scheda tiene quest'ordine apposta: prima quello che si porta via, poi
+ * quello che si rimette dentro, e in fondo le due voci che si usano una volta
+ * sola o quasi mai (l'arrivo da Monefy, la cancellazione).
+ *
+ * C'e' stato anche un backup completo in JSON, che usciva e rientrava
+ * **sostituendo** tutto. E' stato tolto perche' non serviva a niente che il CSV
+ * non facesse gia': se torna, torna insieme al suo ripristino — un backup che
+ * si scrive e non si rilegge e' peggio di nessun backup, perche' da' una
+ * sicurezza che non c'e'.
  *
  * **Il file non lo apre ne' questo composable ne' il ViewModel.** Qui si apre
  * il selettore di sistema, che restituisce un `Uri`; da quello si ricavano una
@@ -83,13 +85,8 @@ fun SezioneDati(
     // callback dei selettori e delle coroutine non si puo' chiamare (regola 6).
     val erroreFile = stringResource(R.string.dati_file_non_accessibile)
 
-    // Il backup scelto, in attesa di conferma. rememberSaveable e non remember:
-    // un Uri e' Parcelable, e ruotando il telefono con la domanda aperta
-    // altrimenti resterebbe la domanda senza piu' sapere su quale file.
-    var daRipristinare by rememberSaveable { mutableStateOf<Uri?>(null) }
-
-    // Stessa ragione del backup da ripristinare: una domanda che sopravvive
-    // alla rotazione, non un booleano che sparisce portandosi via la domanda.
+    // Una domanda che sopravvive alla rotazione, non un booleano che sparisce
+    // portandosi via la domanda mentre il telefono gira.
     var daSvuotare by rememberSaveable { mutableStateOf(false) }
 
     val esportaCsv = rememberLauncherForActivityResult(
@@ -98,17 +95,6 @@ fun SezioneDati(
         // null = l'utente ha chiuso il selettore senza scegliere. Non e' un
         // errore e non va raccontato: ha gia' visto lui cos'e' successo.
         if (uri != null) vm.salvaCsv { testo -> contesto.scrivi(uri, testo, erroreFile) }
-    }
-
-    val salvaBackup = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument(TIPO_JSON)
-    ) { uri ->
-        if (uri != null) {
-            vm.salvaBackup(
-                scrivi = { testo -> contesto.scrivi(uri, testo, erroreFile) },
-                adesso = System.currentTimeMillis()
-            )
-        }
     }
 
     val importaCsv = rememberLauncherForActivityResult(
@@ -132,16 +118,6 @@ fun SezioneDati(
                 )
             }
         }
-    }
-
-    val scegliBackup = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        // Qui non si ripristina ancora niente: si tiene da parte il file e si
-        // chiede. E' l'unica operazione dell'app che cancella dati che l'utente
-        // non ha scelto uno per uno, e si chiede DOPO aver visto il file, cosi'
-        // la domanda arriva solo a chi e' arrivato davvero fino in fondo.
-        daRipristinare = uri
     }
 
     val messaggio = messaggioDi(esito)
@@ -179,27 +155,11 @@ fun SezioneDati(
                 )
                 HorizontalDivider()
                 VoceImpostazioni(
-                    icona = Icons.Default.Save,
-                    titolo = stringResource(R.string.impostazioni_backup),
-                    sottotitolo = stringResource(R.string.impostazioni_backup_sotto),
-                    abilitata = !inCorso,
-                    onClick = { salvaBackup.launch(vm.nomeFile("json", LocalDate.now())) }
-                )
-                HorizontalDivider()
-                VoceImpostazioni(
                     icona = Icons.Default.FileUpload,
                     titolo = stringResource(R.string.impostazioni_importa_csv),
                     sottotitolo = stringResource(R.string.impostazioni_importa_csv_sotto),
                     abilitata = !inCorso,
                     onClick = { importaCsv.launch(QUALUNQUE_FILE) }
-                )
-                HorizontalDivider()
-                VoceImpostazioni(
-                    icona = Icons.Default.SettingsBackupRestore,
-                    titolo = stringResource(R.string.impostazioni_ripristina),
-                    sottotitolo = stringResource(R.string.impostazioni_ripristina_sotto),
-                    abilitata = !inCorso,
-                    onClick = { scegliBackup.launch(QUALUNQUE_FILE) }
                 )
                 HorizontalDivider()
                 // In fondo perche' e' la voce che si usa una volta sola, il
@@ -277,34 +237,10 @@ fun SezioneDati(
         )
     }
 
-    val backup = daRipristinare
-    if (backup != null) {
-        AlertDialog(
-            onDismissRequest = { daRipristinare = null },
-            title = { Text(stringResource(R.string.ripristino_conferma_titolo)) },
-            text = { Text(stringResource(R.string.ripristino_conferma_messaggio)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        daRipristinare = null
-                        vm.ripristinaBackup { contesto.leggi(backup, erroreFile) }
-                    }
-                ) {
-                    Text(stringResource(R.string.ripristino_conferma_azione))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { daRipristinare = null }) {
-                    Text(stringResource(R.string.azione_annulla))
-                }
-            }
-        )
-    }
 }
 
 /** Il tipo che il selettore propone salvando. */
 private const val TIPO_CSV = "text/csv"
-private const val TIPO_JSON = "application/json"
 
 /**
  * Che file far scegliere aprendo: tutti.
@@ -315,7 +251,7 @@ private const val TIPO_JSON = "application/json"
  * ha scritto e di dove sta, e un filtro fa sparire dal selettore proprio il
  * file che l'utente vede con i suoi occhi nella cartella. Meglio lasciar
  * scegliere qualunque cosa e dirlo dopo se non si legge: e' il motivo per cui
- * `leggiBackup` e `importaCsv` non lanciano mai.
+ * `importaCsv` e `decifraMonefy` non lanciano mai.
  */
 private val QUALUNQUE_FILE = arrayOf("*/*")
 
@@ -323,9 +259,9 @@ private val QUALUNQUE_FILE = arrayOf("*/*")
  * Scrive un testo nel file che il selettore ha restituito.
  *
  * Modalita' **"wt"**, non "w": "w" scrive dall'inizio ma non accorcia il file,
- * quindi riscrivendo sopra un backup piu' lungo resterebbe attaccata in coda la
- * fine di quello vecchio. Il JSON risulterebbe rotto proprio nel file che serve
- * a rimettere le cose a posto, e ce ne si accorgerebbe il giorno in cui serve.
+ * quindi riscrivendo sopra un'esportazione piu' lunga resterebbe attaccata in
+ * coda la fine di quella vecchia. Il CSV finirebbe con delle righe che non
+ * appartengono a nessuno, e nessuno se ne accorgerebbe finche' non lo apre.
  * La "t" sta per truncate.
  */
 private fun Context.scrivi(uri: Uri, testo: String, seNonSiApre: String) {
@@ -469,11 +405,9 @@ private fun messaggioDi(esito: EsitoDati?): String? = when (esito) {
     is EsitoDati.Esportato ->
         pluralStringResource(R.plurals.dati_esportate, esito.quante, esito.quante)
     is EsitoDati.Importato -> riassuntoImport(esito.esito)
-    is EsitoDati.Ripristinato -> stringResource(R.string.dati_ripristinato, esito.movimenti)
     is EsitoDati.Svuotato ->
         pluralStringResource(R.plurals.dati_svuotato, esito.quante, esito.quante)
     EsitoDati.FileNonValido -> stringResource(R.string.dati_non_valido)
-    is EsitoDati.VersioneTroppoNuova -> stringResource(R.string.dati_versione_nuova)
     is EsitoDati.Fallito -> stringResource(R.string.dati_fallito, esito.messaggio)
 }
 
