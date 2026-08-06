@@ -60,6 +60,29 @@
     <!-- Sotto il mezzo punto l'arrotondamento darebbe "0%", che accanto a una
          fetta colorata si legge come un errore invece che come "pochissimo". -->
     <string name="quota_categoria_minima">&lt;1%</string>
+
+    <!-- Il confronto col periodo precedente, sotto il totale degli addebiti.
+         %1$s = di quanto ("12%" oppure "45,00 €"), %2$s = con che cosa ci si
+         confronta, che sono le quattro stringhe qui sotto.
+
+         Il periodo si nomina in modo generico ("il mese prima") e non con il
+         suo nome ("luglio") per due motivi: quale sia il periodo mostrato è
+         già scritto grande sopra il cerchio, e nominarlo avrebbe voluto dire
+         far combaciare l'articolo con la data in italiano — "a luglio" ma "al
+         2025" — cioè quattro varianti in più per un'informazione già presente.
+
+         Il verso lo dicono le parole, non il colore: aver speso meno non è
+         automaticamente una buona notizia (può voler dire che non hai
+         registrato), e verde/rosso qui darebbe un giudizio che i dati non
+         autorizzano. -->
+    <string name="confronto_in_piu">%1$s in più %2$s</string>
+    <string name="confronto_in_meno">%1$s in meno %2$s</string>
+    <!-- Capita quando l'arrotondamento della differenza dà zero centesimi. -->
+    <string name="confronto_uguale">Uguale %1$s</string>
+    <string name="confronto_rispetto_giorno">rispetto al giorno prima</string>
+    <string name="confronto_rispetto_settimana">rispetto alla settimana prima</string>
+    <string name="confronto_rispetto_mese">rispetto al mese prima</string>
+    <string name="confronto_rispetto_anno">rispetto all\'anno prima</string>
     <!-- Il periodo lo dice gia' l'etichetta sopra il cerchio: ripeterlo qui
          costringerebbe a quattro varianti che direbbero la stessa cosa. -->
     <string name="non_usate_questo_mese">Non ancora usate</string>

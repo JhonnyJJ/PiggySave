@@ -713,6 +713,99 @@ class SpeseViewModelTest {
         assertEquals(-1, vm.stato.value.scostamento)
     }
 
+    // --- il confronto col periodo precedente ---
+
+    @Test
+    fun `spendere meno del mese prima si legge come una variazione negativa`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(
+                listOf(
+                    uscita(
+                        id = 1, centesimi = 8_800, giorno = giornoDelMese(1), categoria = CASA
+                    ),
+                    uscita(
+                        id = 2,
+                        centesimi = 10_000,
+                        giorno = giornoDelMesePrecedente(15),
+                        categoria = CASA
+                    )
+                )
+            )
+
+            val confronto = statoDi(movimenti).confronto
+
+            assertEquals(-1_200L, confronto?.differenzaCentesimi)
+            assertEquals(-12, confronto?.variazionePercento)
+        }
+
+    @Test
+    fun `nel primo periodo non c'e' niente con cui confrontarsi`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(uscita(id = 1, centesimi = 5_000, giorno = giornoDelMese(1), categoria = CASA))
+        )
+
+        // Prima di questo mese non esiste nessuna operazione: l'app non c'era.
+        // Un «−100% rispetto al mese scorso» racconterebbe come un risparmio il
+        // fatto di non aver ancora installato niente. Null, non zero: sono due
+        // risposte diverse, e la schermata toglie la riga invece di scriverci
+        // sopra un numero.
+        assertNull(statoDi(movimenti).confronto)
+    }
+
+    @Test
+    fun `il confronto guarda le uscite, non gli accrediti`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                uscita(id = 1, centesimi = 5_000, giorno = giornoDelMese(1), categoria = CASA),
+                entrata(id = 2, centesimi = 200_000, giorno = giornoDelMese(1)),
+                uscita(
+                    id = 3,
+                    centesimi = 4_000,
+                    giorno = giornoDelMesePrecedente(10),
+                    categoria = CASA
+                ),
+                entrata(id = 4, centesimi = 150_000, giorno = giornoDelMesePrecedente(10))
+            )
+        )
+
+        // Se ci finissero dentro gli accrediti, i due stipendi coprirebbero
+        // completamente la differenza di spesa e il numero direbbe tutt'altro.
+        val confronto = statoDi(movimenti).confronto
+        assertEquals(1_000L, confronto?.differenzaCentesimi)
+        assertEquals(25, confronto?.variazionePercento)
+    }
+
+    @Test
+    fun `se il mese prima non era uscito niente resta solo l'importo`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                uscita(id = 1, centesimi = 4_500, giorno = giornoDelMese(1), categoria = CASA),
+                // Due mesi fa: l'app c'era gia', quindi il mese scorso a zero
+                // vuol dire davvero "non hai speso", non "non c'ero".
+                uscita(
+                    id = 2, centesimi = 3_000, giorno = dueMesiFa(10), categoria = CASA
+                )
+            )
+        )
+
+        val confronto = statoDi(movimenti).confronto
+
+        assertEquals(4_500L, confronto?.differenzaCentesimi)
+        // Da zero una variazione percentuale non esiste: «+100%» direbbe che e'
+        // raddoppiato qualcosa che non c'era.
+        assertNull(confronto?.variazionePercento)
+    }
+
+    @Test
+    fun `da zero la variazione percentuale non esiste`() {
+        assertNull(variazionePercento(prima = 0, dopo = 5_000))
+        assertNull(variazionePercento(prima = -1, dopo = 5_000))
+        assertEquals(-100, variazionePercento(prima = 5_000, dopo = 0))
+        assertEquals(0, variazionePercento(prima = 5_000, dopo = 5_000))
+        // Arrotondamento all'intero piu' vicino, come le percentuali dell'anello.
+        assertEquals(3, variazionePercento(prima = 10_000, dopo = 10_260))
+    }
+
     // --- i periodi vicini, quelli che si intravedono ai lati ---
 
     @Test
@@ -1162,6 +1255,14 @@ private fun oggi(): LocalDate = LocalDate.now()
 
 private fun giornoDelMesePrecedente(giorno: Int): LocalDate =
     YearMonth.now().minusMonths(1).atDay(giorno)
+
+/**
+ * Serve a dire "l'app c'era gia'" senza mettere niente nel mese precedente:
+ * e' l'unico modo di distinguere un mese scorso a zero da un mese scorso che
+ * non e' mai esistito.
+ */
+private fun dueMesiFa(giorno: Int): LocalDate =
+    YearMonth.now().minusMonths(2).atDay(giorno)
 
 private fun millisDi(giorno: LocalDate): Long =
     giorno.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()

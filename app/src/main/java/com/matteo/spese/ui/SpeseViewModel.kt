@@ -15,6 +15,7 @@ import com.matteo.spese.data.Periodo
 import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.contiene
+import com.matteo.spese.data.inizioA
 import com.matteo.spese.data.vaBenePer
 import com.matteo.spese.data.giornoCorrente
 import com.matteo.spese.data.sposta
@@ -143,6 +144,48 @@ internal fun quotaPercento(parte: Long, totale: Long): Int =
     if (totale <= 0L) 0 else (parte * 100.0 / totale).roundToInt()
 
 /**
+ * Come sta andando il periodo mostrato rispetto a quello prima.
+ *
+ * Esiste perche' «886,31 €» non dice se e' tanto: un numero da solo non si
+ * giudica, si giudica rispetto a qualcosa, e l'unico qualcosa che l'app
+ * conosce gia' e' il periodo precedente.
+ *
+ * Costa quasi niente: il totale del periodo prima veniva calcolato comunque
+ * per disegnare l'anello sbiadito di fianco nel carosello (vedi `viste`), e
+ * fino a ieri veniva buttato via.
+ *
+ * Riguarda le sole USCITE. Confrontare il saldo non avrebbe senso — quello
+ * viene da sempre e non appartiene a un periodo — e confrontare gli accrediti
+ * direbbe quasi sempre "uguale allo stipendio del mese scorso".
+ */
+data class ConfrontoPeriodo(
+    /**
+     * Quanto e' uscito in piu' (positivo) o in meno (negativo) del periodo
+     * precedente, in centesimi.
+     */
+    val differenzaCentesimi: Long,
+    /**
+     * La stessa differenza in percentuale sul periodo precedente.
+     *
+     * Null quando prima non era uscito niente: da zero non esiste una
+     * variazione percentuale, e scrivere "+100%" direbbe che e' raddoppiato
+     * qualcosa che non c'era. In quel caso la schermata mostra l'importo, che
+     * invece si puo' sempre dire.
+     */
+    val variazionePercento: Int?
+)
+
+/**
+ * Di quanto e' cambiato un totale rispetto a quello di prima, in percentuale.
+ *
+ * Null e non zero quando prima era zero: sono due risposte diverse, e "0%"
+ * vorrebbe dire "non e' cambiato niente", che e' falso proprio nel caso in cui
+ * si e' passati da niente a qualcosa.
+ */
+internal fun variazionePercento(prima: Long, dopo: Long): Int? =
+    if (prima <= 0L) null else ((dopo - prima) * 100.0 / prima).roundToInt()
+
+/**
  * Un periodo pronto da disegnare come anello.
  *
  * Ne servono tre alla volta e non uno: sui lati si intravedono il periodo prima
@@ -189,6 +232,15 @@ data class StatoConto(
     /** Categorie in cui nel periodo non e' uscito nulla: non hanno una fetta. */
     val categorieSenzaUscite: List<Categoria> = emptyList(),
     val totaleUscitePeriodo: Long = 0,
+    /**
+     * Il confronto con il periodo prima, o null quando non si puo' fare.
+     *
+     * Null non e' "zero differenza": vuol dire che un periodo precedente non
+     * c'e'. Sul primo periodo in cui l'app e' stata usata, «−100% rispetto al
+     * mese scorso» sarebbe una bugia — non hai speso meno, e' che l'app non
+     * c'era. Nessun confronto e' la risposta giusta, e la riga sparisce.
+     */
+    val confronto: ConfrontoPeriodo? = null,
     /**
      * Gli accrediti del periodo. Sta accanto alle uscite al centro dell'anello:
      * sono due grandezze dello stesso arco di tempo, mentre il saldo viene da
@@ -393,6 +445,15 @@ class SpeseViewModel(
                 .filter { it.verso.vaBenePer(Tipo.USCITA) }
                 .filterNot { it.id in conUscite },
             totaleUscitePeriodo = vistaCorrente.totaleUscite,
+            confronto = confrontoCon(
+                corrente = vistaCorrente,
+                precedente = viste.firstOrNull { it.scostamento == scostamento - 1 },
+                // "C'era gia' qualcosa prima?" si chiede ai giorni, non ai
+                // totali: un periodo precedente con zero uscite puo' voler dire
+                // due cose opposte — non hai speso, oppure l'app non c'era
+                // ancora — e solo la prima merita un confronto.
+                cEraStoriaPrima = perGiorno.keys.any { it.isBefore(periodo.inizioA(riferimento)) }
+            ),
             totaleAccreditiPeriodo = vistaCorrente.totaleAccrediti,
             categoriePerUscita = categorie.filter { it.verso.vaBenePer(Tipo.USCITA) },
             categoriePerEntrata = categorie.filter { it.verso.vaBenePer(Tipo.ENTRATA) },
@@ -401,6 +462,36 @@ class SpeseViewModel(
             scostamento = scostamento,
             riferimento = riferimento,
             viste = viste
+        )
+    }
+
+    /**
+     * Il confronto fra le uscite del periodo mostrato e quelle del precedente.
+     *
+     * Restituisce null in due casi diversi che a schermo si vedono uguali (la
+     * riga non c'e'), ma che qui vanno tenuti distinti:
+     *
+     * - il periodo precedente non e' stato calcolato. Non capita oggi, perche'
+     *   `viste` lo contiene sempre, ma dipendere da quel dettaglio di un'altra
+     *   funzione sarebbe fragile;
+     * - prima di questo periodo non c'e' nessuna operazione. E' il primo
+     *   periodo in cui l'app e' stata usata, e non ha un "prima" con cui
+     *   misurarsi. Dire «−100%» sarebbe raccontare come un risparmio il fatto
+     *   che l'app non era installata.
+     */
+    private fun confrontoCon(
+        corrente: VistaPeriodo,
+        precedente: VistaPeriodo?,
+        cEraStoriaPrima: Boolean
+    ): ConfrontoPeriodo? {
+        if (precedente == null || !cEraStoriaPrima) return null
+
+        return ConfrontoPeriodo(
+            differenzaCentesimi = corrente.totaleUscite - precedente.totaleUscite,
+            variazionePercento = variazionePercento(
+                prima = precedente.totaleUscite,
+                dopo = corrente.totaleUscite
+            )
         )
     }
 

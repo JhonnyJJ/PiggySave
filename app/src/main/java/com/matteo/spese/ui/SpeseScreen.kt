@@ -110,6 +110,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 
 private val formatoGiorno = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ITALY)
 
@@ -891,7 +892,9 @@ private fun PannelloNumeri(
                     item(key = "totale") {
                         IntestazioneUscite(
                             totaleCentesimi = stato.totaleUscitePeriodo,
-                            titolo = titoloLegendaDi(stato.periodo)
+                            titolo = titoloLegendaDi(stato.periodo),
+                            confronto = stato.confronto,
+                            periodo = stato.periodo
                         )
                     }
 
@@ -916,7 +919,9 @@ private fun PannelloNumeri(
                         LegendaUscite(
                             uscite = stato.usciteDelPeriodo,
                             totaleCentesimi = stato.totaleUscitePeriodo,
-                            titolo = titoloLegendaDi(stato.periodo)
+                            titolo = titoloLegendaDi(stato.periodo),
+                            confronto = stato.confronto,
+                            periodo = stato.periodo
                         )
                     }
                 }
@@ -1007,30 +1012,30 @@ private fun CategorieSenzaSpese(
 private fun LegendaUscite(
     uscite: List<TotaleCategoria>,
     totaleCentesimi: Long,
-    titolo: Int
+    titolo: Int,
+    confronto: ConfrontoPeriodo?,
+    periodo: Periodo
 ) {
     val scuro = sfondoScuro()
 
     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
         Column(Modifier.padding(vertical = 10.dp)) {
 
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    stringResource(titolo),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    totaleCentesimi.formattaEuro(),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(titolo),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        totaleCentesimi.formattaEuro(),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                RigaConfronto(confronto, periodo)
             }
             Spacer(Modifier.height(4.dp))
 
@@ -1085,25 +1090,73 @@ private fun LegendaUscite(
  * hanno un gruppo loro, e sommare le due cose non direbbe niente di utile.
  */
 @Composable
-private fun IntestazioneUscite(totaleCentesimi: Long, titolo: Int) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            stringResource(titolo),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            totaleCentesimi.formattaEuro(),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold
-        )
+private fun IntestazioneUscite(
+    totaleCentesimi: Long,
+    titolo: Int,
+    confronto: ConfrontoPeriodo?,
+    periodo: Periodo
+) {
+    Column(Modifier.padding(top = 4.dp, bottom = 2.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(titolo),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                totaleCentesimi.formattaEuro(),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        RigaConfronto(confronto, periodo)
     }
+}
+
+/**
+ * «12% in meno rispetto al mese prima», sotto il totale degli addebiti.
+ *
+ * Sta attaccata al numero che commenta e non altrove: da sola non vorrebbe dire
+ * niente, e' proprio il "rispetto a cosa" di quella cifra.
+ *
+ * Non c'e' nel primo periodo in cui l'app e' stata usata: li' `confronto` e'
+ * null perche' un "prima" non esiste, e la riga sparisce invece di dire zero
+ * (vedi StatoConto.confronto).
+ */
+@Composable
+private fun RigaConfronto(confronto: ConfrontoPeriodo?, periodo: Periodo) {
+    if (confronto == null) return
+
+    val conCosa = stringResource(rispettoA(periodo))
+
+    // La percentuale quando c'e', l'importo quando il periodo prima era a zero:
+    // li' una variazione percentuale non esiste, ma "45,00 € in piu'" si puo'
+    // sempre dire, ed e' la stessa notizia detta nell'unico modo disponibile.
+    val quanto = confronto.variazionePercento
+        ?.let { stringResource(R.string.quota_categoria, abs(it)) }
+        ?: abs(confronto.differenzaCentesimi).formattaEuro()
+
+    val testo = when {
+        confronto.differenzaCentesimi > 0 -> stringResource(R.string.confronto_in_piu, quanto, conCosa)
+        confronto.differenzaCentesimi < 0 -> stringResource(R.string.confronto_in_meno, quanto, conCosa)
+        else -> stringResource(R.string.confronto_uguale, conCosa)
+    }
+
+    Text(
+        testo,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 2.dp)
+    )
+}
+
+/** Con che cosa ci si confronta. `when` e non mappa: vedi etichettaDi(tema). */
+private fun rispettoA(periodo: Periodo): Int = when (periodo) {
+    Periodo.GIORNO -> R.string.confronto_rispetto_giorno
+    Periodo.SETTIMANA -> R.string.confronto_rispetto_settimana
+    Periodo.MESE -> R.string.confronto_rispetto_mese
+    Periodo.ANNO -> R.string.confronto_rispetto_anno
 }
 
 /**
