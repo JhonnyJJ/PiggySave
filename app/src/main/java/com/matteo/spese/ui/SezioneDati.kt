@@ -5,16 +5,22 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SettingsBackupRestore
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -27,15 +33,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.matteo.spese.R
 import com.matteo.spese.data.EsitoImportazione
+import com.matteo.spese.data.EsitoMonefy
+import com.matteo.spese.data.Impostazioni
+import com.matteo.spese.data.formattaEuro
+import com.matteo.spese.data.leggiBackupMonefy
 import java.time.LocalDate
 
 /**
@@ -97,6 +109,23 @@ fun SezioneDati(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) vm.caricaCsv { contesto.leggi(uri, erroreFile) }
+    }
+
+    val importaMonefy = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            vm.leggiMonefy {
+                // cacheDir e non filesDir: il file decifrato e' la storia
+                // finanziaria completa in chiaro, e la cache e' il posto che il
+                // sistema puo' svuotare da solo se qualcosa andasse storto
+                // prima che facciamo in tempo a cancellarlo noi.
+                leggiBackupMonefy(
+                    cifrato = contesto.leggiByte(uri, erroreFile),
+                    cartellaTemporanea = contesto.cacheDir
+                )
+            }
+        }
     }
 
     val scegliBackup = rememberLauncherForActivityResult(
@@ -166,6 +195,16 @@ fun SezioneDati(
                     abilitata = !inCorso,
                     onClick = { scegliBackup.launch(QUALUNQUE_FILE) }
                 )
+                HorizontalDivider()
+                // In fondo perche' e' la voce che si usa una volta sola, il
+                // giorno in cui si arriva da Monefy.
+                VoceImpostazioni(
+                    icona = Icons.Default.SwapHoriz,
+                    titolo = stringResource(R.string.impostazioni_monefy),
+                    sottotitolo = stringResource(R.string.impostazioni_monefy_sotto),
+                    abilitata = !inCorso,
+                    onClick = { importaMonefy.launch(QUALUNQUE_FILE) }
+                )
 
                 // Un file di duemila righe non e' istantaneo, e senza niente
                 // che si muova sembra che il tocco non sia arrivato. Sta in
@@ -176,6 +215,19 @@ fun SezioneDati(
                 }
             }
         }
+    }
+
+    val monefy by vm.anteprimaMonefy.collectAsStateWithLifecycle()
+    monefy?.let { letto ->
+        DomandaMonefy(
+            letto = letto,
+            onAnnulla = vm::anteprimaMonefyScartata,
+            onImporta = { conSaldo ->
+                vm.confermaMonefy(conSaldo) { centesimi ->
+                    Impostazioni.get(contesto).impostaSaldoIniziale(centesimi)
+                }
+            }
+        )
     }
 
     val backup = daRipristinare
@@ -249,6 +301,115 @@ private fun Context.leggi(uri: Uri, seNonSiApre: String): String {
 }
 
 /**
+ * Come sopra, ma senza trasformare i byte in testo.
+ *
+ * Un backup di Monefy e' cifrato: passarlo da `decodeToString()` sostituirebbe
+ * ogni byte che non e' UTF-8 valido con il carattere di sostituzione, cioe'
+ * quasi tutti, e il file arriverebbe qui irrimediabilmente diverso da com'era.
+ */
+private fun Context.leggiByte(uri: Uri, seNonSiApre: String): ByteArray {
+    val flusso = contentResolver.openInputStream(uri) ?: error(seNonSiApre)
+    return flusso.use { it.readBytes() }
+}
+
+/**
+ * Cosa c'e' nel file, e la sola domanda che l'import non puo' decidere da solo.
+ *
+ * Le operazioni si fondono e basta: reimportare due volte lo stesso backup non
+ * raddoppia niente (regola 17), quindi non c'e' niente da chiedere. Il saldo
+ * iniziale invece **sovrascrive** un valore che l'utente puo' aver messo a mano,
+ * e per un'app di soldi cambiare un saldo senza chiedere e' la cosa peggiore
+ * che si possa fare: chi lo rilegge non ha modo di sapere perche' e' diverso.
+ */
+@Composable
+private fun DomandaMonefy(
+    letto: EsitoMonefy.Letto,
+    onAnnulla: () -> Unit,
+    onImporta: (conSaldoIniziale: Boolean) -> Unit
+) {
+    // Parte spento: aggiungere e' un'azione, sovrascrivere il saldo un'altra.
+    var conSaldo by rememberSaveable { mutableStateOf(false) }
+    val quante = letto.lettura.righe.size
+
+    AlertDialog(
+        onDismissRequest = onAnnulla,
+        title = { Text(stringResource(R.string.monefy_titolo)) },
+        text = {
+            Column {
+                Text(pluralStringResource(R.plurals.monefy_trovate, quante, quante))
+
+                if (letto.lettura.scartate.isNotEmpty()) {
+                    val scartate = letto.lettura.scartate.size
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        pluralStringResource(R.plurals.dati_scartate, scartate, scartate),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // I trasferimenti si dicono anche se non si importano: chi ne
+                // aveva, altrimenti, conterebbe le righe e non tornerebbe.
+                if (letto.trasferimentiIgnorati > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        pluralStringResource(
+                            R.plurals.monefy_trasferimenti,
+                            letto.trasferimentiIgnorati,
+                            letto.trasferimentiIgnorati
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (letto.saldoInizialeCentesimi != 0L) {
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            // Il tocco vale su tutta la riga e non solo sulla
+                            // casella, che da sola e' un bersaglio scomodo.
+                            .toggleable(
+                                value = conSaldo,
+                                role = Role.Checkbox,
+                                onValueChange = { conSaldo = it }
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // onCheckedChange = null: il tocco lo gestisce gia' la
+                        // riga, e due bersagli sovrapposti confonderebbero un
+                        // lettore di schermo.
+                        Checkbox(checked = conSaldo, onCheckedChange = null)
+                        Text(
+                            stringResource(
+                                R.string.monefy_saldo_iniziale,
+                                letto.saldoInizialeCentesimi.formattaEuro()
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(start = 12.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = quante > 0,
+                onClick = { onImporta(conSaldo) }
+            ) {
+                Text(stringResource(R.string.monefy_azione_importa))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onAnnulla) {
+                Text(stringResource(R.string.azione_annulla))
+            }
+        }
+    )
+}
+
+/**
  * Com'e' andata, in una frase.
  *
  * Sta qui e non nel ViewModel perche' e' testo, e il testo sta in strings.xml:
@@ -286,6 +447,13 @@ private fun riassuntoImport(esito: EsitoImportazione): String {
         if (esito.categorieCreate.isNotEmpty()) {
             val quante = esito.categorieCreate.size
             add(pluralStringResource(R.plurals.dati_categorie_create, quante, quante))
+        }
+        // Va detto anche se e' una sola: e' l'unica cosa che un import cambia a
+        // dei dati che c'erano gia', e tacerla vorrebbe dire modificare in
+        // silenzio una categoria che l'utente aveva impostato a mano.
+        if (esito.categorieAllargate.isNotEmpty()) {
+            val quante = esito.categorieAllargate.size
+            add(pluralStringResource(R.plurals.dati_categorie_allargate, quante, quante))
         }
         if (esito.scartate.isNotEmpty()) {
             val quante = esito.scartate.size

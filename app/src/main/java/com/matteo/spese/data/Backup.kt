@@ -30,7 +30,17 @@ data class BackupCategoria(
     val nome: String,
     val icona: String,
     val coloreArgb: Int,
-    val ordine: Int
+    val ordine: Int,
+    /**
+     * "USCITA", "ENTRATA" o "ENTRAMBI". Comparso con lo schema 5.
+     *
+     * Ha un valore predefinito, e per questo VERSIONE_BACKUP resta 1: un backup
+     * scritto prima che questo campo esistesse si rilegge ancora, e le sue
+     * categorie tornano quello che erano, cioe' di sola uscita. Alzare la
+     * versione avrebbe voluto dire rifiutare i backup vecchi proprio nel giorno
+     * in cui uno di quelli serve.
+     */
+    val verso: String = Verso.USCITA.name
 )
 
 @Serializable
@@ -129,7 +139,7 @@ fun creaBackup(
 ) = Backup(
     creatoIl = creatoIl,
     categorie = categorie.map {
-        BackupCategoria(it.id, it.nome, it.icona, it.coloreArgb, it.ordine)
+        BackupCategoria(it.id, it.nome, it.icona, it.coloreArgb, it.ordine, it.verso.name)
     },
     movimenti = movimenti.map {
         BackupMovimento(
@@ -156,7 +166,17 @@ internal fun tipoDaBackup(nome: String): Tipo =
 internal fun frequenzaDaBackup(nome: String): Frequenza =
     Frequenza.entries.firstOrNull { it.name == nome } ?: Frequenza.MENSILE
 
-fun BackupCategoria.aCategoria() = Categoria(id, nome, icona, coloreArgb, ordine)
+/**
+ * Stessa prudenza: un verso illeggibile diventa USCITA, che e' quello che erano
+ * tutte le categorie prima che questo campo esistesse. ENTRAMBI sarebbe il
+ * ripiego permissivo, e proporrebbe nel form di un'entrata categorie che nessuno
+ * ha mai messo li'.
+ */
+internal fun versoDaBackup(nome: String): Verso =
+    Verso.entries.firstOrNull { it.name == nome } ?: Verso.USCITA
+
+fun BackupCategoria.aCategoria() =
+    Categoria(id, nome, icona, coloreArgb, ordine, versoDaBackup(verso))
 
 fun BackupMovimento.aMovimento() = Movimento(
     importoCentesimi = importoCentesimi,

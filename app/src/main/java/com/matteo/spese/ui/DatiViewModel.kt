@@ -10,6 +10,7 @@ import com.matteo.spese.data.AppDatabase
 import com.matteo.spese.data.CategoriaDao
 import com.matteo.spese.data.EsitoBackup
 import com.matteo.spese.data.EsitoImportazione
+import com.matteo.spese.data.EsitoMonefy
 import com.matteo.spese.data.InTransazione
 import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.RicorrenzaDao
@@ -73,6 +74,18 @@ class DatiViewModel(
     private val _esito = MutableStateFlow<EsitoDati?>(null)
     val esito: StateFlow<EsitoDati?> = _esito.asStateFlow()
 
+    /**
+     * Il backup di Monefy gia' letto, in attesa che l'utente confermi.
+     *
+     * Si legge **prima** di chiedere e non dopo: la domanda ("vuoi anche il
+     * saldo di partenza dei conti?") si puo' fare bene solo sapendo di quanto
+     * si parla, e "159.000,00 €" e' un'informazione diversa da "il saldo dei
+     * conti". Il prezzo e' che un file scelto per sbaglio viene aperto: costa
+     * qualche decimo di secondo e non scrive niente.
+     */
+    private val _anteprimaMonefy = MutableStateFlow<EsitoMonefy.Letto?>(null)
+    val anteprimaMonefy: StateFlow<EsitoMonefy.Letto?> = _anteprimaMonefy.asStateFlow()
+
     /** Dopo che il messaggio e' stato mostrato, cosi' non ricompare ruotando. */
     fun esitoVisto() {
         _esito.value = null
@@ -114,6 +127,62 @@ class DatiViewModel(
             inTransazione = inTransazione
         )
         EsitoDati.Importato(esito)
+    }
+
+    /**
+     * Importa un backup di Monefy: **fonde**, non sostituisce.
+     *
+     * `apri` fa tutto il lavoro che ha bisogno di Android — decifrare, scrivere
+     * un file temporaneo, aprirlo con SQLite — e lo fa fuori di qui, come per
+     * il CSV: cosi' questo ViewModel resta senza niente di Android dentro e
+     * provabile sulla JVM, dove `android.database` e' un guscio vuoto (regola
+     * 26). Qui si decide soltanto cosa fare del risultato.
+     *
+     * Il saldo iniziale trovato nei conti di Monefy si scrive solo se
+     * `conSaldoIniziale`: e' una domanda che la schermata fa prima, perche'
+     * cambia un numero che l'utente potrebbe aver gia' impostato a mano.
+     */
+    fun leggiMonefy(apri: suspend () -> EsitoMonefy) = lavora {
+        when (val letto = apri()) {
+            is EsitoMonefy.NonEUnBackup -> EsitoDati.FileNonValido
+            is EsitoMonefy.Letto -> {
+                _anteprimaMonefy.value = letto
+                // Niente da raccontare: la domanda e' gia' a schermo, e uno
+                // snackbar sopra la finestra di conferma direbbe "fatto" a
+                // qualcosa che non e' ancora stato deciso.
+                null
+            }
+        }
+    }
+
+    /** Se l'utente chiude la domanda senza rispondere, il file letto si butta. */
+    fun anteprimaMonefyScartata() {
+        _anteprimaMonefy.value = null
+    }
+
+    fun confermaMonefy(
+        conSaldoIniziale: Boolean,
+        scriviSaldoIniziale: suspend (Long) -> Unit
+    ) {
+        val letto = _anteprimaMonefy.value ?: return
+        _anteprimaMonefy.value = null
+        lavora {
+            val esito = importaOperazioni(
+                lettura = letto.lettura,
+                movimentoDao = movimentoDao,
+                categoriaDao = categoriaDao,
+                categorieEsistenti = categoriaDao.osservaTutte().first(),
+                movimentiEsistenti = movimentoDao.osservaTutti().first(),
+                tavolozza = tavolozza,
+                iconaPerNuove = iconaPerNuove,
+                inTransazione = inTransazione
+            )
+            // Dopo l'import e non prima: se le operazioni non entrassero,
+            // resterebbe scritto un saldo di partenza per dei dati che non ci
+            // sono, e il saldo direbbe una cifra senza niente sotto.
+            if (conSaldoIniziale) scriviSaldoIniziale(letto.saldoInizialeCentesimi)
+            EsitoDati.Importato(esito)
+        }
     }
 
     /**
@@ -160,10 +229,13 @@ class DatiViewModel(
      * leggibile affatto. Non e' un caso eccezionale, e' la normalita' di
      * qualunque cosa venga da fuori.
      */
-    private fun lavora(blocco: suspend () -> EsitoDati) {
+    private fun lavora(blocco: suspend () -> EsitoDati?) {
         _esito.value = EsitoDati.InCorso
         viewModelScope.launch {
             _esito.value = try {
+                // null vuol dire "e' andata, ma non c'e' niente da dire": lo usa
+                // la lettura di un backup Monefy, che finisce in una domanda a
+                // schermo invece che in un messaggio.
                 withContext(dispatcher) { blocco() }
             } catch (e: Exception) {
                 EsitoDati.Fallito(e.message ?: e::class.simpleName.orEmpty())

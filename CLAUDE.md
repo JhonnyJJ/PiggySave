@@ -77,8 +77,12 @@ e le azioni utente tornano indietro fino al DAO. Non esiste da nessuna parte un
 
 ### 1. Il layer `data` non conosce Android
 
-Niente import di Compose e niente `R.string` dentro `data/`. L'enum `Categoria`
-contiene solo i nomi tecnici; colore ed etichetta stanno in `ui/Categorie.kt`.
+Niente import di Compose e niente `R.string` dentro `data/`. L'entita'
+`Categoria` porta il colore come `Int` ARGB e l'icona come chiave testuale, non
+come `Color` e `ImageVector`: la traduzione in roba che si disegna sta in
+`ui/Categorie.kt` e `ui/Icone.kt`. Stessa cosa per gli enum (`Tipo`, `Verso`,
+`Frequenza`), che contengono solo i nomi tecnici: le etichette da leggere stanno
+in `strings.xml`.
 
 *Perche':* il modello resta usabile da un test JVM, da un widget o da un export
 su file senza trascinarsi dietro mezzo framework.
@@ -576,6 +580,83 @@ Al ritorno da quella schermata si riprova da soli. Mandare qualcuno a girare un
 interruttore e poi fargli ritrovare la stessa schermata ferma, da toccare di
 nuovo, sembra che non sia servito a niente.
 
+### 33. Una colonna nuova la scrive il default, non l'INSERT
+
+`seminaCategorie()` mette in tabella le categorie di partenza, e la chiamano in
+**due mondi diversi**: `onCreate`, dove lo schema e' quello di oggi, e
+`MIGRAZIONE_1_2`, dove la tabella e' ancora quella della versione 2. Aggiungendo
+`verso` all'INSERT, l'aggiornamento di chi viene dalla versione 1 fallirebbe su
+una colonna che li' non esiste ancora — e fallirebbe **solo** su quelle
+installazioni, cioe' da nessuna parte dove si guarda.
+
+La via d'uscita e' non nominarla: `@ColumnInfo(defaultValue = "USCITA")`
+sull'entita', `DEFAULT 'USCITA'` nella migrazione, e l'INSERT resta quello di
+prima. A scrivere il valore e' SQLite, in tutti e due i casi.
+
+I due default devono combaciare **carattere per carattere**: Room confronta lo
+schema vero con quello atteso a ogni apertura, e una virgoletta diversa basta a
+fargli rifiutare il database. Il modo di accorgersene e' guardare il `.json`
+nuovo in `app/schemas/` dopo aver compilato.
+
+*Regola generale:* prima di aggiungere un campo a un'entita', cercare chi scrive
+quella tabella in SQL a mano. Se qualcuno lo fa da dentro una migrazione
+vecchia, quel codice vive in uno schema che non e' quello di adesso.
+
+### 34. Quello che non si puo' provare non deve decidere niente
+
+L'import da Monefy legge un database SQLite, e `android.database` in un test JVM
+non esiste (regola 26). Non si puo' aggirare: quel file va aperto per forza da
+Android.
+
+Quello che si puo' fare e' che nella parte non provabile **non ci sia nessuna
+decisione**. In `data/Monefy.kt` le tre query estraggono righe e basta;
+`righeDaMonefy` — che decide il verso, il giorno, cosa si scarta e perche' — e'
+una funzione pura che prende liste, e ha i suoi test. Se domani l'import
+sbagliasse un giorno, il posto in cui cercare e' provabile.
+
+Il modo di controllare la parte che resta e' provare le query **fuori
+dall'app**, sul file vero, prima di scriverle: tre righe di Python su una copia
+del backup dicono in un secondo se i nomi delle colonne sono quelli.
+
+### 35. Decifrare non e' riconoscere
+
+Con AES **qualunque** mucchio di byte si "decifra" in qualcosa. Il padding non
+torna quasi mai, ma quasi non e' mai: ogni tanto un file a caso passa, e quello
+che ne esce sono byte casuali che finirebbero dritti dentro SQLite. Per questo
+`decifraMonefy` controlla la firma `SQLite format 3` **prima** di restituire
+qualcosa, e il test prova cinquanta contenuti diversi cifrati con un'altra
+chiave, non uno solo.
+
+Vale la stessa cosa della regola 30: il file arriva da fuori, l'ha scelto
+l'utente da un selettore che accetta qualunque cosa, e "hai preso il file
+sbagliato" e' il caso **normale**. Quindi non si lancia mai: si restituisce
+`null` e lo dice la schermata.
+
+Due cose in piu', che riguardano i dati di chi usa l'app:
+
+- il file decifrato e' la sua storia finanziaria **in chiaro**. Va scritto in
+  `cacheDir` e cancellato in un `finally`: Monefy lo aveva cifrato, e lasciarne
+  in giro una copia aperta sarebbe disfare proprio quello.
+- un backup vero non entra nel repo. I dati di prova dei test se li costruisce
+  il test — `monefy_backup_*` e' gitignorato apposta.
+
+### 36. Un numero che non e' un'operazione non deve avere una data
+
+Il saldo iniziale e' quanto c'era sul conto prima che l'app cominciasse a
+contare. Da movimento sarebbe stato piu' facile — si vede, si modifica, si
+cancella come tutti — ma un movimento **cade per forza dentro un periodo**, e
+quel marzo qualsiasi risulterebbe con centomila euro di entrate che non sono mai
+entrate.
+
+Sta quindi in `Impostazioni` (DataStore) e si somma in `SpeseViewModel`
+**fuori** da `calcola()`, dopo il `combine` e prima di `flowOn`. Non avendo una
+data, non c'e' nessun filtro che possa raccoglierlo per sbaglio: l'invariante e'
+data dalla forma, non dall'attenzione.
+
+*Regola generale:* prima di rappresentare qualcosa come un'operazione, chiedersi
+se ha davvero un giorno in cui e' successa. Se non ce l'ha, dargliene uno finto
+significa farla comparire in un totale a cui non appartiene.
+
 ---
 
 ## Test
@@ -605,6 +686,11 @@ Stanno in `app/src/test/`, girano sulla JVM, si lanciano con `.\gradlew test`.
   `un apk con l'impronta sbagliata viene rifiutato e cancellato` e' la ragione
   per cui l'impronta esiste. La rete e' un'interfaccia (`Rete`) proprio per
   poterli scrivere senza un server acceso.
+- `MonefyTest` copre tutto l'import da Monefy tranne le tre query (regola 34):
+  che un file qualunque diventi un "no" invece di un crash, che il verso lo dia
+  la categoria e non il segno dell'importo, e che il giorno si ricavi nel fuso
+  locale — con il fuso **nominato**, perche' su GMT quell'errore non esiste
+  (regola 29). Nessun backup vero fra i dati di prova.
 
 Tre trappole gia' incontrate:
 

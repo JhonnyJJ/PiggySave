@@ -27,6 +27,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -51,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 import com.matteo.spese.R
+import com.matteo.spese.data.Verso
 
 /**
  * Il form di una categoria, usato sia per crearne una sia per modificarla.
@@ -65,7 +69,7 @@ fun ModificaCategoriaSheet(
     voce: VoceCategoria?,
     altre: List<VoceCategoria>,
     onChiudi: () -> Unit,
-    onSalva: (nome: String, icona: String, coloreArgb: Int) -> Unit,
+    onSalva: (nome: String, icona: String, coloreArgb: Int, verso: Verso) -> Unit,
     onElimina: () -> Unit
 ) {
     val statoSheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -83,6 +87,11 @@ fun ModificaCategoriaSheet(
     }
     var colore by rememberSaveable(categoria?.id) {
         mutableStateOf(categoria?.coloreArgb ?: TAVOLOZZA.first())
+    }
+    // USCITA come partenza per una categoria nuova: e' quello che sono quasi
+    // tutte, ed e' quello che erano tutte fino alla versione 4 del database.
+    var verso by rememberSaveable(categoria?.id) {
+        mutableStateOf(categoria?.verso ?: Verso.USCITA)
     }
     // I cursori partono gia' aperti se la categoria ha un colore che nella
     // tavolozza non c'e': e' l'unico posto da cui puo' essere venuto, e
@@ -133,6 +142,31 @@ fun ModificaCategoriaSheet(
                 },
                 modifier = Modifier.fillMaxWidth()
             )
+
+            Spacer(Modifier.height(20.dp))
+            Text(
+                stringResource(R.string.campo_verso_categoria),
+                style = MaterialTheme.typography.labelLarge
+            )
+            Spacer(Modifier.height(8.dp))
+
+            // Tre scelte e non una spunta "vale anche per le entrate": con la
+            // spunta, "solo entrate" si direbbe togliendo il verso principale,
+            // che non e' una cosa che si possa scrivere su un interruttore.
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                Verso.entries.forEachIndexed { indice, scelta ->
+                    SegmentedButton(
+                        selected = verso == scelta,
+                        onClick = { verso = scelta },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = indice,
+                            count = Verso.entries.size
+                        )
+                    ) {
+                        Text(stringResource(etichettaVerso(scelta)))
+                    }
+                }
+            }
 
             Spacer(Modifier.height(20.dp))
             Text(
@@ -292,7 +326,7 @@ fun ModificaCategoriaSheet(
             Spacer(Modifier.height(24.dp))
 
             Button(
-                onClick = { onSalva(nome, icona, colore) },
+                onClick = { onSalva(nome, icona, colore, verso) },
                 enabled = puoSalvare,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -407,6 +441,20 @@ private fun CursoriColore(
 
 /** Sotto questa, i colori diventano grigi indistinguibili fra loro. */
 private const val INTENSITA_MINIMA = 0.25f
+
+/**
+ * Come si chiama ogni verso a schermo.
+ *
+ * `when` e non una mappa, per la stessa ragione di `etichettaDi` in
+ * ImpostazioniScreen: aggiungendo un valore a Verso, una mappa lo ignorerebbe in
+ * silenzio e il pulsante uscirebbe senza scritta, mentre questo non compila
+ * finche' non gli si da' un'etichetta.
+ */
+internal fun etichettaVerso(verso: Verso): Int = when (verso) {
+    Verso.USCITA -> R.string.verso_uscite
+    Verso.ENTRATA -> R.string.verso_entrate
+    Verso.ENTRAMBI -> R.string.verso_entrambi
+}
 
 /**
  * Bianco o nero, quello che si legge sopra il colore dato.

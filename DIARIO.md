@@ -834,9 +834,164 @@ percentuali, totale e saldo si sono aggiornati tutti insieme.
 
 ---
 
+## Sessione del 6 agosto 2026 — arrivare da Monefy
+
+Il punto di partenza era uno solo: **importare il backup di Monefy**, per non
+riscrivere a mano un anno e mezzo di spese registrate là. È diventato tre pezzi,
+e non per allargamento: le due domande che ho fatto prima di cominciare — cosa
+farne delle categorie delle entrate, e cosa farne dei saldi di partenza dei
+conti — hanno per risposta due funzioni che nell'app non esistevano. Senza
+quelle, l'import avrebbe dovuto buttare via metà di quello che trovava.
+
+L'ordine è stato: prima il saldo iniziale (mezz'ora, indipendente), poi le
+categorie delle entrate (il lavoro vero, con una migrazione), poi l'import, che
+così si è scritto una volta sola invece di due.
+
+### Il saldo iniziale non è un'operazione
+
+Serve a dire quanto c'era sul conto prima che l'app cominciasse a contare. La
+strada facile era registrarlo come un accredito: si vede nell'elenco, si
+modifica, si cancella come tutti gli altri. È anche la strada sbagliata, e per
+un motivo che si vede solo dopo — **un movimento cade per forza dentro un
+periodo**. Un accredito da 159.000 € datato marzo 2025 rende quel marzo un mese
+con centocinquantanovemila euro di entrate che non sono mai entrate, e chi
+guarda le statistiche di quel mese fra un anno non ha modo di capire perché.
+
+Sta quindi in `Impostazioni` (DataStore, nessuna migrazione) e si somma in
+`SpeseViewModel` **fuori** da `calcola()`, fra il `combine` e il `flowOn`. Non
+avendo una data, non c'è nessun filtro per periodo che possa raccoglierlo per
+sbaglio: l'invariante è data dalla forma, non dall'attenzione. C'è un test che
+lo dice esplicitamente (`il saldo iniziale non entra nei totali del periodo`), e
+sull'emulatore si vede: il saldo passa da 59,20 a 209,20 € e il centro
+dell'anello non si muove di un centesimo.
+
+Una cosa piccola ma reale: il segno **non si digita, si sceglie**. Un saldo
+iniziale può essere negativo (si può cominciare a segnare le spese col conto già
+in rosso), ma `KeyboardType.Decimal` chiede al sistema il tastierino numerico e
+quali tasti ci siano lo decide la tastiera installata. Gboard sull'emulatore il
+meno ce l'ha — l'ho visto in uno screenshot dopo aver scritto il contrario nel
+commento, e il commento l'ho corretto — ma un'altra tastiera può non averlo, e
+un campo che accetta un carattere che la sua tastiera non offre è un campo in
+cui quel valore non si può scrivere. Due pulsanti «In positivo / In rosso»
+risolvono la cosa e in più si dicono a parole.
+
+### Le categorie hanno un verso
+
+Fino a ieri «un'entrata non ha categoria» non era una dimenticanza: era imposto
+in quattro punti diversi (`registra`, `modifica`, `importaOperazioni`, e il
+nome stesso di `Categoria`, che era «categoria **di spesa**»). Adesso
+`Categoria.verso` vale `USCITA`, `ENTRATA` o `ENTRAMBI`.
+
+`ENTRAMBI` esiste per un caso concreto: i regali si fanno e si ricevono.
+Costringere a crearne due con lo stesso nome avrebbe dato due voci
+indistinguibili nella legenda e nell'elenco, dove del colore non c'è traccia.
+
+Il pezzo che rende sicuro tutto il resto è che **a filtrare l'anello è il `Tipo`
+del movimento**, non l'esistenza di una categoria. Finché era la categoria a
+decidere, azzerarla sulle entrate era l'unico modo di tenerle fuori dal grafico;
+da quando il filtro guarda il verso dell'operazione, la categoria di un'entrata
+non arriva all'anello comunque, e può restare.
+
+Da qui una regola nuova che non avevo previsto (la 33). `seminaCategorie()` —
+che scrive le categorie di partenza — viene chiamata da **due mondi diversi**:
+`onCreate`, dove lo schema è quello di oggi, e `MIGRAZIONE_1_2`, dove la tabella
+è ancora quella della versione 2. Aggiungendo `verso` al suo INSERT,
+l'aggiornamento di chi viene dalla versione 1 sarebbe fallito su una colonna che
+lì non esiste ancora — e sarebbe fallito **solo** su quelle installazioni. La
+via d'uscita è non nominarla: `@ColumnInfo(defaultValue = "USCITA")`
+sull'entità, `DEFAULT 'USCITA'` nella migrazione, e l'INSERT resta quello di
+prima.
+
+Un'altra cosa è cambiata di posto: **il ViewModel non azzera più la categoria**
+quando un addebito diventa accredito. Non è più affar suo — a sapere se la
+categoria scelta va bene per il verso nuovo è il form, che è anche l'unico che
+può rimediare mostrando le altre. Lo fa con un `LaunchedEffect` su `isUscita`
+(regola 4: il corpo di un composable non è il posto in cui cambiare il mondo).
+Il test che c'era su questo è stato riscritto, e con onestà dice che quella
+parte adesso è Compose e va guardata sull'emulatore.
+
+### Un backup di Monefy è un database, non un CSV
+
+Il file `monefy_backup_...` è un **SQLite intero cifrato AES/ECB** con una
+chiave fissa che sta dentro l'APK di Monefy. Non c'è niente di segreto da
+scoprire: un'app che deve rileggere da sola i propri backup non può che
+portarsi dietro il modo di aprirli.
+
+Che fosse ECB si vede dai due file affiancati — 143376 byte cifrati contro
+143360 in chiaro, cioè esattamente un blocco di padding in più, e blocchi
+identici in chiaro danno blocchi identici cifrati, che su un file SQLite pieno
+di zeri è evidentissimo.
+
+La trappola vera è un'altra, ed è la regola 35: **con AES qualunque mucchio di
+byte si «decifra» in qualcosa.** Il padding non torna quasi mai, ma quasi non è
+mai — ogni tanto un file a caso passa, e quello che ne esce sono byte casuali
+che finirebbero dritti dentro SQLite. Per questo si controlla la firma `SQLite
+format 3` prima di restituire qualcosa, e il test prova cinquanta contenuti
+diversi cifrati con un'altra chiave, non uno solo.
+
+Il file decifrato va scritto da qualche parte, perché SQLite apre percorsi e non
+array di byte. Va in `cacheDir` e si cancella in un `finally`: è la storia
+finanziaria completa **in chiaro**, e lasciarne in giro una copia aperta sarebbe
+disfare esattamente quello che Monefy aveva fatto cifrandola.
+
+### Quello che resta fuori, e perché
+
+- **I conti.** PiggySave non li ha. Le operazioni si fondono tutte insieme, e i
+  saldi di partenza diventano — se l'utente spunta la casella — il saldo
+  iniziale.
+- **I trasferimenti fra conti.** Non sono né entrate né uscite: sono gli stessi
+  soldi che cambiano tasca, e importarli conterebbe due volte dei soldi che non
+  si sono mossi. Si contano e si dicono, però: chi ne aveva, altrimenti,
+  conterebbe le righe e non tornerebbe.
+- **Le valute diverse da quella base.** Monefy salva gli importi nella valuta
+  del conto: 5000 su un conto in yen sono cinquanta yen. Importarli come euro
+  non è un dato impreciso, è un numero che nessuno riconoscerebbe più. Si
+  scartano e si dice quante.
+- **Le ricorrenze.** Le operazioni che hanno già generato stanno in
+  `transactions` e arrivano; la regola in sé no.
+
+### Non è un ripristino, è un'importazione
+
+Il file passa dallo stesso `importaOperazioni` del CSV, quindi si porta dietro
+gratis la non-duplicazione della regola 17. È la differenza che conta rispetto a
+«Ripristina un backup», che invece **sostituisce tutto**: qui le categorie e le
+ricorrenze di PiggySave restano dove sono, e il file si può riprovare senza
+paura.
+
+La sola domanda che l'import non può decidere da solo è il saldo di partenza,
+perché **sovrascrive** un valore che l'utente può aver messo a mano. Per poterla
+fare bene il file si legge **prima** di chiedere: «159.000,00 €» è
+un'informazione diversa da «il saldo dei conti». La casella parte spenta.
+
+### Cosa ho visto davvero girare
+
+Non solo compilato:
+
+- la **migrazione 4→5** sopra il database vero dell'emulatore, che era in
+  versione 4 con dei dati dentro: `user_version` passa a 5, le sei categorie
+  esistenti restano `USCITA`, i sette movimenti ci sono ancora, logcat pulito;
+- l'**import del backup vero**: 62 operazioni (11 entrate, 51 uscite), 0
+  scartate, 9 categorie nuove col verso giusto, 159.000,00 € proposti;
+- **la seconda importazione dello stesso file**: «0 operazioni aggiunte, 62 già
+  presenti», e il database fermo a 69 righe;
+- il **form di un accredito**, che adesso propone Depositi, Stipendio e
+  Risparmi e nient'altro.
+
+Le tre query SQL sono l'unica parte che nessun test JVM può coprire (regola 34).
+Le ho provate **fuori dall'app**, con tre righe di Python su una copia del
+backup, prima di scriverle in Kotlin: i numeri che ne uscivano sono gli stessi
+che poi ha mostrato la finestra di conferma.
+
+Due strade non le ho viste girare, e le scrivo qui invece di dire che è tutto
+provato: l'allargamento a `ENTRAMBI` di una categoria usata da tutti e due i
+versi (c'è il test unitario, ma nei dati veri il caso non capita) e
+l'azzeramento della categoria quando si cambia verso dentro il form.
+
+---
+
 ## Dove siamo adesso
 
-L'app compila, **205 test verdi** (`.\gradlew test`), nessun crash nel logcat,
+L'app compila, **223 test verdi** (`.\gradlew test`), nessun crash nel logcat,
 installata e funzionante sull'emulatore.
 
 Quattro schermate: la principale (anello grande con le icone attorno, addebiti e
@@ -873,12 +1028,24 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 - Correggere un'operazione anche nel verso: un addebito può diventare accredito
 - Correggere una ricorrenza già creata, importo compreso: vale dalla prossima
   scadenza, e le operazioni già registrate restano come sono
+- Dare una categoria anche a un'entrata: ogni categoria dice se si usa per le
+  uscite, per le entrate o per entrambi, e il form propone solo quelle giuste
+- Impostare un saldo iniziale, anche negativo: si somma al saldo e non compare
+  fra le operazioni
+- Esportare le operazioni in CSV e reimportarle, senza che i doppioni si
+  raddoppino
+- Salvare un backup completo (operazioni, categorie, ricorrenze) e ripristinarlo
+- Importare un backup di Monefy, con le sue categorie e, se si vuole, il saldo
+  di partenza dei conti
+- Cercare gli aggiornamenti e installarli senza passare dal Play Store
 
 ### Cosa NON si può ancora fare
 
 - Riportare indietro la prossima scadenza di una ricorrenza (in avanti sì)
 - Riordinare le categorie sull'anello (si accodano in fondo)
 - Eliminare una categoria in uso, se non cancellando prima le sue operazioni
+- Ritrovare le icone di Monefy: le categorie importate arrivano tutte con
+  l'icona «•••» e un colore della tavolozza, da sistemare a mano
 
 ---
 
@@ -895,10 +1062,18 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 | 7 | Modificare un'operazione, scheda di dettaglio, origine | ✅ fatta |
 | 8 | Filtro per periodo, pannello laterale, barra centrata | ✅ fatta |
 | 9 | Navigare fra i periodi passati | ✅ fatta |
-| **10** | **Rifiniture: animazioni, tipografia, stato vuoto** | ← in corso |
+| 10 | Rifiniture: animazioni, tipografia, stato vuoto | ← in corso |
+| 11 | Portare i dati dentro e fuori: CSV, backup, aggiornamenti firmati | ✅ fatta |
+| **12** | **Arrivare da Monefy: categorie anche per le entrate, saldo iniziale, import** | ✅ fatta |
 
 Tutto quello che era stato deciso il 5 agosto è fatto: i periodi passati col loro
 nome, il verso di un'operazione, la modifica di una ricorrenza e il «− 0,00 €».
+
+La fetta 11 non ha una sua sessione qui dentro: il CSV, il backup completo e
+l'aggiornamento automatico sono stati scritti senza passare dal diario. Il
+codice c'è e le regole di `CLAUDE.md` (30-32) raccontano le trappole trovate
+allora; qui manca il racconto, e non lo ricostruisco a posteriori per non
+inventare motivi che nessuno ha avuto.
 
 ### Cosa resta della fetta 10
 
@@ -915,13 +1090,11 @@ nome, il verso di un'operazione, la modifica di una ricorrenza e il «− 0,00 �
 
 ### Cosa manca ancora, senza fretta
 
-- **La release firmata.** Rimandata di proposito il 5 agosto: sul telefono c'è
-  la debug. Servono una chiave fuori dal repo, le password in un file
-  gitignorato e una prova della release sull'emulatore prima di usarla, perché
-  R8 gira solo lì. Finché si sta sulla debug, non registrarci spese vere: il
-  pacchetto è `com.matteo.spese.debug` e i dati non seguirebbero il passaggio.
-- Valuta, giorno di inizio del mese (utile se lo stipendio arriva il 27),
-  esporta/importa i dati
+- Valuta e giorno di inizio del mese (utile se lo stipendio arriva il 27)
+- **Mappare le icone di Monefy.** Il backup porta un numero d'icona suo
+  (`categoryIcon`), che non ha corrispondenza con le nostre chiavi. Una tabella
+  si può scrivere, ma sono un centinaio di voci e si sistemano in due minuti a
+  mano: rimandato finché non lo chiede qualcuno.
 
 ---
 
@@ -977,9 +1150,14 @@ occhio nudo. Se ricapita: guardare il database prima di allarmarsi.
 
 ```powershell
 . D:\Dev\env.ps1                 # sempre per primo: JDK, SDK, adb
-.\gradlew test                   # 117 test JVM, pochi secondi
+.\gradlew test                   # 223 test JVM, pochi secondi
 .\gradlew installDebug           # compila e installa
 ```
+
+Per pubblicare una versione: alzare `versionCode` in `app/build.gradle.kts`,
+poi `.\rilascia.ps1 -Note "..."`, che lascia in `build\rilascio\` l'APK firmato
+e `aggiornamenti.json` da allegare **tutti e due** alla stessa release. I
+dettagli e le ragioni stanno in `CLAUDE.md` (regole 30-32).
 
 Emulatore: AVD `Pixel7_API36`. Il pacchetto in debug è `com.matteo.spese.debug`,
 **non** `com.matteo.spese`.

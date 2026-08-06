@@ -120,12 +120,17 @@ fun CategorieScreen(
             voce = voce,
             altre = stato.voci,
             onChiudi = { inModifica = null },
-            onSalva = { nome, icona, colore ->
+            onSalva = { nome, icona, colore, verso ->
                 if (voce == null) {
-                    vm.crea(nome, icona, colore)
+                    vm.crea(nome, icona, colore, verso)
                 } else {
                     vm.aggiorna(
-                        voce.categoria.copy(nome = nome, icona = icona, coloreArgb = colore)
+                        voce.categoria.copy(
+                            nome = nome,
+                            icona = icona,
+                            coloreArgb = colore,
+                            verso = verso
+                        )
                     )
                 }
                 inModifica = null
@@ -186,14 +191,23 @@ private fun RigaCategoria(voce: VoceCategoria, onClick: () -> Unit) {
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    // pluralStringResource e non un if: "1 operazione" contro
-                    // "2 operazioni" e' una regola della lingua, e ogni lingua
-                    // ha la sua. Il conteggio va passato due volte: una per
-                    // scegliere la forma, una per finire nel segnaposto.
-                    pluralStringResource(
-                        R.plurals.operazioni_nella_categoria,
-                        voce.operazioni,
-                        voce.operazioni
+                    // Il verso accanto al conteggio, non su una riga sua: e'
+                    // un aggettivo della categoria, non un secondo dato. Sta
+                    // qui perche' senza, due categorie chiamate "Regali" — una
+                    // per lato — sarebbero due righe identiche.
+                    stringResource(
+                        R.string.categoria_sottotitolo,
+                        stringResource(etichettaVerso(voce.categoria.verso)),
+                        // pluralStringResource e non un if: "1 operazione"
+                        // contro "2 operazioni" e' una regola della lingua, e
+                        // ogni lingua ha la sua. Il conteggio va passato due
+                        // volte: una per scegliere la forma, una per finire nel
+                        // segnaposto.
+                        pluralStringResource(
+                            R.plurals.operazioni_nella_categoria,
+                            voce.operazioni,
+                            voce.operazioni
+                        )
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

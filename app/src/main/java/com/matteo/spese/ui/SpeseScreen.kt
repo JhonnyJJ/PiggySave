@@ -436,7 +436,8 @@ fun SpeseScreen(
     formTipo?.let { tipo ->
         NuovoMovimentoSheet(
             tipo = tipo,
-            categorie = stato.categorie,
+            categoriePerUscita = stato.categoriePerUscita,
+            categoriePerEntrata = stato.categoriePerEntrata,
             oggi = stato.oggi,
             categoriaIniziale = formCategoriaId,
             onChiudi = chiudiForm,
@@ -478,7 +479,8 @@ fun SpeseScreen(
     voceCon(idInModifica)?.let { voce ->
         NuovoMovimentoSheet(
             tipo = voce.movimento.tipo,
-            categorie = stato.categorie,
+            categoriePerUscita = stato.categoriePerUscita,
+            categoriePerEntrata = stato.categoriePerEntrata,
             oggi = stato.oggi,
             esistente = voce.movimento,
             onChiudi = { idInModifica = null },

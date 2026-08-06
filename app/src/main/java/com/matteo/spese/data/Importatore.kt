@@ -8,6 +8,15 @@ data class EsitoImportazione(
     /** Righe riconosciute come gia' presenti. Non sono un errore: sono il lavoro fatto. */
     val saltate: Int = 0,
     val categorieCreate: List<String> = emptyList(),
+    /**
+     * Categorie che c'erano gia' e sono passate a ENTRAMBI perche' il file
+     * chiedeva loro anche l'altro verso.
+     *
+     * Si raccontano separate dalle create: e' l'unica cosa che un import fa a
+     * dei dati **preesistenti**, e chi importa ha il diritto di sapere che
+     * qualcosa che aveva e' cambiato, non solo che qualcosa e' comparso.
+     */
+    val categorieAllargate: List<String> = emptyList(),
     /** Righe che non si e' riusciti a leggere, col numero e il motivo. */
     val scartate: List<String> = emptyList()
 )
@@ -51,7 +60,12 @@ suspend fun importaOperazioni(
     val nomePerId = categorieEsistenti.associate { it.id to it.nome }
     // Il confronto sui nomi non distingue maiuscole: "Casa" e "casa" sono la
     // stessa categoria per chiunque tranne che per un confronto fra stringhe.
-    val idPerNome = categorieEsistenti.associate { it.nome.trim().lowercase() to it.id }
+    //
+    // La mappa porta la categoria intera e non il solo id perche' serve anche
+    // il suo verso: una riga puo' chiedere a una categoria di ospitare un
+    // movimento del lato che quella non prevede.
+    val perNome = categorieEsistenti
+        .associateBy { it.nome.trim().lowercase() }
         .toMutableMap()
 
     val chiaviViste = movimentiEsistenti.map { m ->
@@ -67,6 +81,7 @@ suspend fun importaOperazioni(
     var aggiunte = 0
     var saltate = 0
     val create = mutableListOf<String>()
+    val allargate = mutableListOf<String>()
     var prossimoOrdine = (categorieEsistenti.maxOfOrNull { it.ordine } ?: -1) + 1
     var quanteCategorie = categorieEsistenti.size
 
@@ -88,23 +103,49 @@ suspend fun importaOperazioni(
                 continue
             }
 
-            // Un accredito non ha categoria: e' la stessa regola di registra() e
-            // di modifica(). Anche se il file ne portasse una, va lasciata fuori
-            // o l'operazione comparirebbe nell'anello delle uscite.
-            val categoriaId = if (riga.tipo == Tipo.USCITA && riga.categoria.isNotBlank()) {
+            // Anche gli accrediti portano la loro categoria, da quando le
+            // categorie hanno un verso. Prima qui c'era un
+            // `riga.tipo == Tipo.USCITA &&`, che le buttava via.
+            val categoriaId = if (riga.categoria.isNotBlank()) {
                 val chiaveNome = riga.categoria.trim().lowercase()
-                idPerNome[chiaveNome] ?: run {
-                    val nuova = Categoria(
-                        nome = riga.categoria.trim(),
-                        icona = iconaPerNuove,
-                        coloreArgb = tavolozza[quanteCategorie % tavolozza.size],
-                        ordine = prossimoOrdine++
-                    )
-                    val id = categoriaDao.inserisci(nuova)
-                    idPerNome[chiaveNome] = id
-                    create.add(nuova.nome)
-                    quanteCategorie++
-                    id
+                when (val gia = perNome[chiaveNome]) {
+                    null -> {
+                        val nuova = Categoria(
+                            nome = riga.categoria.trim(),
+                            icona = iconaPerNuove,
+                            coloreArgb = tavolozza[quanteCategorie % tavolozza.size],
+                            ordine = prossimoOrdine++,
+                            // Del verso il file non dice niente: si deduce dalla
+                            // riga che ha fatto nascere la categoria.
+                            verso = if (riga.tipo == Tipo.USCITA) Verso.USCITA
+                            else Verso.ENTRATA
+                        )
+                        val id = categoriaDao.inserisci(nuova)
+                        perNome[chiaveNome] = nuova.copy(id = id)
+                        create.add(nuova.nome)
+                        quanteCategorie++
+                        id
+                    }
+                    // La categoria c'e' gia' ma non prevede questo lato:
+                    // "Regali" nata da un'uscita, e nel file c'e' anche un
+                    // regalo ricevuto. Si allarga a ENTRAMBI, che e' l'unica
+                    // cosa che le permette di ospitarli tutti e due.
+                    //
+                    // L'alternativa — crearne una seconda con lo stesso nome —
+                    // darebbe due voci indistinguibili nella legenda e nella
+                    // lista, dove del colore non c'e' traccia. E lasciar stare
+                    // sarebbe peggio ancora: l'operazione resterebbe attaccata
+                    // a una categoria che il form non le propone, e aprirla per
+                    // modificarla gliela toglierebbe.
+                    else -> {
+                        if (!gia.verso.vaBenePer(riga.tipo)) {
+                            val allargata = gia.copy(verso = Verso.ENTRAMBI)
+                            categoriaDao.aggiorna(allargata)
+                            perNome[chiaveNome] = allargata
+                            allargate.add(allargata.nome)
+                        }
+                        gia.id
+                    }
                 }
             } else {
                 null
@@ -131,6 +172,9 @@ suspend fun importaOperazioni(
         aggiunte = aggiunte,
         saltate = saltate,
         categorieCreate = create,
+        // distinct(): due righe di seguito possono chiedere lo stesso
+        // allargamento, ma la categoria e' allargata una volta sola.
+        categorieAllargate = allargate.distinct(),
         scartate = lettura.scartate
     )
 }

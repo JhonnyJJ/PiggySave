@@ -8,21 +8,25 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.matteo.spese.data.AppDatabase
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
+import com.matteo.spese.data.Impostazioni
 import com.matteo.spese.data.Movimento
 import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.Periodo
 import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.contiene
+import com.matteo.spese.data.vaBenePer
 import com.matteo.spese.data.giornoCorrente
 import com.matteo.spese.data.sposta
 import com.matteo.spese.data.Tipo
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -192,8 +196,21 @@ data class StatoConto(
      * segue il filtro: cambiare periodo non cambia quanto hai sul conto.
      */
     val totaleAccreditiPeriodo: Long = 0,
-    /** Serve al form per far scegliere la categoria. */
-    val categorie: List<Categoria> = emptyList(),
+    /**
+     * Le categorie che il form puo' proporre, gia' divise per verso.
+     *
+     * Divise qui e non nel composable perche' il corpo di un composable rigira
+     * a ogni ricomposizione (regola 3), e perche' il form deve poter passare da
+     * un elenco all'altro senza ricalcolare niente: il verso si cambia con un
+     * pulsante mentre il form e' aperto.
+     *
+     * Una categoria con verso ENTRAMBI sta in tutte e due le liste. E' l'unico
+     * posto in cui una categoria compare due volte, ed e' voluto: sono due
+     * domande diverse ("cosa posso scegliere per un'uscita", "per un'entrata")
+     * a cui la stessa categoria risponde di si'.
+     */
+    val categoriePerUscita: List<Categoria> = emptyList(),
+    val categoriePerEntrata: List<Categoria> = emptyList(),
     val oggi: LocalDate = LocalDate.now(),
     /** L'arco di tempo che l'anello, le cifre al centro e la legenda mostrano. */
     val periodo: Periodo = Periodo.MESE,
@@ -233,7 +250,20 @@ class SpeseViewModel(
     private val movimentoDao: MovimentoDao,
     private val categoriaDao: CategoriaDao,
     private val ricorrenzaDao: RicorrenzaDao,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /**
+     * Quanto c'era sul conto prima che l'app cominciasse a contare, in centesimi.
+     *
+     * E' un flusso e non un numero perche' l'utente puo' cambiarlo mentre guarda
+     * la schermata, e il saldo deve aggiornarsi da solo come per qualunque altro
+     * dato: non esiste da nessuna parte un "ricarica" (vedi CLAUDE.md).
+     *
+     * Sta **dopo** il dispatcher, che di suo verrebbe per ultimo: i test lo
+     * passano per posizione come quarto argomento, e infilarsi in mezzo avrebbe
+     * voluto dire riscrivere venti righe di test per un parametro che a quei
+     * test non interessa. Il valore predefinito serve alla stessa cosa.
+     */
+    private val saldoIniziale: Flow<Long> = flowOf(0L)
 ) : ViewModel() {
 
     /**
@@ -264,6 +294,16 @@ class SpeseViewModel(
         ) { movimenti, categorie, ricorrenze, oggi, vista ->
             calcola(movimenti, categorie, ricorrenze, oggi, vista.first, vista.second)
         }
+            // Il saldo iniziale si somma QUI e non dentro calcola(): non e' un
+            // movimento, non ha una data e non deve entrare in nessun totale del
+            // periodo. E' solo il punto da cui il conto parte, e sommarlo fuori
+            // rende impossibile che finisca per sbaglio in una fetta dell'anello.
+            //
+            // Prima di flowOn e non dopo: flowOn agisce all'indietro, quindi cosi'
+            // anche questo passaggio resta fuori dal thread principale.
+            .combine(saldoIniziale) { stato, iniziale ->
+                stato.copy(saldoCentesimi = stato.saldoCentesimi + iniziale)
+            }
             // I raggruppamenti e le somme girano su un thread di lavoro.
             // flowOn agisce all'indietro: tocca tutto cio' che sta SOPRA di lui.
             .flowOn(dispatcher)
@@ -345,10 +385,17 @@ class SpeseViewModel(
                 voceDi = voceDi,
                 totaleUscite = vistaCorrente.totaleUscite
             ),
-            categorieSenzaUscite = categorie.filterNot { it.id in conUscite },
+            // Solo fra quelle che a un'uscita servono davvero: una categoria di
+            // sole entrate non ha una fetta che manca, non ne puo' avere una, e
+            // comparire fra le "non ancora usate" la farebbe sembrare una spesa
+            // che non si e' ancora fatta.
+            categorieSenzaUscite = categorie
+                .filter { it.verso.vaBenePer(Tipo.USCITA) }
+                .filterNot { it.id in conUscite },
             totaleUscitePeriodo = vistaCorrente.totaleUscite,
             totaleAccreditiPeriodo = vistaCorrente.totaleAccrediti,
-            categorie = categorie,
+            categoriePerUscita = categorie.filter { it.verso.vaBenePer(Tipo.USCITA) },
+            categoriePerEntrata = categorie.filter { it.verso.vaBenePer(Tipo.ENTRATA) },
             oggi = oggi,
             periodo = periodo,
             scostamento = scostamento,
@@ -501,10 +548,13 @@ class SpeseViewModel(
                 Movimento(
                     importoCentesimi = importoCentesimi,
                     tipo = tipo,
-                    // Un'entrata non ha una categoria di spesa: se ne arrivasse
-                    // una la ignoriamo, altrimenti finirebbe nel grafico delle
-                    // uscite falsandolo.
-                    categoriaId = if (tipo == Tipo.USCITA) categoriaId else null,
+                    // Fino alla versione 4 qui c'era un
+                    // `if (tipo == USCITA) categoriaId else null`, perche' le
+                    // categorie erano di sola spesa e una sull'entrata sarebbe
+                    // finita nell'anello falsandolo. Adesso l'anello filtra sul
+                    // Tipo del movimento, quindi la categoria di un'entrata non
+                    // ci arriva comunque e puo' essere tenuta.
+                    categoriaId = categoriaId,
                     nota = nota.trim(),
                     data = data
                 )
@@ -525,9 +575,10 @@ class SpeseViewModel(
      * nota e il legame con la ricorrenza. Sbagliare pulsante all'inizio e'
      * facile, e l'errore restava per sempre.
      *
-     * Un'entrata non ha categoria: passando ad ACCREDITO il campo va azzerato,
-     * o resterebbe agganciata a una categoria che nell'anello non compare piu'.
-     * Il controllo guarda il verso NUOVO, non quello di partenza.
+     * La categoria arriva gia' buona dal form, che propone solo quelle del verso
+     * scelto e la azzera quando il verso cambia sotto: qui non si corregge piu'
+     * niente. Prima c'era un `if (tipo == USCITA) categoriaId else null`, che
+     * serviva quando le entrate una categoria non potevano averla.
      */
     fun modifica(
         originale: Movimento,
@@ -542,7 +593,7 @@ class SpeseViewModel(
                 originale.copy(
                     importoCentesimi = importoCentesimi,
                     tipo = tipo,
-                    categoriaId = if (tipo == Tipo.USCITA) categoriaId else null,
+                    categoriaId = categoriaId,
                     nota = nota.trim(),
                     data = data
                 )
@@ -599,7 +650,7 @@ class SpeseViewModel(
         /**
          * Insegna al sistema come costruire questo ViewModel, visto che ha dei
          * parametri nel costruttore. E' l'unico punto del layer ui che sa
-         * dell'esistenza di Room.
+         * dell'esistenza di Room e del DataStore.
          */
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
@@ -607,7 +658,15 @@ class SpeseViewModel(
                     this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
                 )
                 val db = AppDatabase.get(application)
-                SpeseViewModel(db.movimentoDao(), db.categoriaDao(), db.ricorrenzaDao())
+                SpeseViewModel(
+                    movimentoDao = db.movimentoDao(),
+                    categoriaDao = db.categoriaDao(),
+                    ricorrenzaDao = db.ricorrenzaDao(),
+                    // Un secondo oggetto Impostazioni non e' un secondo file:
+                    // il delegato preferencesDataStore tiene una sola istanza
+                    // per Context, ed e' quella che arriva anche qui.
+                    saldoIniziale = Impostazioni.get(application).saldoIniziale
+                )
             }
         }
     }

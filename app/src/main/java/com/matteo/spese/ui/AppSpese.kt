@@ -74,7 +74,11 @@ private const val DURATA = 260
 @Composable
 fun AppSpese(
     tema: TemaScelto,
-    onTema: (TemaScelto) -> Unit
+    onTema: (TemaScelto) -> Unit,
+    // Stessa strada del tema: li tiene ImpostazioniViewModel, che vive in
+    // MainActivity perche' il tema si deve conoscere prima di disegnare.
+    saldoIniziale: Long,
+    onSaldoIniziale: (Long) -> Unit
 ) {
     var pannelloAperto by rememberSaveable { mutableStateOf(false) }
     val navController = rememberNavController()
@@ -183,6 +187,8 @@ fun AppSpese(
                         ImpostazioniScreen(
                             tema = tema,
                             onTema = onTema,
+                            saldoIniziale = saldoIniziale,
+                            onSaldoIniziale = onSaldoIniziale,
                             aggiornamenti = aggiornamenti,
                             onCategorie = { navController.navigate(ROTTA_CATEGORIE) },
                             onRicorrenze = { navController.navigate(ROTTA_RICORRENZE) },

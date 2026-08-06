@@ -136,6 +136,25 @@
     <string name="impostazioni_categorie">Categorie</string>
     <string name="impostazioni_categorie_sotto">Crea, rinomina, cambia icona e colore</string>
 
+    <!-- A quale verso serve una categoria. «Entrambi» esiste perché certe
+         categorie stanno davvero su tutti e due i lati: i regali si fanno e si
+         ricevono. -->
+    <string name="campo_verso_categoria">Si usa per</string>
+    <string name="verso_uscite">Uscite</string>
+    <string name="verso_entrate">Entrate</string>
+    <string name="verso_entrambi">Entrambi</string>
+    <!-- «Uscite · 12 operazioni» -->
+    <string name="categoria_sottotitolo">%1$s · %2$s</string>
+
+    <!-- Saldo iniziale. Il sottotitolo porta il valore attuale, così si legge
+         senza aprire la finestra. -->
+    <string name="impostazioni_saldo_iniziale">Saldo iniziale</string>
+    <string name="impostazioni_saldo_iniziale_sotto">Ora è %1$s</string>
+    <string name="saldo_iniziale_titolo">Saldo iniziale</string>
+    <string name="saldo_iniziale_spiegazione">Quanto c\'era sul conto prima di cominciare a usare l\'app. Non compare fra le operazioni e non entra nei totali del periodo: si somma soltanto al saldo.</string>
+    <string name="saldo_in_positivo">In positivo</string>
+    <string name="saldo_in_rosso">In rosso</string>
+
     <!-- Esportazione e backup. Sono due cose diverse e i sottotitoli devono
          dirlo, perché la differenza si paga solo dopo: il CSV lo apri ovunque
          ma perde ricorrenze e colori, il backup rimette tutto ma lo legge
@@ -200,6 +219,28 @@
     <plurals name="dati_categorie_create">
         <item quantity="one">%1$d categoria nuova</item>
         <item quantity="other">%1$d categorie nuove</item>
+    </plurals>
+    <!-- Import da Monefy. Il file è un database SQLite cifrato, non un CSV: si
+         sceglie dal selettore come qualunque altro file. -->
+    <string name="impostazioni_monefy">Importa da Monefy</string>
+    <string name="impostazioni_monefy_sotto">Il file di backup dell\'app Monefy, per portarti dietro quello che c\'era</string>
+    <string name="monefy_titolo">Backup di Monefy</string>
+    <plurals name="monefy_trovate">
+        <item quantity="one">%1$d operazione da importare.</item>
+        <item quantity="other">%1$d operazioni da importare.</item>
+    </plurals>
+    <plurals name="monefy_trasferimenti">
+        <item quantity="one">%1$d trasferimento fra conti non verrà importato: sono gli stessi soldi che cambiano tasca.</item>
+        <item quantity="other">%1$d trasferimenti fra conti non verranno importati: sono gli stessi soldi che cambiano tasca.</item>
+    </plurals>
+    <string name="monefy_saldo_iniziale">Usa anche il saldo di partenza dei conti (%1$s)</string>
+    <string name="monefy_azione_importa">Importa</string>
+
+    <!-- Categorie che esistevano già e sono passate a «Entrambi» perché il file
+         chiedeva loro anche l'altro verso. -->
+    <plurals name="dati_categorie_allargate">
+        <item quantity="one">%1$d categoria ora vale per entrambi</item>
+        <item quantity="other">%1$d categorie ora valgono per entrambi</item>
     </plurals>
     <plurals name="dati_scartate">
         <item quantity="one">%1$d riga illeggibile</item>

@@ -84,6 +84,27 @@ class ImpostazioniTest {
         assertEquals(TemaScelto.SISTEMA, Impostazioni(store).tema.first())
     }
 
+    @Test
+    fun `senza averlo mai impostato il saldo iniziale e' zero`() = runTest {
+        // Conta piu' del solito: questo valore si somma al saldo mostrato in
+        // cima alla schermata. Un predefinito diverso da zero vorrebbe dire che
+        // chi non l'ha mai toccato vede un saldo che non e' la somma delle sue
+        // operazioni, senza niente a schermo che glielo spieghi.
+        assertEquals(0L, Impostazioni(archivio()).saldoIniziale.first())
+    }
+
+    @Test
+    fun `un saldo iniziale negativo si rilegge negativo`() = runTest {
+        val store = archivio()
+        // Il negativo e' il caso che si romperebbe per primo se un domani la
+        // preferenza passasse da Long a qualcosa di non firmato, o se il campo
+        // salvasse il valore assoluto lasciando il segno alla sola UI: si puo'
+        // cominciare a segnare le spese con il conto gia' in rosso.
+        Impostazioni(store).impostaSaldoIniziale(-12_345L)
+
+        assertEquals(-12_345L, Impostazioni(store).saldoIniziale.first())
+    }
+
     /**
      * Il file deve finire in `.preferences_pb`: DataStore lo pretende e lancia
      * se l'estensione e' un'altra. Non lo creiamo noi, ci pensa lui.

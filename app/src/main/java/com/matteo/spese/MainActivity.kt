@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val tema by impostazioni.tema.collectAsStateWithLifecycle()
+            val saldoIniziale by impostazioni.saldoIniziale.collectAsStateWithLifecycle()
 
             // Finche' e' null non disegniamo niente, e la schermata d'avvio qui
             // sopra resta a coprire la finestra vuota.
@@ -92,7 +93,12 @@ class MainActivity : ComponentActivity() {
                 }
 
                 SpeseTheme(tema = scelto) {
-                    AppSpese(tema = scelto, onTema = impostazioni::impostaTema)
+                    AppSpese(
+                        tema = scelto,
+                        onTema = impostazioni::impostaTema,
+                        saldoIniziale = saldoIniziale,
+                        onSaldoIniziale = impostazioni::impostaSaldoIniziale
+                    )
                 }
             }
         }

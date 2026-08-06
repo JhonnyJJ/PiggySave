@@ -12,25 +12,37 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -38,9 +50,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.matteo.spese.R
 import com.matteo.spese.data.TemaScelto
+import com.matteo.spese.data.formattaEuro
+import com.matteo.spese.data.parseImportoInCentesimi
+import com.matteo.spese.data.perIlCampoImporto
+import kotlin.math.abs
 
 /**
  * Le impostazioni dell'app. Per ora c'e' solo il tema.
@@ -55,6 +72,11 @@ import com.matteo.spese.data.TemaScelto
 fun ImpostazioniScreen(
     tema: TemaScelto,
     onTema: (TemaScelto) -> Unit,
+    // Come il tema: lo stesso valore serve anche a SpeseViewModel, che lo somma
+    // al saldo. Arriva da fuori perche' letto in due posti diversi
+    // divergerebbe, ed e' proprio un saldo a non poter dire due cose diverse.
+    saldoIniziale: Long,
+    onSaldoIniziale: (Long) -> Unit,
     // Arriva da fuori per lo stesso motivo del tema: lo stesso oggetto serve
     // anche alla schermata principale, che segnala con un pallino che c'e' una
     // versione nuova. Con due istanze i due posti direbbero cose diverse.
@@ -67,6 +89,10 @@ fun ImpostazioniScreen(
     // Scaffold sopra di se' per sapere dove mettersi e di quanto scansare quello
     // che c'e' sotto, e lo Scaffold di questa schermata e' questo.
     val snackbar = remember { SnackbarHostState() }
+
+    // La finestra del saldo iniziale, aperta o no. rememberSaveable: ruotando
+    // il telefono con la finestra aperta deve restare aperta.
+    var saldoDaModificare by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -138,6 +164,20 @@ fun ImpostazioniScreen(
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Column {
                     VoceImpostazioni(
+                        icona = Icons.Default.AccountBalanceWallet,
+                        titolo = stringResource(R.string.impostazioni_saldo_iniziale),
+                        // Il valore attuale sta nel sottotitolo invece di una
+                        // frase fissa: e' l'unica di queste voci ad avere un
+                        // valore, e leggerlo senza aprire niente e' meta' del
+                        // motivo per cui si tocca la riga.
+                        sottotitolo = stringResource(
+                            R.string.impostazioni_saldo_iniziale_sotto,
+                            saldoIniziale.formattaEuro()
+                        ),
+                        onClick = { saldoDaModificare = true }
+                    )
+                    HorizontalDivider()
+                    VoceImpostazioni(
                         icona = Icons.Default.Category,
                         titolo = stringResource(R.string.impostazioni_categorie),
                         sottotitolo = stringResource(R.string.impostazioni_categorie_sotto),
@@ -168,6 +208,113 @@ fun ImpostazioniScreen(
             Spacer(Modifier.height(16.dp))
         }
     }
+
+    if (saldoDaModificare) {
+        SaldoInizialeDialog(
+            saldoAttuale = saldoIniziale,
+            onConferma = { centesimi ->
+                saldoDaModificare = false
+                onSaldoIniziale(centesimi)
+            },
+            onChiudi = { saldoDaModificare = false }
+        )
+    }
+}
+
+/**
+ * Il saldo iniziale, con il segno scelto invece che digitato.
+ *
+ * **Perche' due pulsanti e non un meno da scrivere:** `KeyboardType.Decimal`
+ * chiede al sistema il tastierino numerico, ma *quali tasti ci siano* lo decide
+ * la tastiera installata, non noi. Gboard sull'emulatore il meno lo mostra;
+ * un'altra tastiera, o la stessa in un'altra lingua, puo' non mostrarlo, e li'
+ * il saldo negativo diventerebbe un valore che il campo accetta e l'utente non
+ * ha modo di digitare.
+ *
+ * Il segno separato ha anche il vantaggio di dirsi a parole: "in rosso" si
+ * capisce senza sapere che davanti a un numero il meno vuol dire debito.
+ */
+@Composable
+private fun SaldoInizialeDialog(
+    saldoAttuale: Long,
+    onConferma: (Long) -> Unit,
+    onChiudi: () -> Unit
+) {
+    // Il campo porta sempre un numero senza segno: il meno vive nel booleano
+    // qui sotto. abs() e non il valore com'e', o riaprendo la finestra con un
+    // saldo negativo il campo direbbe "-100" e il pulsante "in rosso" pure, e
+    // confermando si otterrebbe cento euro in positivo.
+    var testo by rememberSaveable {
+        mutableStateOf(abs(saldoAttuale).perIlCampoImporto())
+    }
+    var inRosso by rememberSaveable { mutableStateOf(saldoAttuale < 0) }
+
+    val centesimi = parseImportoInCentesimi(testo)
+    // Regola 15: un campo vuoto non e' un campo sbagliato. Spegne il pulsante e
+    // non dice niente; solo un valore scritto davvero e illeggibile va in rosso.
+    val illeggibile = testo.isNotBlank() && centesimi == null
+
+    AlertDialog(
+        onDismissRequest = onChiudi,
+        title = { Text(stringResource(R.string.saldo_iniziale_titolo)) },
+        text = {
+            Column {
+                Text(
+                    stringResource(R.string.saldo_iniziale_spiegazione),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(16.dp))
+
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = !inRosso,
+                        onClick = { inRosso = false },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                    ) {
+                        Text(stringResource(R.string.saldo_in_positivo))
+                    }
+                    SegmentedButton(
+                        selected = inRosso,
+                        onClick = { inRosso = true },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                    ) {
+                        Text(stringResource(R.string.saldo_in_rosso))
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                OutlinedTextField(
+                    value = testo,
+                    onValueChange = { testo = it },
+                    label = { Text(stringResource(R.string.campo_importo)) },
+                    suffix = { Text(stringResource(R.string.simbolo_euro)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = illeggibile,
+                    supportingText = {
+                        if (illeggibile) Text(stringResource(R.string.importo_non_valido))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = centesimi != null,
+                onClick = {
+                    if (centesimi != null) onConferma(if (inRosso) -centesimi else centesimi)
+                }
+            ) {
+                Text(stringResource(R.string.azione_salva))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onChiudi) {
+                Text(stringResource(R.string.azione_annulla))
+            }
+        }
+    )
 }
 
 /**

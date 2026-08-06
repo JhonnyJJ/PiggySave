@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,7 +68,16 @@ private val formatoData = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ITAL
 @Composable
 fun NuovoMovimentoSheet(
     tipo: Tipo,
-    categorie: List<Categoria>,
+    /**
+     * I due elenchi fra cui scegliere, gia' divisi per verso dallo stato.
+     *
+     * Sono due parametri e non uno filtrato da chi chiama perche' il verso si
+     * cambia **qui dentro**, col pulsante Addebito/Accredito: chi ci ha aperti
+     * non sa su quale dei due si finira'. Filtrarli nel corpo del composable
+     * sarebbe la strada piu' corta e la piu' sbagliata (regola 3).
+     */
+    categoriePerUscita: List<Categoria>,
+    categoriePerEntrata: List<Categoria>,
     /**
      * Che giorno e'. Arriva dallo stato e non da `LocalDate.now()` qui dentro:
      * vedi la regola 3. Decide la data di partenza di un'operazione nuova e
@@ -109,6 +119,22 @@ fun NuovoMovimentoSheet(
         mutableStateOf(esistente?.data ?: oggi.aMezzanotteLocale())
     }
     var calendarioAperto by rememberSaveable { mutableStateOf(false) }
+
+    val categorie = if (isUscita) categoriePerUscita else categoriePerEntrata
+
+    // Cambiando verso la categoria scelta puo' non esistere piu' da questo lato:
+    // "Stipendio" non e' una scelta valida per un addebito. Senza questo, il
+    // form terrebbe l'id di prima — invisibile, perche' nessun chip risulta
+    // selezionato — e salverebbe un'operazione agganciata a una categoria che
+    // il suo stesso selettore non mostra.
+    //
+    // LaunchedEffect e non un controllo nel corpo: il corpo non e' il posto in
+    // cui cambiare il mondo (regola 4), e qui si sta scrivendo su uno stato.
+    LaunchedEffect(isUscita, categoriePerUscita, categoriePerEntrata) {
+        if (categoriaId != null && categorie.none { it.id == categoriaId }) {
+            categoriaId = null
+        }
+    }
 
     // La prima categoria e' preselezionata, ma solo finche' l'utente non tocca
     // nulla: cosi' salvare un'uscita al volo resta questione di due gesti.
@@ -183,9 +209,11 @@ fun NuovoMovimentoSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Un'entrata non ha una categoria di spesa: mostrarne il selettore
-            // sarebbe solo un campo in piu' da ignorare.
-            if (isUscita) {
+            // Il selettore compare per tutti e due i versi, ma sparisce se da
+            // questo lato non c'e' ancora niente da scegliere: un'installazione
+            // nuova non ha categorie di entrata, e un'intestazione "Categoria"
+            // seguita dal vuoto sembrerebbe un pezzo di schermata rotto.
+            if (categorie.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
                 Text(
                     stringResource(R.string.campo_categoria),
@@ -239,7 +267,11 @@ fun NuovoMovimentoSheet(
                         onSalva(
                             valore,
                             if (isUscita) Tipo.USCITA else Tipo.ENTRATA,
-                            if (isUscita) categoriaScelta else null,
+                            // Anche per un'entrata, adesso. Resta null quando da
+                            // questo lato non c'e' nessuna categoria fra cui
+                            // scegliere, che e' il caso di chi non ne ha ancora
+                            // create per le entrate.
+                            categoriaScelta,
                             nota,
                             dataMillis
                         )

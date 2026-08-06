@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
@@ -122,19 +121,45 @@ class ImportatoreTest {
     }
 
     @Test
-    fun `un accredito non si porta dietro una categoria`() = runTest {
-        // Anche se il file gliene desse una: comparirebbe nell'anello delle
-        // uscite, come in registra() e in modifica().
+    fun `un accredito con una categoria nuova la crea di verso ENTRATA`() = runTest {
         val conCategoria = """
             data,tipo,categoria,importo,nota
-            2026-08-07,accredito,Casa,1500.00,stipendio
+            2026-08-07,accredito,Stipendio,1500.00,agosto
         """.trimIndent()
         val movimenti = MovimentiFinti()
         val categorie = CategorieFinte(listOf(casa))
 
         importa(conCategoria, movimenti, categorie)
 
-        assertNull(movimenti.righe.value.single().categoriaId)
+        val nuova = categorie.righe.value.single { it.nome == "Stipendio" }
+        // Il file non dice a quale verso serve la categoria: lo si deduce dalla
+        // riga che l'ha fatta nascere. ENTRAMBI sarebbe il ripiego comodo, e
+        // metterebbe "Stipendio" fra le scelte di un addebito.
+        assertEquals(Verso.ENTRATA, nuova.verso)
+        assertEquals(nuova.id, movimenti.righe.value.single().categoriaId)
+    }
+
+    @Test
+    fun `una categoria usata da tutti e due i versi si allarga a ENTRAMBI`() = runTest {
+        // "Regali" ne fai e ne ricevi. Senza l'allargamento l'accredito
+        // resterebbe attaccato a una categoria che il form non gli propone, e
+        // riaprirlo per modificarlo gliela toglierebbe.
+        val misto = """
+            data,tipo,categoria,importo,nota
+            2026-08-05,addebito,Regali,30.00,per Anna
+            2026-08-06,accredito,Regali,50.00,dalla nonna
+        """.trimIndent()
+        val movimenti = MovimentiFinti()
+        val categorie = CategorieFinte(listOf(casa))
+
+        val esito = importa(misto, movimenti, categorie)
+
+        val regali = categorie.righe.value.single { it.nome == "Regali" }
+        assertEquals(Verso.ENTRAMBI, regali.verso)
+        // Una sola categoria, non due omonime indistinguibili nella legenda.
+        assertEquals(1, categorie.righe.value.count { it.nome == "Regali" })
+        assertEquals(listOf("Regali"), esito.categorieAllargate)
+        assertTrue(movimenti.righe.value.all { it.categoriaId == regali.id })
     }
 
     @Test
@@ -239,7 +264,15 @@ class ImportatoreTest {
             return id
         }
 
-        override suspend fun aggiorna(categoria: Categoria) = Unit
+        // Non piu' un no-op: da quando l'import puo' allargare a ENTRAMBI una
+        // categoria che esisteva gia', questa e' una scrittura vera, e un finto
+        // che la ignorasse farebbe passare un test su un effetto mai avvenuto.
+        override suspend fun aggiorna(categoria: Categoria) {
+            righe.update { lista ->
+                lista.map { if (it.id == categoria.id) categoria else it }
+            }
+        }
+
         override suspend fun elimina(categoria: Categoria) = Unit
     }
 }

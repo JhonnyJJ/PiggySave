@@ -46,6 +46,26 @@ class ImpostazioniViewModel(private val impostazioni: Impostazioni) : ViewModel(
         viewModelScope.launch { impostazioni.impostaTema(scelto) }
     }
 
+    /**
+     * Il saldo iniziale, in centesimi.
+     *
+     * Qui zero come valore di partenza va bene, al contrario del tema: se il
+     * disco e' lento si vede per un istante un saldo senza il suo punto di
+     * partenza, che e' un numero sbagliato per mezzo secondo. Il tema letto
+     * troppo tardi invece e' un lampo bianco in faccia a chi ha scelto lo scuro,
+     * e per quello si aspetta.
+     */
+    val saldoIniziale: StateFlow<Long> = impostazioni.saldoIniziale
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = 0L
+        )
+
+    fun impostaSaldoIniziale(centesimi: Long) {
+        viewModelScope.launch { impostazioni.impostaSaldoIniziale(centesimi) }
+    }
+
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {

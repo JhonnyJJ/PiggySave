@@ -9,6 +9,7 @@ import com.matteo.spese.data.AppDatabase
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
 import com.matteo.spese.data.MovimentoDao
+import com.matteo.spese.data.Verso
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -84,7 +85,7 @@ class CategorieViewModel(
      * rimescoli le posizioni di tutte le altre, che l'utente ha imparato a
      * riconoscere a colpo d'occhio.
      */
-    fun crea(nome: String, icona: String, coloreArgb: Int) {
+    fun crea(nome: String, icona: String, coloreArgb: Int, verso: Verso = Verso.USCITA) {
         viewModelScope.launch {
             val ultimo = stato.value.voci.maxOfOrNull { it.categoria.ordine } ?: -1
             categoriaDao.inserisci(
@@ -92,7 +93,8 @@ class CategorieViewModel(
                     nome = nome.trim(),
                     icona = icona,
                     coloreArgb = coloreArgb,
-                    ordine = ultimo + 1
+                    ordine = ultimo + 1,
+                    verso = verso
                 )
             )
         }

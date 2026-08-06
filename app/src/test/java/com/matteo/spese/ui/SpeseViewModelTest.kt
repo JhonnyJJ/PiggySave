@@ -9,10 +9,13 @@ import com.matteo.spese.data.Frequenza
 import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.Tipo
+import com.matteo.spese.data.Verso
+import com.matteo.spese.data.vaBenePer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -24,7 +27,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
@@ -80,6 +85,34 @@ class SpeseViewModelTest {
         )
 
         assertEquals(-5_000L, statoDi(movimenti).saldoCentesimi)
+    }
+
+    @Test
+    fun `il saldo iniziale si somma al saldo`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(uscita(id = 1, centesimi = 5_000, giorno = giornoDelMese(2), categoria = CASA))
+        )
+
+        val stato = statoDi(movimenti, saldoIniziale = 200_000)
+
+        assertEquals(200_000L - 5_000L, stato.saldoCentesimi)
+    }
+
+    @Test
+    fun `il saldo iniziale non entra nei totali del periodo`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(entrata(id = 1, centesimi = 10_000, giorno = giornoDelMese(2)))
+        )
+
+        // E' il motivo per cui il saldo iniziale e' una preferenza e non un
+        // movimento: da movimento cadrebbe per forza dentro un periodo, e quel
+        // mese risulterebbe con duemila euro di entrate mai entrate. Sommato
+        // fuori da calcola() non ha una data, quindi non ha un periodo in cui
+        // finire per sbaglio.
+        val stato = statoDi(movimenti, saldoIniziale = 200_000)
+
+        assertEquals(10_000L, stato.totaleAccreditiPeriodo)
+        assertEquals(210_000L, stato.saldoCentesimi)
     }
 
     @Test
@@ -482,24 +515,93 @@ class SpeseViewModelTest {
         assertEquals(listOf(2L, 3L, 1L), gruppo.voci.map { it.movimento.id })
     }
 
+    // --- categorie e verso ---
+
+    @Test
+    fun `le categorie arrivano al form gia' divise per verso`() = runTest(dispatcher) {
+        val stato = statoDi(
+            MovimentiFinti(),
+            categorie = CategorieFinte(listOf(CASA, STIPENDIO, REGALI))
+        )
+
+        assertEquals(
+            listOf("Casa", "Regali"),
+            stato.categoriePerUscita.map { it.nome }
+        )
+        assertEquals(
+            listOf("Stipendio", "Regali"),
+            stato.categoriePerEntrata.map { it.nome }
+        )
+    }
+
+    @Test
+    fun `una categoria di sole entrate non risulta una spesa mai fatta`() =
+        runTest(dispatcher) {
+            val stato = statoDi(
+                MovimentiFinti(),
+                categorie = CategorieFinte(listOf(CASA, STIPENDIO))
+            )
+
+            // "Non ancora usate", sotto l'anello, elenca le categorie che una
+            // fetta potrebbero averla e non ce l'hanno. Una di sole entrate una
+            // fetta non puo' proprio averla, e metterla li' la farebbe sembrare
+            // una spesa che non si e' ancora fatta.
+            assertEquals(listOf("Casa"), stato.categorieSenzaUscite.map { it.nome })
+        }
+
+    @Test
+    fun `un'entrata con categoria non entra nell'anello`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                entrata(id = 1, centesimi = 150_000, giorno = giornoDelMese(1))
+                    .copy(categoriaId = STIPENDIO.id),
+                uscita(id = 2, centesimi = 3_000, giorno = giornoDelMese(2), categoria = CASA)
+            )
+        )
+
+        val stato = statoDi(movimenti, categorie = CategorieFinte(listOf(CASA, STIPENDIO)))
+
+        // E' l'invariante che permetteva di azzerare la categoria delle entrate,
+        // e che adesso regge da sola: a filtrare e' il Tipo del movimento, non
+        // il fatto che una categoria ci sia o no.
+        assertEquals(listOf("Casa"), stato.usciteDelPeriodo.map { it.categoria?.nome })
+        assertEquals(3_000L, stato.totaleUscitePeriodo)
+        assertEquals(150_000L, stato.totaleAccreditiPeriodo)
+    }
+
+    @Test
+    fun `una categoria per entrambi i versi va bene per tutti e due`() {
+        // La regola sta in una funzione pura apposta: e' quella su cui il form
+        // decide se la categoria scelta sopravvive al cambio di verso.
+        assertTrue(Verso.ENTRAMBI.vaBenePer(Tipo.USCITA))
+        assertTrue(Verso.ENTRAMBI.vaBenePer(Tipo.ENTRATA))
+        assertTrue(Verso.USCITA.vaBenePer(Tipo.USCITA))
+        assertFalse(Verso.USCITA.vaBenePer(Tipo.ENTRATA))
+        assertTrue(Verso.ENTRATA.vaBenePer(Tipo.ENTRATA))
+        assertFalse(Verso.ENTRATA.vaBenePer(Tipo.USCITA))
+    }
+
     // --- scritture ---
 
     @Test
-    fun `registrare un'entrata non le attacca una categoria di spesa`() = runTest(dispatcher) {
+    fun `un'entrata si tiene la categoria che le viene data`() = runTest(dispatcher) {
         val movimenti = MovimentiFinti()
         val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
 
         vm.registra(
             importoCentesimi = 50_000,
             tipo = Tipo.ENTRATA,
-            categoriaId = CASA.id,          // anche se gliela passi...
+            categoriaId = STIPENDIO.id,
             nota = "   stipendio   ",
             data = millisDi(giornoDelMese(1))
         )
         runCurrent()
 
         val creato = movimenti.righe.value.single()
-        assertNull(creato.categoriaId)      // ...viene ignorata
+        // Fino allo schema 4 questa riga diceva assertNull: le entrate avevano
+        // il campo azzerato d'ufficio. Adesso a filtrare l'anello e' il Tipo del
+        // movimento, quindi la categoria puo' restare senza falsare niente.
+        assertEquals(STIPENDIO.id, creato.categoriaId)
         assertEquals("stipendio", creato.nota)
         assertEquals(0L, creato.id)         // id 0 = "l'id lo decidi tu, Room"
     }
@@ -743,17 +845,15 @@ class SpeseViewModelTest {
     }
 
     @Test
-    fun `modificare un accredito non gli attacca una categoria`() = runTest(dispatcher) {
+    fun `modificare un accredito gli puo' dare una categoria`() = runTest(dispatcher) {
         val originale = entrata(id = 3, centesimi = 10_000, giorno = giornoDelMese(1))
         val movimenti = MovimentiFinti(listOf(originale))
         val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
 
-        vm.modifica(originale, 20_000, Tipo.ENTRATA, CASA.id, "", originale.data)
+        vm.modifica(originale, 20_000, Tipo.ENTRATA, STIPENDIO.id, "", originale.data)
         runCurrent()
 
-        // Come in registra(): una categoria su un accredito lo farebbe comparire
-        // nel grafico delle uscite.
-        assertNull(movimenti.righe.value.single().categoriaId)
+        assertEquals(STIPENDIO.id, movimenti.righe.value.single().categoriaId)
     }
 
     @Test
@@ -776,21 +876,29 @@ class SpeseViewModelTest {
     // --- il verso ---
 
     @Test
-    fun `un addebito che diventa accredito perde la categoria`() = runTest(dispatcher) {
-        val originale = uscita(id = 5, centesimi = 3_000, giorno = giornoDelMese(2), categoria = CASA)
-        val movimenti = MovimentiFinti(listOf(originale))
-        val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
+    fun `un addebito che diventa accredito scrive quello che il form gli passa`() =
+        runTest(dispatcher) {
+            val originale =
+                uscita(id = 5, centesimi = 3_000, giorno = giornoDelMese(2), categoria = CASA)
+            val movimenti = MovimentiFinti(listOf(originale))
+            val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
 
-        // Categoria passata comunque: e' il caso di chi tocca "Accredito" senza
-        // che il form abbia avuto modo di azzerarla. Deve decidere il verso nuovo.
-        vm.modifica(originale, 3_000, Tipo.ENTRATA, CASA.id, "", originale.data)
-        runCurrent()
+            // Prima di questo cambiamento il ViewModel azzerava la categoria di
+            // sua iniziativa quando il verso nuovo era ENTRATA. Adesso non e'
+            // piu' affar suo: le categorie hanno un verso, e a sapere se quella
+            // scelta va bene per il verso nuovo e' il form, che e' anche l'unico
+            // che puo' rimediare mostrando le altre.
+            //
+            // Che il form la tolga davvero (NuovoMovimentoSheet, LaunchedEffect
+            // su isUscita) qui non si puo' provare: e' Compose, e va guardato
+            // sull'emulatore.
+            vm.modifica(originale, 3_000, Tipo.ENTRATA, null, "", originale.data)
+            runCurrent()
 
-        val dopo = movimenti.righe.value.single()
-        assertEquals(Tipo.ENTRATA, dopo.tipo)
-        // Un accredito con una categoria comparirebbe nel grafico delle uscite.
-        assertNull(dopo.categoriaId)
-    }
+            val dopo = movimenti.righe.value.single()
+            assertEquals(Tipo.ENTRATA, dopo.tipo)
+            assertNull(dopo.categoriaId)
+        }
 
     @Test
     fun `un accredito che diventa addebito prende la categoria scelta`() = runTest(dispatcher) {
@@ -914,8 +1022,14 @@ class SpeseViewModelTest {
      * l'orologio virtuale all'infinito, perche' il flusso del giorno corrente si
      * risveglia a ogni mezzanotte e non finisce mai.
      */
-    private fun TestScope.statoDi(movimenti: MovimentoDao): StatoConto {
-        val vm = SpeseViewModel(movimenti, CategorieFinte(), RicorrenzeFinte(), dispatcher)
+    private fun TestScope.statoDi(
+        movimenti: MovimentoDao,
+        saldoIniziale: Long = 0L,
+        categorie: CategoriaDao = CategorieFinte()
+    ): StatoConto {
+        val vm = SpeseViewModel(
+            movimenti, categorie, RicorrenzeFinte(), dispatcher, flowOf(saldoIniziale)
+        )
         backgroundScope.launch { vm.stato.collect { } }
         runCurrent()
         return vm.stato.value
@@ -1017,6 +1131,18 @@ private val SVAGO = Categoria(
 )
 private val SALUTE = Categoria(
     id = 3, nome = "Salute", icona = "salute", coloreArgb = 0xFFC62828.toInt(), ordine = 2
+)
+
+/** Dall'altro lato: serve alle entrate, e nell'anello non ci deve entrare. */
+private val STIPENDIO = Categoria(
+    id = 4, nome = "Stipendio", icona = "altro", coloreArgb = 0xFF00695C.toInt(), ordine = 3,
+    verso = Verso.ENTRATA
+)
+
+/** Il caso per cui ENTRAMBI esiste: i regali si fanno e si ricevono. */
+private val REGALI = Categoria(
+    id = 5, nome = "Regali", icona = "altro", coloreArgb = 0xFFAD1457.toInt(), ordine = 4,
+    verso = Verso.ENTRAMBI
 )
 
 private val AFFITTO = Ricorrenza(

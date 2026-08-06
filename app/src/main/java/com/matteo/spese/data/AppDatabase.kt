@@ -25,6 +25,17 @@ class Convertitori {
         runCatching { Tipo.valueOf(s) }.getOrDefault(Tipo.USCITA)
 
     @TypeConverter
+    fun versoToString(v: Verso): String = v.name
+
+    @TypeConverter
+    fun stringToVerso(s: String): Verso =
+        // Stesso ragionamento di Tipo. USCITA come ripiego perche' e' quello che
+        // avevano tutte le categorie fino alla versione 4 dello schema: se un
+        // valore diventasse illeggibile, la categoria torna a essere quello che
+        // era, non sparisce e non cambia lato.
+        runCatching { Verso.valueOf(s) }.getOrDefault(Verso.USCITA)
+
+    @TypeConverter
     fun frequenzaToString(f: Frequenza): String = f.name
 
     @TypeConverter
@@ -197,9 +208,31 @@ val MIGRAZIONE_3_4 = object : Migration(3, 4) {
     }
 }
 
+/**
+ * Versione 4 -> 5: le categorie sanno a quale verso servono.
+ *
+ * Fino a qui una categoria era per forza di spesa, e le entrate avevano il
+ * campo forzato a null. Le categorie gia' esistenti restano tutte USCITA, che
+ * e' esattamente quello che erano: sono nate quando l'altro lato non c'era, e
+ * dichiararle ENTRAMBI d'ufficio le farebbe comparire nel selettore di un
+ * accredito senza che nessuno l'abbia deciso.
+ *
+ * Il DEFAULT scritto qui deve combaciare con il `@ColumnInfo(defaultValue)` su
+ * Categoria: Room confronta lo schema vero con quello atteso a ogni apertura, e
+ * se i due default non sono identici carattere per carattere si rifiuta di
+ * aprire il database.
+ */
+val MIGRAZIONE_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE `categorie` ADD COLUMN `verso` TEXT NOT NULL DEFAULT 'USCITA'"
+        )
+    }
+}
+
 @Database(
     entities = [Movimento::class, Categoria::class, Ricorrenza::class],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 @TypeConverters(Convertitori::class)
@@ -222,7 +255,9 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "spese.db"
                 )
-                    .addMigrations(MIGRAZIONE_1_2, MIGRAZIONE_2_3, MIGRAZIONE_3_4)
+                    .addMigrations(
+                        MIGRAZIONE_1_2, MIGRAZIONE_2_3, MIGRAZIONE_3_4, MIGRAZIONE_4_5
+                    )
                     // Su un'installazione nuova la migrazione non gira mai:
                     // Room crea le tabelle vuote e basta. Senza questo callback
                     // l'utente aprirebbe l'app senza nemmeno una categoria.

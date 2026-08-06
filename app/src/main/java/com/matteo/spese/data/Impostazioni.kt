@@ -38,14 +38,25 @@ enum class TemaScelto { SISTEMA, CHIARO, SCURO }
  */
 class Impostazioni(private val store: DataStore<Preferences>) {
 
-    val tema: Flow<TemaScelto> = store.data
-        // Se il file e' illeggibile (disco pieno, contenuto corrotto) DataStore
-        // fa cadere il flusso con una IOException. Senza questo ramo l'app
-        // resterebbe per sempre sulla schermata d'avvio ad aspettare un valore
-        // che non arrivera' mai: vedi la condizione in MainActivity.
+    /**
+     * Il file, gia' protetto dagli errori di lettura.
+     *
+     * Se il file e' illeggibile (disco pieno, contenuto corrotto) DataStore fa
+     * cadere il flusso con una IOException. Senza questo ramo l'app resterebbe
+     * per sempre sulla schermata d'avvio ad aspettare un tema che non arrivera'
+     * mai: vedi la condizione in MainActivity.
+     *
+     * Sta qui in un punto solo e non ripetuto a ogni preferenza perche' vale per
+     * tutte: una preferenza nuova che si scordasse il `catch` riporterebbe
+     * indietro quel guasto, e lo riporterebbe in un modo che si vede solo su un
+     * telefono col disco pieno.
+     */
+    private val preferenze: Flow<Preferences> = store.data
         .catch { errore ->
             if (errore is IOException) emit(emptyPreferences()) else throw errore
         }
+
+    val tema: Flow<TemaScelto> = preferenze
         .map { preferenze ->
             val salvato = preferenze[CHIAVE_TEMA]
             // valueOf lancia se il nome non esiste piu'. Puo' succedere davvero:
@@ -70,19 +81,37 @@ class Impostazioni(private val store: DataStore<Preferences>) {
      * ore", non "e' un altro giorno": con la data, aprire l'app alle 23:55 e
      * poi alle 00:05 farebbe due controlli a dieci minuti di distanza.
      */
-    val ultimoControlloAggiornamenti: Flow<Long> = store.data
-        .catch { errore ->
-            if (errore is IOException) emit(emptyPreferences()) else throw errore
-        }
+    val ultimoControlloAggiornamenti: Flow<Long> = preferenze
         .map { preferenze -> preferenze[CHIAVE_ULTIMO_CONTROLLO] ?: 0L }
 
     suspend fun segnaControlloAggiornamenti(quando: Long) {
         store.edit { preferenze -> preferenze[CHIAVE_ULTIMO_CONTROLLO] = quando }
     }
 
+    /**
+     * Quanto c'era sul conto prima che l'app cominciasse a contare, in centesimi.
+     *
+     * E' una preferenza e **non un movimento**, ed e' una scelta: come movimento
+     * si vedrebbe nell'elenco e finirebbe nei totali del suo periodo, cioe' un
+     * marzo qualsiasi risulterebbe con centomila euro di entrate che non sono
+     * mai entrate. Qui invece e' solo il punto da cui parte il conto — si somma
+     * al saldo e a nient'altro (vedi SpeseViewModel).
+     *
+     * Puo' essere **negativo**: si puo' cominciare a segnare le spese partendo
+     * da un conto in rosso. Nella schermata il segno si sceglie invece di
+     * digitarlo, per un motivo che sta in ImpostazioniScreen.
+     */
+    val saldoIniziale: Flow<Long> = preferenze
+        .map { preferenze -> preferenze[CHIAVE_SALDO_INIZIALE] ?: 0L }
+
+    suspend fun impostaSaldoIniziale(centesimi: Long) {
+        store.edit { preferenze -> preferenze[CHIAVE_SALDO_INIZIALE] = centesimi }
+    }
+
     companion object {
         private val CHIAVE_TEMA = stringPreferencesKey("tema")
         private val CHIAVE_ULTIMO_CONTROLLO = longPreferencesKey("ultimo_controllo_aggiornamenti")
+        private val CHIAVE_SALDO_INIZIALE = longPreferencesKey("saldo_iniziale")
 
         fun get(context: Context): Impostazioni =
             Impostazioni(context.applicationContext.fileImpostazioni)
