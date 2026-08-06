@@ -688,6 +688,30 @@ credeva di star facendo.
 `TransazioneMonefy`:* la colonna da cui viene ha un nome che dice un'altra cosa,
 e non deve poter ingannare due volte.
 
+### 38. In una Row lo spazio che avanza lo prende uno solo
+
+Una `Row` misura prima i figli senza `weight`, poi divide quello che resta fra
+quelli che ce l'hanno. Un figlio con `weight(1f, fill = false)` puo' venire
+piu' stretto della sua parte, e quello che non usa **non torna agli altri**:
+resta un buco alla fine della riga.
+
+Le righe della tendina avevano due elementi elastici — la nota con
+`weight(1f, fill = false)` e subito dopo uno `Spacer(Modifier.weight(1f))` —
+quindi l'avanzo si divideva a meta'. La nota lasciava indietro la sua parte, e
+quel resto finiva **dopo la data**, che percio' non arrivava mai al margine: si
+fermava piu' in la' o piu' in qua a seconda di quanto erano lunghe la nota e la
+data stessa. Bastava un "Oggi" al posto di un "3 ago" per spostarla, e in un
+elenco le date non risultavano in colonna.
+
+Un solo elemento elastico per riga: la nota quando c'e', uno `Spacer` al suo
+posto quando non c'e'. Cosi' l'avanzo e' tutto suo e l'ultimo elemento si
+appoggia davvero al bordo.
+
+*Regola generale:* se in una riga vuoi che qualcosa stia a filo di un margine,
+conta quanti `weight` ci sono prima di lui. Se sono due, non ci sta a filo, ci
+sta **quasi**, ed e' il tipo di difetto che si vede solo confrontando due righe
+diverse — mai guardandone una.
+
 ---
 
 ## Test

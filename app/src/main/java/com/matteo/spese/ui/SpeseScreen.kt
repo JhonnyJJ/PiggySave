@@ -1304,6 +1304,17 @@ private fun RigaOperazioneBreve(
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium
         )
+        // Lo spazio che avanza appartiene a UNO SOLO di questi due, e non e' un
+        // dettaglio: prima la nota aveva weight(1f, fill = false) e subito dopo
+        // c'era uno Spacer con weight(1f), quindi Row divideva l'avanzo a meta'
+        // fra i due. La nota, non riempiendo, lasciava indietro la sua parte, e
+        // quel resto finiva DOPO la data, che quindi non arrivava mai al bordo:
+        // si fermava un po' piu' in la' o piu' in qua a seconda di quanto erano
+        // lunghe la nota e la data stessa. Bastava un "Oggi" al posto di un
+        // "3 ago" per spostarla, e le date non risultavano in colonna.
+        //
+        // Con un solo elemento elastico l'avanzo e' tutto suo, e la data si
+        // appoggia sempre al margine destro.
         if (voce.movimento.nota.isNotBlank()) {
             Spacer(Modifier.width(10.dp))
             Text(
@@ -1314,10 +1325,14 @@ private fun RigaOperazioneBreve(
                 // e non ha altro posto dove andare.
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier.weight(1f)
             )
+        } else {
+            Spacer(Modifier.weight(1f))
         }
-        Spacer(Modifier.weight(1f))
+        // Il distacco serve perche' adesso la nota arriva fin qui: senza,
+        // troncandosi andrebbe a toccare la data.
+        Spacer(Modifier.width(10.dp))
         Text(
             quandoBreve(voce.movimento.data, oggi),
             style = MaterialTheme.typography.bodySmall,
