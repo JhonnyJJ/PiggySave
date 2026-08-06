@@ -143,8 +143,13 @@ fun SezioneDati(
 
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
             Column {
+                // Le due frecce guardano dal punto di vista del telefono, non
+                // dell'app: esportare manda un file FUORI di qui, importare lo
+                // tira dentro. E' il verso opposto a quello che verrebbe da
+                // pensare stando dalla parte dell'app, ed e' proprio invertendo
+                // quel punto di vista che erano finite al contrario.
                 VoceImpostazioni(
-                    icona = Icons.Default.FileDownload,
+                    icona = Icons.Default.FileUpload,
                     titolo = stringResource(R.string.impostazioni_esporta_csv),
                     sottotitolo = stringResource(R.string.impostazioni_esporta_csv_sotto),
                     abilitata = !inCorso,
@@ -155,7 +160,7 @@ fun SezioneDati(
                 )
                 HorizontalDivider()
                 VoceImpostazioni(
-                    icona = Icons.Default.FileUpload,
+                    icona = Icons.Default.FileDownload,
                     titolo = stringResource(R.string.impostazioni_importa_csv),
                     sottotitolo = stringResource(R.string.impostazioni_importa_csv_sotto),
                     abilitata = !inCorso,
