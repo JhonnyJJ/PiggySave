@@ -17,6 +17,7 @@ import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.aCategoria
 import com.matteo.spese.data.aMovimento
 import com.matteo.spese.data.aRicorrenza
+import com.matteo.spese.data.categorieDiPartenza
 import com.matteo.spese.data.creaBackup
 import com.matteo.spese.data.esportaCsv
 import com.matteo.spese.data.importaCsv
@@ -187,28 +188,47 @@ class DatiViewModel(
     }
 
     /**
-     * Cancella tutte le operazioni. Categorie e ricorrenze restano.
+     * Rimette l'app com'era appena installata.
      *
-     * **Perche' solo le operazioni.** Un import che va storto — un file
-     * sbagliato, o giusto ma letto male — lascia dentro decine di righe che a
-     * mano si tolgono una per una. Questo e' il modo di rimediare, e su un
-     * telefono vero e' l'unico: senza `adb` al database non ci si arriva.
+     * Operazioni, ricorrenze e categorie via, e al posto delle categorie
+     * tornano le sei di partenza. Non e' la stessa cosa che svuotare e basta:
+     * senza categorie l'app non sarebbe usabile, e l'utente si troverebbe a
+     * doverle ricreare a mano prima di poter registrare la prima spesa.
      *
-     * Categorie e ricorrenze non c'entrano con quel problema, e cancellarle
-     * insieme costringerebbe a rifare a mano un lavoro che nessuno aveva chiesto
-     * di disfare. Chi vuole davvero azzerare tutto ha "Cancella dati"
-     * nelle impostazioni di Android, che e' esplicito e non lo scriviamo noi.
+     * **Perche' rifare il giro dalle categorie invece di lasciarle stare.**
+     * Un import che va storto non lascia dentro solo delle righe: lascia anche
+     * le categorie che ha creato, con i loro nomi e le icone messe a caso. Se
+     * si potesse cancellare solo le operazioni, quelle resterebbero, e "come
+     * appena scaricata" non sarebbe vero.
      *
-     * Le ricorrenze non ricreano niente all'indietro: generano da
-     * `prossimoGiorno` in avanti, quindi svuotare non le fa ripartire.
+     * Il saldo iniziale sta su file e non nel database, quindi lo azzera il
+     * lambda che arriva da fuori: e' la stessa strada dell'import da Monefy,
+     * e serve a tenere fuori di qui DataStore come tutto il resto di Android.
+     *
+     * Cosa **non** tocca: il tema. E' una preferenza su come si vede l'app, non
+     * un dato che ci si e' messi dentro, e sta in un'altra scheda delle
+     * impostazioni. Chi cancella i propri movimenti non sta chiedendo che
+     * l'app torni bianca.
      */
-    fun cancellaOperazioni() = lavora {
+    fun cancellaTuttiIDati(azzeraSaldoIniziale: suspend () -> Unit) = lavora {
         val movimenti = movimentoDao.osservaTutti().first()
-        // In transazione come il ripristino: meta' cancellazione lascerebbe un
-        // archivio a pezzi, senza modo di sapere quale meta' e' sopravvissuta.
+        val ricorrenze = ricorrenzaDao.osservaTutte().first()
+        val categorie = categoriaDao.osservaTutte().first()
+
+        // In transazione come il ripristino: fermarsi a meta' lascerebbe un
+        // archivio a pezzi, per giunta senza categorie, e senza modo di sapere
+        // quale meta' e' sopravvissuta.
         inTransazione {
+            // I movimenti per primi: puntano alle categorie. Toglierli dopo
+            // funzionerebbe lo stesso (ON DELETE SET NULL), ma passerebbe per
+            // uno stato in cui esistono operazioni senza la loro categoria.
             movimenti.forEach { movimentoDao.elimina(it) }
+            ricorrenze.forEach { ricorrenzaDao.elimina(it) }
+            categorie.forEach { categoriaDao.elimina(it) }
+            categorieDiPartenza().forEach { categoriaDao.inserisci(it) }
         }
+        azzeraSaldoIniziale()
+
         EsitoDati.Svuotato(movimenti.size)
     }
 

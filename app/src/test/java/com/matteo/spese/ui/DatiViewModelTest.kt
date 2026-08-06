@@ -8,6 +8,7 @@ import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.Tipo
+import com.matteo.spese.data.categorieDiPartenza
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -215,27 +216,34 @@ class DatiViewModelTest {
     }
 
     @Test
-    fun `cancellare le operazioni non tocca categorie e ricorrenze`() = runTest(dispatcher) {
+    fun `cancellare tutto rimette le categorie di partenza`() = runTest(dispatcher) {
         val movimenti = MovimentiFinti(
             listOf(
                 Movimento(id = 1, importoCentesimi = 1_000, tipo = Tipo.USCITA, data = 0),
                 Movimento(id = 2, importoCentesimi = 2_000, tipo = Tipo.ENTRATA, data = 0)
             )
         )
-        val categorie = CategorieFinte(listOf(CASA))
-        val ricorrenze = RicorrenzeFinte(emptyList())
+        // Una categoria inventata dall'utente (o da un import andato storto) e
+        // una ricorrenza: devono sparire tutte e due.
+        val categorie = CategorieFinte(listOf(CASA, SVAGO))
+        val ricorrenze = RicorrenzeFinte(listOf(AFFITTO))
+        var saldoAzzerato = false
         val vm = viewModelCon(movimenti, categorie, ricorrenze)
 
-        vm.cancellaOperazioni()
+        vm.cancellaTuttiIDati { saldoAzzerato = true }
         runCurrent()
 
         assertTrue(movimenti.righe.value.isEmpty())
-        // Il punto del test: si chiama "cancella tutte le operazioni" e deve
-        // cancellare quelle. Portarsi via anche le categorie costringerebbe a
-        // rifare a mano un lavoro che nessuno aveva chiesto di disfare, e chi
-        // tocca quel pulsante lo fa per rimediare a un import, non per
-        // ricominciare da zero.
-        assertEquals(listOf(CASA), categorie.righe.value)
+        assertTrue(ricorrenze.righe.value.isEmpty())
+        // Il punto del test: NON resta a zero categorie. Senza, l'app non
+        // sarebbe usabile e la prima spesa non si potrebbe registrare finche'
+        // l'utente non se ne fosse creata una a mano.
+        assertEquals(
+            categorieDiPartenza().map { it.nome },
+            categorie.righe.value.map { it.nome }
+        )
+        assertTrue("il saldo iniziale deve tornare a zero", saldoAzzerato)
+
         val esito = vm.esito.value
         assertTrue("atteso uno Svuotato, ricevuto $esito", esito is EsitoDati.Svuotato)
         assertEquals(2, (esito as EsitoDati.Svuotato).quante)

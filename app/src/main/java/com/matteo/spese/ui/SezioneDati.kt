@@ -256,7 +256,9 @@ fun SezioneDati(
                 TextButton(
                     onClick = {
                         daSvuotare = false
-                        vm.cancellaOperazioni()
+                        vm.cancellaTuttiIDati {
+                            Impostazioni.get(contesto).impostaSaldoIniziale(0)
+                        }
                     },
                     // Rosso: e' l'unica azione dell'app che toglie tutto in un
                     // colpo, e il colore lo dice prima che il dito arrivi.

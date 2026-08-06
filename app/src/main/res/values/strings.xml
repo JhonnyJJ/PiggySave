@@ -177,7 +177,7 @@
     <string name="impostazioni_aggiornamenti">Aggiornamenti</string>
     <string name="aggiornamenti_cerca">Cerca aggiornamenti</string>
     <!-- %1$s = nome della versione, %2$d = numero di versione. -->
-    <string name="aggiornamenti_versione_installata">Versione %1$s (%2$d)</string>
+    <string name="aggiornamenti_versione_installata">Versione %1$s</string>
     <string name="aggiornamenti_in_corso">Sto guardando…</string>
     <string name="aggiornamenti_gia_aggiornata">Sei già all\'ultima versione</string>
     <!-- %1$s = nome della versione nuova. -->
@@ -220,17 +220,17 @@
         <item quantity="one">%1$d categoria nuova</item>
         <item quantity="other">%1$d categorie nuove</item>
     </plurals>
-    <!-- Cancellare tutte le operazioni. Il titolo dice «operazioni» e non
-         «dati» apposta: categorie e ricorrenze restano, e prometterne la
-         cancellazione sarebbe una bugia nel punto meno adatto. -->
-    <string name="impostazioni_svuota">Cancella tutte le operazioni</string>
-    <string name="impostazioni_svuota_sotto">Categorie e ricorrenze restano al loro posto</string>
-    <string name="svuota_conferma_titolo">Cancellare tutte le operazioni?</string>
-    <string name="svuota_conferma_messaggio">Spariscono tutte, comprese quelle importate. Categorie, ricorrenze e saldo iniziale restano. Non si può annullare: se hai un backup, salvalo prima.</string>
-    <string name="svuota_conferma_azione">Cancella</string>
+    <!-- Cancellare tutto e ripartire. Il messaggio elenca cosa sparisce e cosa
+         no: è l'unica azione dell'app che toglie roba che l'utente non ha
+         scelto una per una, e deve essere chiara prima, non dopo. -->
+    <string name="impostazioni_svuota">Cancella tutti i dati</string>
+    <string name="impostazioni_svuota_sotto">Rimette l\'app com\'era appena installata</string>
+    <string name="svuota_conferma_titolo">Cancellare tutti i dati?</string>
+    <string name="svuota_conferma_messaggio">Spariscono tutte le operazioni, le ricorrenze e le categorie che hai creato. Tornano le sei categorie di partenza e il saldo iniziale va a zero, come appena scaricata l\'app. Il tema resta quello che hai scelto.\n\nNon si può annullare: se ci tieni a quei dati, salva prima un backup.</string>
+    <string name="svuota_conferma_azione">Cancella tutto</string>
     <plurals name="dati_svuotato">
-        <item quantity="one">%1$d operazione cancellata</item>
-        <item quantity="other">%1$d operazioni cancellate</item>
+        <item quantity="one">%1$d operazione cancellata, categorie rimesse a nuovo</item>
+        <item quantity="other">%1$d operazioni cancellate, categorie rimesse a nuovo</item>
     </plurals>
 
     <!-- Import da Monefy. Il file è un database SQLite cifrato, non un CSV: si

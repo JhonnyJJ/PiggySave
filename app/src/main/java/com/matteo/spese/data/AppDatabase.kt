@@ -73,6 +73,30 @@ internal val CATEGORIE_INIZIALI = listOf(
     CategoriaIniziale(6, "Altro", "altro", 0xFF546E7A.toInt())
 )
 
+/**
+ * Le stesse categorie di partenza, ma come entita' vere.
+ *
+ * Serve a "Cancella tutti i dati", che rimette l'app com'era appena installata
+ * passando dai DAO invece che da SQL. La lista e' una sola — questa — proprio
+ * perche' due elenchi da tenere allineati sono un elenco di troppo: chi aggiunge
+ * una categoria iniziale la aggiunge in un posto e la vede in tutti e due.
+ *
+ * L'ordine e' la posizione nella lista, come in `seminaCategorie()`.
+ */
+internal fun categorieDiPartenza(): List<Categoria> =
+    CATEGORIE_INIZIALI.mapIndexed { posizione, c ->
+        Categoria(
+            id = c.id,
+            nome = c.nome,
+            icona = c.icona,
+            coloreArgb = c.coloreArgb,
+            ordine = posizione,
+            // Erano tutte di spesa quando sono nate, e restano tali: vedi la
+            // MIGRAZIONE_4_5, che fa la stessa scelta per le categorie vere.
+            verso = Verso.USCITA
+        )
+    }
+
 private fun SupportSQLiteDatabase.seminaCategorie() {
     CATEGORIE_INIZIALI.forEachIndexed { posizione, c ->
         execSQL(

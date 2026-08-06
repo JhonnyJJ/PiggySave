@@ -1019,17 +1019,37 @@ Rimediare a un import sbagliato voleva dire cancellare 62 righe a mano. Sul
 telefono vero, dove non c'è `adb`, non c'era altro modo — e questa è
 esattamente la situazione in cui una funzione smette di essere una comodità.
 
-«Cancella tutte le operazioni», ultima voce della scheda, con una conferma in
-rosso. Cancella **solo** le operazioni: categorie, ricorrenze e saldo iniziale
-restano. Chiamarla «cancella i dati» sarebbe stato più breve e sarebbe stata una
-bugia, nel punto meno adatto per dirne una. Chi vuole azzerare davvero tutto ha
-«Cancella dati» nelle impostazioni di Android, che è esplicito e non lo
-scriviamo noi.
+«Cancella tutti i dati», ultima voce della scheda, con una conferma in rosso.
 
-L'ho usato per ripulire l'import sbagliato invece di passare da `adb`: 69
-operazioni via, 15 categorie rimaste. Poi il reimport con la conversione giusta
-— Bar 5,50, Piadina 8,30, Brawl pass 7,99 — e il saldo di partenza che adesso
-propone 15.900,00 € invece di 159.000,00.
+Era nato più timido — cancellava le sole operazioni e lasciava stare tutto il
+resto — e alla prova è emerso perché non bastava: **un import andato storto non
+lascia dentro solo delle righe**, lascia anche le categorie che ha creato, coi
+loro nomi e le icone messe a caso. Cancellando solo le operazioni, «com'era
+appena installata» semplicemente non era vero, e restava da fare a mano proprio
+la parte noiosa.
+
+Adesso porta via operazioni, ricorrenze e categorie, e **rimette le sei
+categorie di partenza**. Quel passo non è un di più: senza, l'app resterebbe con
+zero categorie e la prima spesa non si potrebbe registrare finché non se ne
+fosse creata una. Il saldo iniziale torna a zero; il tema no, perché è una
+preferenza su come si vede l'app e non un dato che ci si è messi dentro.
+
+Le categorie di partenza esistevano già, ma solo come SQL dentro
+`seminaCategorie()`. Ne è nata `categorieDiPartenza()`, che le espone come
+entità vere partendo dalla **stessa lista**: due elenchi da tenere allineati
+sarebbero stati un elenco di troppo, ed è esattamente il genere di cosa contro
+cui esiste la regola 16.
+
+L'ho usato per ripulire l'import sbagliato invece di passare da `adb`. Poi il
+reimport con la conversione giusta — Bar 5,50, Piadina 8,30, Brawl pass 7,99 —
+e il saldo di partenza che adesso propone 15.900,00 € invece di 159.000,00.
+
+### Il numero fra parentesi
+
+Sotto «Cerca aggiornamenti» c'era scritto «Versione 1.4 (4)». Il numero fra
+parentesi è il `versionCode`, che conta per Android e non per chi legge: sono
+due numeri che dicono la stessa cosa in due modi, e quello fra parentesi cresce
+da solo a ogni release senza aggiungere niente a chi guarda la schermata. Via.
 
 ---
 
@@ -1081,8 +1101,8 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 - Salvare un backup completo (operazioni, categorie, ricorrenze) e ripristinarlo
 - Importare un backup di Monefy, con le sue categorie e, se si vuole, il saldo
   di partenza dei conti
-- Cancellare tutte le operazioni in un colpo, tenendo categorie e ricorrenze:
-  è il modo di rimediare a un import andato storto
+- Cancellare tutti i dati e ripartire come da installazione nuova: è il modo di
+  rimediare a un import andato storto
 - Cercare gli aggiornamenti e installarli senza passare dal Play Store
 
 ### Cosa NON si può ancora fare
