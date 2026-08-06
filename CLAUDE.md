@@ -179,6 +179,21 @@ L'unica eccezione sono i colori delle categorie, che sono **dati dell'utente** e
 non parte del tema. Quelli non si sostituiscono, si adattano: vedi
 `Categoria.coloreSu(sfondoScuro)` in `ui/Categorie.kt`.
 
+E adattarli non vuol dire sbiancarli. La prima versione schiariva mescolando
+bianco (`lerp(colore, White, 0.4f)`): funziona come schiaritura, ma il bianco
+che entra si porta via anche l'intensita'. Sul tema scuro il verde diventava
+`82B184`, il verde acqua `66A59D` e il marrone `958582` — tre pastelli che
+sull'anello, una fetta accanto all'altra, si leggevano come lo stesso grigio.
+Ora il colore si scompone, gli si tiene la **tonalita'** — l'unica cosa che
+distingue una fetta da un'altra — e si rimonta con luminosita' fissa: quello
+schiarisce senza scolorire, e la luminosita' fissa garantisce che nessun colore
+possa restare troppo scuro per vedersi sul nero pieno del tema scuro.
+
+*Perche' e' facile non accorgersene:* sul tema chiaro non cambia niente,
+perche' li' `adattaA` restituisce il colore intatto. E in scuro non si vede
+guardando **un** colore — ognuno preso da solo e' un colore ragionevole. Si
+vede solo mettendone diversi vicini, cioe' guardando l'anello o il pannello.
+
 Per sapere se il tema in uso e' scuro si usa `sfondoScuro()`, che guarda la
 luminanza della superficie vera, **non** `isSystemInDarkTheme()`: quella dice
 com'e' messo il sistema, e appena l'utente potra' forzare chiaro o scuro dalle
@@ -723,7 +738,12 @@ Stanno in `app/src/test/`, girano sulla JVM, si lanciano con `.\gradlew test`.
   proprio per questo.
 - `ImpostazioniTest` punta un DataStore vero a una cartella temporanea.
 - `CategorieViewModelTest` copre il conteggio delle operazioni, il rifiuto di
-  eliminare una categoria in uso, e le invarianti della regola 16.
+  eliminare una categoria in uso, e le invarianti della regola 16. Copre anche
+  l'adattamento del colore al tema scuro (regola 11): che sul chiaro non tocchi
+  niente, e che sullo scuro nessun colore resti troppo scuro per vedersi ne'
+  sbiadisca in grigio, ne' cambi tonalita'. Sono garanzie sulla **formula**,
+  quindi valgono anche per il colore che un domani si aggiungera' alla
+  tavolozza.
 - `RicorrenzeViewModelTest` copre la modifica di una regola: che valga da adesso
   e non sui mesi gia' generati, e che correggerla non faccia nascere operazioni.
 - `GiorniTest` copre le conversioni della regola 29, nominando i fusi.

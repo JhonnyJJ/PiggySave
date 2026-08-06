@@ -3,7 +3,6 @@ package com.matteo.spese.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.matteo.spese.data.Categoria
@@ -38,11 +37,57 @@ fun Categoria.coloreSu(sfondoScuro: Boolean): Color = colore.adattaA(sfondoScuro
  * cui scegliere. Se l'anteprima non lo adattasse, sul tema scuro l'utente
  * sceglierebbe un colore e sulla schermata principale ne vedrebbe un altro.
  *
- * Sta qui, e non copiata nel selettore, perche' il fattore 0.4f deve restare
- * uno solo: due copie divergono al primo ripensamento.
+ * Sta qui, e non copiata nel selettore, perche' la ricetta deve restare una
+ * sola: due copie divergono al primo ripensamento.
+ *
+ * COME schiarisce, e perche' non e' piu' una sbiancata. La prima versione era
+ * `lerp(this, Color.White, 0.4f)`, cioe' quattro parti di bianco mescolate
+ * dentro: schiarisce, ma il bianco che entra si porta via anche l'intensita'.
+ * Il verde 2E7D32 usciva 82B184 e il verde acqua 00695C usciva 66A59D — due
+ * pastelli slavati che sull'anello, una fetta accanto all'altra, si leggevano
+ * come lo stesso grigioverde. Il marrone 4E342E finiva a 958582, che e' grigio
+ * e basta. Sul nero pieno del tema scuro (vedi `aSfondoNero`) il difetto e'
+ * peggiore, perche' un colore smorto non ha con cosa contrastare.
+ *
+ * Adesso il colore viene scomposto, gli si tiene la TONALITA' — l'unica cosa
+ * che distingue davvero una fetta dall'altra — e lo si rimonta chiaro. Lo
+ * stesso verde diventa 8AEB8F e il verde acqua 52EBD8: non serve confrontarli
+ * per capire che non sono lo stesso colore.
  */
-fun Color.adattaA(sfondoScuro: Boolean): Color =
-    if (sfondoScuro) lerp(this, Color.White, 0.4f) else this
+fun Color.adattaA(sfondoScuro: Boolean): Color {
+    if (!sfondoScuro) return this
+
+    val (tonalita, intensita) = tonalitaEIntensitaDi(toArgb())
+    return Color.hsv(tonalita, intensita * INTENSITA_SU_SCURO, LUMINOSITA_SU_SCURO)
+}
+
+/**
+ * Quanto restano intensi i colori delle categorie sul tema scuro.
+ *
+ * Non 1: a piena intensita' e a questa luminosita' i colori diventano fluo, e
+ * un anello di fluorescenti sul nero stanca a guardarlo. Tolto un terzo,
+ * restano colori accesi senza sembrare luci.
+ */
+private const val INTENSITA_SU_SCURO = 0.65f
+
+/**
+ * Quanto sono chiari i colori delle categorie sul tema scuro.
+ *
+ * E' FISSO e non proporzionale a quanto era chiaro il colore di partenza, per
+ * lo stesso motivo di LUMINOSITA_LIBERA qui sotto: cosi' NESSUN colore puo'
+ * finire troppo scuro per vedersi sul nero, qualunque cosa l'utente abbia
+ * scelto, e la garanzia viene dalla forma invece che dall'attenzione.
+ *
+ * Il prezzo e' che due colori diversi solo per quanto sono scuri, sul tema
+ * scuro si somiglierebbero. Non succede: nella tavolozza differiscono tutti
+ * per tonalita', e il colore fatto a mano ha gia' la luminosita' bloccata.
+ *
+ * Un effetto voluto: il marrone, che e' un arancione scuro, sul tema scuro
+ * diventa una specie di pesca. Non c'e' modo di avere un marrone chiaro — se
+ * lo schiarisci smette di essere marrone — e fra un colore riconoscibile che
+ * non si distingue e uno diverso che si distingue, qui serve il secondo.
+ */
+private const val LUMINOSITA_SU_SCURO = 0.92f
 
 /**
  * I colori fra cui l'utente sceglie quando crea o modifica una categoria.

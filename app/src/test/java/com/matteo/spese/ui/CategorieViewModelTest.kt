@@ -1,5 +1,7 @@
 package com.matteo.spese.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import com.matteo.spese.data.CATEGORIE_INIZIALI
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
@@ -248,6 +250,73 @@ class CategorieViewModelTest {
         assertEquals(coloreLibero(360f, 0.5f), coloreLibero(400f, 0.5f))
         assertEquals(coloreLibero(100f, 1f), coloreLibero(100f, 3f))
     }
+
+    // --- il colore sul tema scuro ---
+
+    @Test
+    fun `sul tema chiaro il colore scelto non viene toccato`() {
+        // I colori delle categorie sono dati dell'utente, non parte del tema:
+        // dove non c'e' un problema di leggibilita' restano esattamente quelli.
+        TAVOLOZZA.forEach { argb ->
+            assertEquals(argb, Color(argb).adattaA(sfondoScuro = false).toArgb())
+        }
+    }
+
+    @Test
+    fun `sul tema scuro nessun colore resta troppo scuro per vedersi`() {
+        // Il tema scuro dell'app ha lo sfondo NERO PIENO (vedi aSfondoNero in
+        // Theme.kt): li' sopra un colore scuro non e' smorto, e' invisibile.
+        // Passa perche' la luminosita' e' fissa, non perche' i diciotto colori
+        // della tavolozza siano stati scelti bene: vale anche per il
+        // diciannovesimo che qualcuno aggiungera'.
+        TAVOLOZZA.forEach { argb ->
+            val adattato = Color(argb).adattaA(sfondoScuro = true).toArgb()
+            assertTrue(
+                "${esa(argb)} diventa ${esa(adattato)}, troppo scuro sul nero",
+                canaleMassimo(adattato) >= 0.85f
+            )
+        }
+    }
+
+    @Test
+    fun `sul tema scuro nessun colore sbiadisce in grigio`() {
+        // E' il difetto della prima versione, che schiariva mescolando bianco:
+        // il bianco che entra si porta via anche l'intensita', e verde, verde
+        // acqua e marrone finivano in tre grigi che sull'anello, una fetta
+        // accanto all'altra, si leggevano come lo stesso colore.
+        TAVOLOZZA.forEach { argb ->
+            val adattato = Color(argb).adattaA(sfondoScuro = true).toArgb()
+            val (_, intensita) = tonalitaEIntensitaDi(adattato)
+            assertTrue(
+                "${esa(argb)} diventa ${esa(adattato)}, ormai grigio",
+                intensita >= 0.15f
+            )
+        }
+    }
+
+    @Test
+    fun `sul tema scuro la tonalita' resta quella scelta`() {
+        // Schiarire non e' cambiare colore: un blu deve restare blu, o sul tema
+        // scuro l'utente non ritroverebbe la scelta che ha fatto. La tonalita'
+        // e' anche l'unica cosa che distingue una fetta dell'anello da un'altra.
+        TAVOLOZZA.forEach { argb ->
+            val (prima, intensita) = tonalitaEIntensitaDi(argb)
+            // Un grigio non ha una tonalita' da conservare: nella tavolozza non
+            // ce ne sono, ma l'utente puo' fabbricarsene uno coi cursori.
+            if (intensita < 0.1f) return@forEach
+
+            val (dopo, _) =
+                tonalitaEIntensitaDi(Color(argb).adattaA(sfondoScuro = true).toArgb())
+            assertEquals("tonalita' di ${esa(argb)}", prima, dopo, 1f)
+        }
+    }
+
+    /** Quanto e' acceso il canale piu' acceso, da 0 a 1. */
+    private fun canaleMassimo(argb: Int): Float =
+        maxOf((argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF) / 255f
+
+    /** Solo per i messaggi di errore: un colore si riconosce scritto in esa. */
+    private fun esa(argb: Int): String = "%06X".format(argb and 0xFFFFFF)
 
     @Test
     fun `ogni icona del catalogo ha un nome leggibile`() {
