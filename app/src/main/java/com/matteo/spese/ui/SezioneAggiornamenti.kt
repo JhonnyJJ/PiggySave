@@ -261,11 +261,11 @@ private fun Novita(
 @Composable
 private fun sottotitoloDi(stato: StatoAggiornamenti): String = when (stato) {
     is StatoAggiornamenti.Controllo -> stringResource(R.string.aggiornamenti_in_corso)
-    else -> stringResource(
-        R.string.aggiornamenti_versione_installata,
-        BuildConfig.VERSION_NAME,
-        BuildConfig.VERSION_CODE
-    )
+    // Solo il versionName: il versionCode accanto ("1.4 (4)") e' il numero che
+    // conta per Android, non per chi legge. Sono due numeri che dicono la stessa
+    // cosa in due modi, e quello fra parentesi cresce da solo a ogni release
+    // senza aggiungere niente a chi guarda la schermata.
+    else -> stringResource(R.string.aggiornamenti_versione_installata, BuildConfig.VERSION_NAME)
 }
 
 /**
