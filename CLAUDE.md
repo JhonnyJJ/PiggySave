@@ -657,6 +657,37 @@ data dalla forma, non dall'attenzione.
 se ha davvero un giorno in cui e' successa. Se non ce l'ha, dargliene uno finto
 significa farla comparire in un totale a cui non appartiene.
 
+### 37. Il nome di una colonna non e' una fonte
+
+La colonna di Monefy si chiama `amountCents` e **non contiene centesimi**:
+contiene millesimi. Ci ho creduto sulla parola, e il primo import ha
+moltiplicato per dieci ogni importo — una piadina da 8,30 finita in archivio
+come 83,00. Niente ha dato errore, perche' 8300 e' un numero perfettamente
+valido: se ne e' accorto l'utente guardando l'elenco.
+
+Il fatto peggiore e' che c'era anche una **seconda** fonte che diceva la stessa
+cosa sbagliata: `Currency.minorUnits` per l'euro vale 2. Due indizi concordi e
+tutti e due inutili, perche' nessuno dei due descrive come Monefy scrive i suoi
+numeri.
+
+La verifica che funziona costa un minuto e sono i **dati veri accanto al loro
+significato**. Su 65 operazioni erano tutte e 65 divisibili per dieci — gia' un
+segnale — ma la prova e' venuta dalle note: "Brawl pass" 7990, "Everhood 2"
+17990, "Secret hitler" 12990. Diviso mille fanno 7,99, 17,99 e 12,99. Diviso
+cento farebbero 79,90, 179,90 e 129,90, e un listino che finisce tre volte di
+fila per ",90" non esiste.
+
+*Regola generale:* quando si legge il formato di qualcun altro, prima di
+scrivere la conversione si prendono dieci righe vere e si guarda **se i numeri
+hanno senso come cose del mondo**. Un importo si controlla contro un prezzo che
+si conosce, una data contro un giorno che ci si ricorda. Il resto — nomi di
+colonne, documentazione, campi di metadati — dice quello che qualcun altro
+credeva di star facendo.
+
+*Da qui anche la scelta di chiamare il campo `millesimi` e non `centesimi` in
+`TransazioneMonefy`:* la colonna da cui viene ha un nome che dice un'altra cosa,
+e non deve poter ingannare due volte.
+
 ---
 
 ## Test
@@ -691,6 +722,9 @@ Stanno in `app/src/test/`, girano sulla JVM, si lanciano con `.\gradlew test`.
   la categoria e non il segno dell'importo, e che il giorno si ricavi nel fuso
   locale — con il fuso **nominato**, perche' su GMT quell'errore non esiste
   (regola 29). Nessun backup vero fra i dati di prova.
+  `amountCents non contiene centesimi ma millesimi` e' il test della regola 37:
+  gli importi che porta dentro sono quelli veri che hanno fatto scoprire
+  l'errore, e finiscono per ",99" solo dalla parte giusta della divisione.
 
 Tre trappole gia' incontrate:
 

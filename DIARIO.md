@@ -971,9 +971,9 @@ Non solo compilato:
   versione 4 con dei dati dentro: `user_version` passa a 5, le sei categorie
   esistenti restano `USCITA`, i sette movimenti ci sono ancora, logcat pulito;
 - l'**import del backup vero**: 62 operazioni (11 entrate, 51 uscite), 0
-  scartate, 9 categorie nuove col verso giusto, 159.000,00 € proposti;
+  scartate, 9 categorie nuove col verso giusto;
 - **la seconda importazione dello stesso file**: «0 operazioni aggiunte, 62 già
-  presenti», e il database fermo a 69 righe;
+  presenti», e il database fermo dov'era;
 - il **form di un accredito**, che adesso propone Depositi, Stipendio e
   Risparmi e nient'altro.
 
@@ -986,6 +986,50 @@ Due strade non le ho viste girare, e le scrivo qui invece di dire che è tutto
 provato: l'allargamento a `ENTRAMBI` di una categoria usata da tutti e due i
 versi (c'è il test unitario, ma nei dati veri il caso non capita) e
 l'azzeramento della categoria quando si cambia verso dentro il form.
+
+### E infatti c'era un errore, e l'ha trovato l'utente
+
+Tutto quello scritto qui sopra era vero e il primo import era **sbagliato di
+dieci volte**. La colonna di Monefy si chiama `amountCents` e non contiene
+centesimi: contiene millesimi. Ci ho creduto sulla parola.
+
+Niente ha dato errore, e non poteva darlo: 8300 è un numero perfettamente
+valido, e una piadina da 83 euro è strana solo se sai cosa hai mangiato. Se n'è
+accorto chi guardava l'elenco, non i test — e i test non avrebbero potuto,
+perché erano scritti sulla stessa convinzione del codice.
+
+C'era anche una **seconda** fonte che confermava lo sbaglio: `Currency.minorUnits`
+per l'euro vale 2. Due indizi concordi e nessuno dei due utile, perché nessuno
+dei due descrive come Monefy scrive i suoi numeri.
+
+Quello che la prova l'ha data sono i dati veri **accanto al loro significato**.
+Su 65 operazioni erano tutte e 65 divisibili per dieci, e le note hanno chiuso
+il discorso: «Brawl pass» 7990, «Everhood 2» 17990, «Secret hitler» 12990.
+Diviso mille fanno 7,99, 17,99 e 12,99. Diviso cento farebbero 79,90, 179,90 e
+129,90 — e un listino che finisce tre volte di fila per «,90» non esiste.
+
+Ne è nata la regola 37, che è la più semplice di tutte: prima di scrivere una
+conversione su un formato altrui, prendere dieci righe vere e guardare se i
+numeri hanno senso **come cose del mondo**. Un importo si controlla contro un
+prezzo che si conosce.
+
+### Il pulsante che serviva proprio in quel momento
+
+Rimediare a un import sbagliato voleva dire cancellare 62 righe a mano. Sul
+telefono vero, dove non c'è `adb`, non c'era altro modo — e questa è
+esattamente la situazione in cui una funzione smette di essere una comodità.
+
+«Cancella tutte le operazioni», ultima voce della scheda, con una conferma in
+rosso. Cancella **solo** le operazioni: categorie, ricorrenze e saldo iniziale
+restano. Chiamarla «cancella i dati» sarebbe stato più breve e sarebbe stata una
+bugia, nel punto meno adatto per dirne una. Chi vuole azzerare davvero tutto ha
+«Cancella dati» nelle impostazioni di Android, che è esplicito e non lo
+scriviamo noi.
+
+L'ho usato per ripulire l'import sbagliato invece di passare da `adb`: 69
+operazioni via, 15 categorie rimaste. Poi il reimport con la conversione giusta
+— Bar 5,50, Piadina 8,30, Brawl pass 7,99 — e il saldo di partenza che adesso
+propone 15.900,00 € invece di 159.000,00.
 
 ---
 
@@ -1037,6 +1081,8 @@ operazioni Ricorrenti, entrambe dalle Impostazioni.
 - Salvare un backup completo (operazioni, categorie, ricorrenze) e ripristinarlo
 - Importare un backup di Monefy, con le sue categorie e, se si vuole, il saldo
   di partenza dei conti
+- Cancellare tutte le operazioni in un colpo, tenendo categorie e ricorrenze:
+  è il modo di rimediare a un import andato storto
 - Cercare gli aggiornamenti e installarli senza passare dal Play Store
 
 ### Cosa NON si può ancora fare
