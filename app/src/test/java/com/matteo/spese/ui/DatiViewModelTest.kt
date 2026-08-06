@@ -214,6 +214,33 @@ class DatiViewModelTest {
         assertEquals("piggysave-2026-08-05.json", vm.nomeFile("json", LocalDate.of(2026, 8, 5)))
     }
 
+    @Test
+    fun `cancellare le operazioni non tocca categorie e ricorrenze`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(
+            listOf(
+                Movimento(id = 1, importoCentesimi = 1_000, tipo = Tipo.USCITA, data = 0),
+                Movimento(id = 2, importoCentesimi = 2_000, tipo = Tipo.ENTRATA, data = 0)
+            )
+        )
+        val categorie = CategorieFinte(listOf(CASA))
+        val ricorrenze = RicorrenzeFinte(emptyList())
+        val vm = viewModelCon(movimenti, categorie, ricorrenze)
+
+        vm.cancellaOperazioni()
+        runCurrent()
+
+        assertTrue(movimenti.righe.value.isEmpty())
+        // Il punto del test: si chiama "cancella tutte le operazioni" e deve
+        // cancellare quelle. Portarsi via anche le categorie costringerebbe a
+        // rifare a mano un lavoro che nessuno aveva chiesto di disfare, e chi
+        // tocca quel pulsante lo fa per rimediare a un import, non per
+        // ricominciare da zero.
+        assertEquals(listOf(CASA), categorie.righe.value)
+        val esito = vm.esito.value
+        assertTrue("atteso uno Svuotato, ricevuto $esito", esito is EsitoDati.Svuotato)
+        assertEquals(2, (esito as EsitoDati.Svuotato).quante)
+    }
+
     // --- di comodo ---
 
     private fun viewModelCon(

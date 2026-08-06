@@ -220,6 +220,19 @@
         <item quantity="one">%1$d categoria nuova</item>
         <item quantity="other">%1$d categorie nuove</item>
     </plurals>
+    <!-- Cancellare tutte le operazioni. Il titolo dice «operazioni» e non
+         «dati» apposta: categorie e ricorrenze restano, e prometterne la
+         cancellazione sarebbe una bugia nel punto meno adatto. -->
+    <string name="impostazioni_svuota">Cancella tutte le operazioni</string>
+    <string name="impostazioni_svuota_sotto">Categorie e ricorrenze restano al loro posto</string>
+    <string name="svuota_conferma_titolo">Cancellare tutte le operazioni?</string>
+    <string name="svuota_conferma_messaggio">Spariscono tutte, comprese quelle importate. Categorie, ricorrenze e saldo iniziale restano. Non si può annullare: se hai un backup, salvalo prima.</string>
+    <string name="svuota_conferma_azione">Cancella</string>
+    <plurals name="dati_svuotato">
+        <item quantity="one">%1$d operazione cancellata</item>
+        <item quantity="other">%1$d operazioni cancellate</item>
+    </plurals>
+
     <!-- Import da Monefy. Il file è un database SQLite cifrato, non un CSV: si
          sceglie dal selettore come qualunque altro file. -->
     <string name="impostazioni_monefy">Importa da Monefy</string>

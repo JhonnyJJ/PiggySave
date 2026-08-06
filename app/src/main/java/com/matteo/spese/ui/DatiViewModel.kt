@@ -44,6 +44,7 @@ sealed interface EsitoDati {
     data class Esportato(val quante: Int) : EsitoDati
     data class Importato(val esito: EsitoImportazione) : EsitoDati
     data class Ripristinato(val movimenti: Int, val categorie: Int, val ricorrenze: Int) : EsitoDati
+    data class Svuotato(val quante: Int) : EsitoDati
     data object FileNonValido : EsitoDati
     data class VersioneTroppoNuova(val versione: Int) : EsitoDati
     data class Fallito(val messaggio: String) : EsitoDati
@@ -183,6 +184,32 @@ class DatiViewModel(
             if (conSaldoIniziale) scriviSaldoIniziale(letto.saldoInizialeCentesimi)
             EsitoDati.Importato(esito)
         }
+    }
+
+    /**
+     * Cancella tutte le operazioni. Categorie e ricorrenze restano.
+     *
+     * **Perche' solo le operazioni.** Un import che va storto — un file
+     * sbagliato, o giusto ma letto male — lascia dentro decine di righe che a
+     * mano si tolgono una per una. Questo e' il modo di rimediare, e su un
+     * telefono vero e' l'unico: senza `adb` al database non ci si arriva.
+     *
+     * Categorie e ricorrenze non c'entrano con quel problema, e cancellarle
+     * insieme costringerebbe a rifare a mano un lavoro che nessuno aveva chiesto
+     * di disfare. Chi vuole davvero azzerare tutto ha "Cancella dati"
+     * nelle impostazioni di Android, che e' esplicito e non lo scriviamo noi.
+     *
+     * Le ricorrenze non ricreano niente all'indietro: generano da
+     * `prossimoGiorno` in avanti, quindi svuotare non le fa ripartire.
+     */
+    fun cancellaOperazioni() = lavora {
+        val movimenti = movimentoDao.osservaTutti().first()
+        // In transazione come il ripristino: meta' cancellazione lascerebbe un
+        // archivio a pezzi, senza modo di sapere quale meta' e' sopravvissuta.
+        inTransazione {
+            movimenti.forEach { movimentoDao.elimina(it) }
+        }
+        EsitoDati.Svuotato(movimenti.size)
     }
 
     /**

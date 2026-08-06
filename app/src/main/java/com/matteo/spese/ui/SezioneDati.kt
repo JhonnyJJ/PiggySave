@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -85,6 +87,10 @@ fun SezioneDati(
     // un Uri e' Parcelable, e ruotando il telefono con la domanda aperta
     // altrimenti resterebbe la domanda senza piu' sapere su quale file.
     var daRipristinare by rememberSaveable { mutableStateOf<Uri?>(null) }
+
+    // Stessa ragione del backup da ripristinare: una domanda che sopravvive
+    // alla rotazione, non un booleano che sparisce portandosi via la domanda.
+    var daSvuotare by rememberSaveable { mutableStateOf(false) }
 
     val esportaCsv = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(TIPO_CSV)
@@ -205,6 +211,17 @@ fun SezioneDati(
                     abilitata = !inCorso,
                     onClick = { importaMonefy.launch(QUALUNQUE_FILE) }
                 )
+                HorizontalDivider()
+                // Ultima della scheda, e non fra le altre: e' la sola voce che
+                // toglie qualcosa senza rimetterci niente. Chi scorre distratto
+                // la incontra dopo aver superato tutte le altre.
+                VoceImpostazioni(
+                    icona = Icons.Default.DeleteSweep,
+                    titolo = stringResource(R.string.impostazioni_svuota),
+                    sottotitolo = stringResource(R.string.impostazioni_svuota_sotto),
+                    abilitata = !inCorso,
+                    onClick = { daSvuotare = true }
+                )
 
                 // Un file di duemila righe non e' istantaneo, e senza niente
                 // che si muova sembra che il tocco non sia arrivato. Sta in
@@ -225,6 +242,34 @@ fun SezioneDati(
             onImporta = { conSaldo ->
                 vm.confermaMonefy(conSaldo) { centesimi ->
                     Impostazioni.get(contesto).impostaSaldoIniziale(centesimi)
+                }
+            }
+        )
+    }
+
+    if (daSvuotare) {
+        AlertDialog(
+            onDismissRequest = { daSvuotare = false },
+            title = { Text(stringResource(R.string.svuota_conferma_titolo)) },
+            text = { Text(stringResource(R.string.svuota_conferma_messaggio)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        daSvuotare = false
+                        vm.cancellaOperazioni()
+                    },
+                    // Rosso: e' l'unica azione dell'app che toglie tutto in un
+                    // colpo, e il colore lo dice prima che il dito arrivi.
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text(stringResource(R.string.svuota_conferma_azione))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { daSvuotare = false }) {
+                    Text(stringResource(R.string.azione_annulla))
                 }
             }
         )
@@ -423,6 +468,8 @@ private fun messaggioDi(esito: EsitoDati?): String? = when (esito) {
         pluralStringResource(R.plurals.dati_esportate, esito.quante, esito.quante)
     is EsitoDati.Importato -> riassuntoImport(esito.esito)
     is EsitoDati.Ripristinato -> stringResource(R.string.dati_ripristinato, esito.movimenti)
+    is EsitoDati.Svuotato ->
+        pluralStringResource(R.plurals.dati_svuotato, esito.quante, esito.quante)
     EsitoDati.FileNonValido -> stringResource(R.string.dati_non_valido)
     is EsitoDati.VersioneTroppoNuova -> stringResource(R.string.dati_versione_nuova)
     is EsitoDati.Fallito -> stringResource(R.string.dati_fallito, esito.messaggio)
