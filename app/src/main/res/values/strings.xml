@@ -408,6 +408,9 @@
     <string name="ricorrenza_prossima">Prossima: %1$s</string>
     <!-- Su una regola spenta la data non si mostra: non arriverà. -->
     <string name="ricorrenza_sospesa">Sospesa</string>
+    <!-- %1$s = nome del conto. Al posto di «Sospesa» su una regola che non si
+         può riaccendere, perché il suo conto è archiviato. -->
+    <string name="ricorrenza_conto_archiviato">Sospesa: il conto %1$s è archiviato. Spostala su un altro conto o riattivalo per riaccenderla.</string>
     <!-- %1$s = la data scelta. -->
     <string name="prima_scadenza">Prima scadenza: %1$s</string>
     <!-- Correggendo una regola gia' partita, la data che si tocca non e' piu'

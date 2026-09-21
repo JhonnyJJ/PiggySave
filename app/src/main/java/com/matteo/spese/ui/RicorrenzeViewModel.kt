@@ -37,6 +37,20 @@ data class VoceRicorrenza(
     val conto: Conto? = null
 ) {
     val prossimoGiorno: LocalDate get() = LocalDate.ofEpochDay(ricorrenza.prossimoGiorno)
+
+    /**
+     * Spenta, e non riaccendibile finche' resta dov'e': il suo conto e' stato
+     * archiviato.
+     *
+     * Un conto con una regola accesa non si puo' archiviare (vedi
+     * VoceConto.archiviabile), ma con la regola spenta si'. Senza questo
+     * blocco la si potrebbe riaccendere dopo, e ricomincerebbe a scrivere in
+     * un conto che l'utente ha dichiarato di non usare piu' e che nessun form
+     * propone. Le vie d'uscita sono due, e le dice la riga: spostarla su un
+     * altro conto, o riattivare il conto.
+     */
+    val bloccataDaArchivio: Boolean
+        get() = !ricorrenza.attiva && conto?.archiviato == true
 }
 
 data class StatoRicorrenze(
@@ -200,6 +214,10 @@ class RicorrenzeViewModel(
      */
     fun cambiaAttiva(ricorrenza: Ricorrenza, attiva: Boolean) {
         viewModelScope.launch {
+            // Il controllo sta qui e non solo nell'interruttore spento: e' qui
+            // che l'invariante si tiene o si perde, come per gli archivi.
+            val voce = stato.value.voci.firstOrNull { it.ricorrenza.id == ricorrenza.id }
+            if (attiva && voce?.bloccataDaArchivio == true) return@launch
             ricorrenzaDao.aggiorna(ricorrenza.copy(attiva = attiva))
         }
     }

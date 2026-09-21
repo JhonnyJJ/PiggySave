@@ -236,13 +236,19 @@ private fun RigaRicorrenza(
                 Text(
                     // Su una regola spenta la scadenza non avanza: mostrarla
                     // prometterebbe una data che non arrivera'.
-                    if (regola.attiva) {
-                        stringResource(
+                    when {
+                        regola.attiva -> stringResource(
                             R.string.ricorrenza_prossima,
                             voce.prossimoGiorno.format(formatoScadenza)
                         )
-                    } else {
-                        stringResource(R.string.ricorrenza_sospesa)
+                        // Il motivo per cui l'interruttore non risponde, e
+                        // cosa fare: un interruttore grigio e basta non lo
+                        // direbbe.
+                        voce.bloccataDaArchivio -> stringResource(
+                            R.string.ricorrenza_conto_archiviato,
+                            voce.conto?.nome.orEmpty()
+                        )
+                        else -> stringResource(R.string.ricorrenza_sospesa)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -275,7 +281,11 @@ private fun RigaRicorrenza(
                         MaterialTheme.colorScheme.onSurface
                     }
                 )
-                Switch(checked = regola.attiva, onCheckedChange = onAttiva)
+                Switch(
+                    checked = regola.attiva,
+                    onCheckedChange = onAttiva,
+                    enabled = !voce.bloccataDaArchivio
+                )
             }
             IconButton(onClick = { confermaAperta = true }) {
                 Icon(

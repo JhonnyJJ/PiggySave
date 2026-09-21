@@ -2,6 +2,8 @@ package com.matteo.spese.ui
 
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
+import com.matteo.spese.data.Conto
+import com.matteo.spese.data.contoDiPartenza
 import com.matteo.spese.data.Frequenza
 import com.matteo.spese.data.GeneratoreRicorrenze
 import com.matteo.spese.data.Movimento
@@ -13,7 +15,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -69,6 +73,30 @@ class RicorrenzeViewModelTest {
         prossimoGiorno = prossimo.toEpochDay(),
         attiva = true
     )
+
+    @Test
+    fun `una regola spenta su un conto archiviato non si riaccende`() = runTest(dispatcher) {
+        val contanti = Conto(id = 2, nome = "Contanti", icona = "contanti", coloreArgb = 0, archiviato = true)
+        val spenta = affitto().copy(attiva = false, contoId = contanti.id)
+        val ricorrenze = RicorrenzeFinte(listOf(spenta))
+        val vm = RicorrenzeViewModel(
+            ricorrenze,
+            CategorieFinte(emptyList()),
+            GeneratoreRicorrenze(ricorrenze, MovimentiFinti(emptyList()), { it() }, zona),
+            dispatcher,
+            flowOf(listOf(contoDiPartenza(), contanti))
+        )
+        backgroundScope.launch { vm.stato.collect { } }
+        runCurrent()
+
+        vm.cambiaAttiva(spenta, true)
+        runCurrent()
+
+        // Riaccesa, ricomincerebbe a scrivere in un conto che nessun form
+        // propone piu'. Spegnerla invece resta sempre possibile.
+        assertEquals(false, ricorrenze.righe.value.single().attiva)
+        assertEquals(true, vm.stato.value.voci.single().bloccataDaArchivio)
+    }
 
     private fun mondo(
         regole: List<Ricorrenza>,
