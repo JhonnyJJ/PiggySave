@@ -150,6 +150,18 @@ class GeneratoreRicorrenzeTest {
         assertEquals(2, mondo.generatore().generaFinoA(GIORNO))
     }
 
+    @Test
+    fun `l'operazione generata finisce sul conto della regola`() = runTest {
+        // Il default di Movimento.contoId e' il conto principale: se il
+        // generatore non passasse il conto, ogni regola finirebbe li' e
+        // nessun test con un conto solo se ne accorgerebbe.
+        val mondo = Mondo(affitto(dal = GIORNO).copy(contoId = 7))
+
+        mondo.generatore().generaFinoA(GIORNO)
+
+        assertEquals(7L, mondo.movimenti.righe.value.single().contoId)
+    }
+
     // ------------------------------------------------------------------
     // Impalcatura
     // ------------------------------------------------------------------

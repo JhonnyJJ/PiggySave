@@ -45,7 +45,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.matteo.spese.R
 import com.matteo.spese.data.EsitoImportazione
 import com.matteo.spese.data.EsitoMonefy
-import com.matteo.spese.data.Impostazioni
 import com.matteo.spese.data.formattaEuro
 import com.matteo.spese.data.leggiBackupMonefy
 import java.time.LocalDate
@@ -205,9 +204,7 @@ fun SezioneDati(
             letto = letto,
             onAnnulla = vm::anteprimaMonefyScartata,
             onImporta = { conSaldo ->
-                vm.confermaMonefy(conSaldo) { centesimi ->
-                    Impostazioni.get(contesto).impostaSaldoIniziale(centesimi)
-                }
+                vm.confermaMonefy(conSaldo)
             }
         )
     }
@@ -221,9 +218,7 @@ fun SezioneDati(
                 TextButton(
                     onClick = {
                         daSvuotare = false
-                        vm.cancellaTuttiIDati {
-                            Impostazioni.get(contesto).impostaSaldoIniziale(0)
-                        }
+                        vm.cancellaTuttiIDati()
                     },
                     // Rosso: e' l'unica azione dell'app che toglie tutto in un
                     // colpo, e il colore lo dice prima che il dito arrivi.

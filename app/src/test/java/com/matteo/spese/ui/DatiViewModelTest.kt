@@ -2,6 +2,8 @@ package com.matteo.spese.ui
 
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
+import com.matteo.spese.data.ContiFinti
+import com.matteo.spese.data.Conto
 import com.matteo.spese.data.Frequenza
 import com.matteo.spese.data.Movimento
 import com.matteo.spese.data.MovimentoDao
@@ -9,6 +11,7 @@ import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.Tipo
 import com.matteo.spese.data.categorieDiPartenza
+import com.matteo.spese.data.contoDiPartenza
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -136,10 +139,22 @@ class DatiViewModelTest {
         // una ricorrenza: devono sparire tutte e due.
         val categorie = CategorieFinte(listOf(CASA, SVAGO))
         val ricorrenze = RicorrenzeFinte(listOf(AFFITTO))
-        var saldoAzzerato = false
-        val vm = viewModelCon(movimenti, categorie, ricorrenze)
+        // Un conto in piu' con un saldo iniziale, e il principale con il suo.
+        // La foreign key finta rifiuta di eliminare un conto a cui punta
+        // ancora qualcosa: e' cosi' che il test si accorge dell'ordine.
+        val conti = ContiFinti(
+            iniziali = listOf(
+                contoDiPartenza().copy(saldoInizialeCentesimi = 50_000),
+                Conto(id = 2, nome = "Contanti", icona = "altro", coloreArgb = 0, saldoInizialeCentesimi = 3_000)
+            ),
+            inUso = { id ->
+                movimenti.righe.value.any { it.contoId == id } ||
+                    ricorrenze.righe.value.any { it.contoId == id }
+            }
+        )
+        val vm = viewModelCon(movimenti, categorie, ricorrenze, conti)
 
-        vm.cancellaTuttiIDati { saldoAzzerato = true }
+        vm.cancellaTuttiIDati()
         runCurrent()
 
         assertTrue(movimenti.righe.value.isEmpty())
@@ -151,7 +166,10 @@ class DatiViewModelTest {
             categorieDiPartenza().map { it.nome },
             categorie.righe.value.map { it.nome }
         )
-        assertTrue("il saldo iniziale deve tornare a zero", saldoAzzerato)
+        // Un conto solo, quello di partenza, e il saldo iniziale a zero: sta
+        // nel conto, e un archivio vuoto con un punto di partenza di 500 euro
+        // mostrerebbe un saldo senza niente sotto.
+        assertEquals(listOf(contoDiPartenza()), conti.righe.value)
 
         val esito = vm.esito.value
         assertTrue("atteso uno Svuotato, ricevuto $esito", esito is EsitoDati.Svuotato)
@@ -163,11 +181,13 @@ class DatiViewModelTest {
     private fun viewModelCon(
         movimenti: MovimentiFinti,
         categorie: CategorieFinte,
-        ricorrenze: RicorrenzeFinte
+        ricorrenze: RicorrenzeFinte,
+        conti: ContiFinti = ContiFinti()
     ) = DatiViewModel(
         movimentoDao = movimenti,
         categoriaDao = categorie,
         ricorrenzaDao = ricorrenze,
+        contoDao = conti,
         // Nei test la transazione e' un blocco che esegue e basta: quello che
         // qui interessa e' l'ordine delle operazioni, non che siano atomiche.
         inTransazione = { blocco -> blocco() },

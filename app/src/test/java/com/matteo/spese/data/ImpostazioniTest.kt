@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -85,24 +86,21 @@ class ImpostazioniTest {
     }
 
     @Test
-    fun `senza averlo mai impostato il saldo iniziale e' zero`() = runTest {
-        // Conta piu' del solito: questo valore si somma al saldo mostrato in
-        // cima alla schermata. Un predefinito diverso da zero vorrebbe dire che
-        // chi non l'ha mai toccato vede un saldo che non e' la somma delle sue
-        // operazioni, senza niente a schermo che glielo spieghi.
-        assertEquals(0L, Impostazioni(archivio()).saldoIniziale.first())
+    fun `senza un vecchio saldo iniziale non c'e' niente da traslocare`() = runTest {
+        // null e non zero: zero sarebbe un saldo da scrivere sul conto, e
+        // riscriverlo a ogni avvio cancellerebbe quello impostato li'.
+        assertEquals(null, Impostazioni(archivio()).vecchioSaldoIniziale())
     }
 
     @Test
-    fun `un saldo iniziale negativo si rilegge negativo`() = runTest {
+    fun `il saldo iniziale delle versioni vecchie si ritrova con la sua chiave`() = runTest {
         val store = archivio()
-        // Il negativo e' il caso che si romperebbe per primo se un domani la
-        // preferenza passasse da Long a qualcosa di non firmato, o se il campo
-        // salvasse il valore assoluto lasciando il segno alla sola UI: si puo'
-        // cominciare a segnare le spese con il conto gia' in rosso.
-        Impostazioni(store).impostaSaldoIniziale(-12_345L)
+        // Scritto a mano, con la chiave com'era, e non con un metodo di
+        // Impostazioni: e' il file che si ritrova in tasca chi aggiorna, e se
+        // un giorno la chiave cambiasse nome quel numero andrebbe perso.
+        store.edit { it[longPreferencesKey("saldo_iniziale")] = -12_345L }
 
-        assertEquals(-12_345L, Impostazioni(store).saldoIniziale.first())
+        assertEquals(-12_345L, Impostazioni(store).vecchioSaldoIniziale())
     }
 
     /**

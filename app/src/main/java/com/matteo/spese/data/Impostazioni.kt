@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
@@ -89,28 +90,28 @@ class Impostazioni(private val store: DataStore<Preferences>) {
     }
 
     /**
-     * Quanto c'era sul conto prima che l'app cominciasse a contare, in centesimi.
+     * Il saldo iniziale come lo salvavano le versioni fino alla 5 del database,
+     * o `null` se non c'e' (mai impostato, o gia' traslocato).
      *
-     * E' una preferenza e **non un movimento**, ed e' una scelta: come movimento
-     * si vedrebbe nell'elenco e finirebbe nei totali del suo periodo, cioe' un
-     * marzo qualsiasi risulterebbe con centomila euro di entrate che non sono
-     * mai entrate. Qui invece e' solo il punto da cui parte il conto — si somma
-     * al saldo e a nient'altro (vedi SpeseViewModel).
+     * Non si scrive piu': adesso il saldo iniziale e' un campo del conto (vedi
+     * Conto e `traslocaSaldoIniziale`). Resta la lettura, perche' chi aggiorna
+     * l'app ha ancora il numero in questo file, e il nome della chiave va
+     * tenuto identico o quel numero andrebbe perso.
      *
-     * Puo' essere **negativo**: si puo' cominciare a segnare le spese partendo
-     * da un conto in rosso. Nella schermata il segno si sceglie invece di
-     * digitarlo, per un motivo che sta in ImpostazioniScreen.
+     * `null` e non zero come assenza: zero e' un saldo iniziale valido, e
+     * confonderlo con "niente da traslocare" riscriverebbe a zero, a ogni
+     * avvio, un saldo impostato nel frattempo sul conto.
      */
-    val saldoIniziale: Flow<Long> = preferenze
-        .map { preferenze -> preferenze[CHIAVE_SALDO_INIZIALE] ?: 0L }
+    suspend fun vecchioSaldoIniziale(): Long? = preferenze.first()[CHIAVE_SALDO_INIZIALE]
 
-    suspend fun impostaSaldoIniziale(centesimi: Long) {
-        store.edit { preferenze -> preferenze[CHIAVE_SALDO_INIZIALE] = centesimi }
+    suspend fun dimenticaVecchioSaldoIniziale() {
+        store.edit { preferenze -> preferenze.remove(CHIAVE_SALDO_INIZIALE) }
     }
 
     companion object {
         private val CHIAVE_TEMA = stringPreferencesKey("tema")
         private val CHIAVE_ULTIMO_CONTROLLO = longPreferencesKey("ultimo_controllo_aggiornamenti")
+        // Solo da leggere: vedi vecchioSaldoIniziale.
         private val CHIAVE_SALDO_INIZIALE = longPreferencesKey("saldo_iniziale")
 
         fun get(context: Context): Impostazioni =

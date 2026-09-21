@@ -24,12 +24,12 @@ import javax.crypto.spec.SecretKeySpec
  * Cosi' l'import e' ripetibile senza raddoppiare niente (regola 17) e le
  * categorie e le ricorrenze di PiggySave restano dove sono. Sostituire sarebbe
  * anche impossibile da fare bene: Monefy le ricorrenze le tiene in una forma
- * sua, e i suoi conti qui non esistono.
+ * sua.
  *
  * **Cosa resta fuori, e perche':**
- * - i **conti** (Contanti, Bancomat...): PiggySave non li ha. Le operazioni si
- *   fondono tutte insieme, e i saldi di partenza dei conti diventano, se
- *   l'utente vuole, il saldo iniziale (vedi Impostazioni.saldoIniziale);
+ * - la **divisione in conti** (Contanti, Bancomat...): per ora le operazioni
+ *   finiscono tutte nel conto principale, e i saldi di partenza dei conti di
+ *   Monefy, sommati, diventano se l'utente vuole il suo saldo iniziale;
  * - i **trasferimenti** fra conti: non sono ne' entrate ne' uscite, sono gli
  *   stessi soldi che cambiano tasca. Importarli come operazioni conterebbe due
  *   volte dei soldi che non si sono mossi;

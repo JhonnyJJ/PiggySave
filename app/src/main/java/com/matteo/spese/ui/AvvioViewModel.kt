@@ -8,6 +8,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.withTransaction
 import com.matteo.spese.data.AppDatabase
 import com.matteo.spese.data.GeneratoreRicorrenze
+import com.matteo.spese.data.Impostazioni
+import com.matteo.spese.data.traslocaSaldoIniziale
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -17,7 +19,8 @@ import java.time.LocalDate
 /**
  * Le cose che vanno fatte una volta sola, all'apertura dell'app.
  *
- * Per ora ce n'e' una: registrare le operazioni delle ricorrenze scadute.
+ * Sono due: portare il saldo iniziale dalle vecchie impostazioni al conto
+ * principale, e registrare le operazioni delle ricorrenze scadute.
  *
  * Sta in un ViewModel e non in un `lifecycleScope.launch` dentro MainActivity
  * perche' il ViewModel sopravvive alla rotazione dello schermo: cosi' il lavoro
@@ -27,13 +30,16 @@ import java.time.LocalDate
  */
 class AvvioViewModel(
     private val generatore: GeneratoreRicorrenze,
+    /** Vedi `traslocaSaldoIniziale`. Una lambda per non portarsi qui DataStore. */
+    private val traslocaSaldo: suspend () -> Unit,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
 
     private var giaFatto = false
 
     /**
-     * Registra le operazioni delle ricorrenze scadute.
+     * Trasloca il saldo iniziale e registra le operazioni delle ricorrenze
+     * scadute.
      *
      * E' un metodo da chiamare e non un blocco `init` per un motivo pratico:
      * `by viewModels` e' pigro, quindi un ViewModel che nessuno tocca non nasce
@@ -44,7 +50,7 @@ class AvvioViewModel(
      * dopo una rotazione non rifarebbe danni (il generatore e' idempotente) ma
      * sarebbe una lettura del database inutile.
      */
-    fun recuperaScadute() {
+    fun lavoraAllAvvio() {
         if (giaFatto) return
         giaFatto = true
 
@@ -53,6 +59,10 @@ class AvvioViewModel(
             // un'azione che parte una volta. Il generatore lo riceve come
             // parametro apposta per poter essere provato a giorni finti.
             withContext(dispatcher) {
+                // Prima del generatore, anche se non dipendono l'uno
+                // dall'altro: e' la cosa piu' veloce, e prima e' fatta meno
+                // resta a schermo un saldo senza il suo punto di partenza.
+                traslocaSaldo()
                 generatore.generaFinoA(LocalDate.now())
             }
         }
@@ -73,7 +83,15 @@ class AvvioViewModel(
                         // inseparabili l'inserimento e l'avanzamento della
                         // scadenza. Vedi InTransazione.
                         inTransazione = { blocco -> db.withTransaction { blocco() } }
-                    )
+                    ),
+                    traslocaSaldo = {
+                        val impostazioni = Impostazioni.get(application)
+                        traslocaSaldoIniziale(
+                            leggiVecchio = impostazioni::vecchioSaldoIniziale,
+                            dimenticaVecchio = impostazioni::dimenticaVecchioSaldoIniziale,
+                            contoDao = db.contoDao()
+                        )
+                    }
                 )
             }
         }

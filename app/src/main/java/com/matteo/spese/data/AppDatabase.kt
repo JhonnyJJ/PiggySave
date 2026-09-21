@@ -110,6 +110,28 @@ private fun SupportSQLiteDatabase.seminaCategorie() {
 }
 
 /**
+ * Mette in tabella il conto di partenza.
+ *
+ * Nomina tutte le colonne, a differenza di `seminaCategorie()`, perche' oggi
+ * la chiamano due posti che vedono lo stesso schema: `onCreate` e la
+ * MIGRAZIONE_5_6, che crea la tabella nella forma di adesso. Il giorno in cui
+ * `conti` avra' una colonna in piu', la migrazione che la aggiunge girera'
+ * DOPO questa, e allora la colonna nuova va lasciata al suo DEFAULT e non
+ * aggiunta qui (regola 33).
+ */
+private fun SupportSQLiteDatabase.seminaConto() {
+    val c = contoDiPartenza()
+    execSQL(
+        "INSERT INTO `conti` (`id`, `nome`, `icona`, `coloreArgb`, " +
+            "`saldoInizialeCentesimi`, `ordine`, `archiviato`) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        arrayOf<Any>(
+            c.id, c.nome, c.icona, c.coloreArgb, c.saldoInizialeCentesimi, c.ordine,
+            if (c.archiviato) 1 else 0
+        )
+    )
+}
+
+/**
  * Versione 1 -> 2: le categorie diventano una tabella e le spese diventano
  * movimenti con un verso.
  *
@@ -254,9 +276,64 @@ val MIGRAZIONE_4_5 = object : Migration(4, 5) {
     }
 }
 
+/**
+ * Versione 5 -> 6: arrivano i conti.
+ *
+ * Nasce la tabella con un conto solo, e tutte le operazioni e le regole gia'
+ * esistenti ci finiscono dentro. Il saldo totale resta quello di prima,
+ * perche' la somma di un conto solo e' quel conto.
+ *
+ * **Perche' ALTER TABLE e non la ricostruzione della tabella.** Per aggiungere
+ * una colonna con foreign key la ricetta classica di SQLite e' creare una
+ * tabella nuova, copiarci le righe, cancellare la vecchia e rinominare. Qui
+ * costerebbe caro in un modo che non si vede: cancellando la tabella SQLite
+ * dimentica anche l'ultimo id che AUTOINCREMENT aveva dato, e la tabella
+ * nuova ripartirebbe dal piu' alto rimasto. Per le ricorrenze vuol dire che,
+ * se l'ultima creata era stata eliminata, la prossima regola riceverebbe il
+ * suo id, e le operazioni generate da quella vecchia (che la ricordano per id,
+ * senza foreign key: regola 20) risulterebbero generate da quella nuova.
+ *
+ * ADD COLUMN con REFERENCES e' permesso solo se in quel momento le foreign key
+ * sono spente; durante una migrazione lo sono, Room le accende all'apertura.
+ *
+ * Il DEFAULT 1 fa due lavori: riempie le righe che ci sono gia', e scrive la
+ * colonna per chi continua a fare INSERT senza nominarla (la MIGRAZIONE_1_2).
+ * Deve combaciare alla lettera con `@ColumnInfo(defaultValue = "1")`.
+ */
+val MIGRAZIONE_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `conti` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `nome` TEXT NOT NULL,
+                `icona` TEXT NOT NULL,
+                `coloreArgb` INTEGER NOT NULL,
+                `saldoInizialeCentesimi` INTEGER NOT NULL,
+                `ordine` INTEGER NOT NULL,
+                `archiviato` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        // Prima il conto e poi le colonne: quando le foreign key si
+        // riaccendono, ogni riga deve gia' puntare a qualcosa che esiste.
+        db.seminaConto()
+
+        for (tabella in listOf("movimenti", "ricorrenze")) {
+            db.execSQL(
+                "ALTER TABLE `$tabella` ADD COLUMN `contoId` INTEGER NOT NULL DEFAULT 1 " +
+                    "REFERENCES `conti`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_${tabella}_contoId` ON `$tabella` (`contoId`)"
+            )
+        }
+    }
+}
+
 @Database(
-    entities = [Movimento::class, Categoria::class, Ricorrenza::class],
-    version = 5,
+    entities = [Movimento::class, Categoria::class, Ricorrenza::class, Conto::class],
+    version = 6,
     exportSchema = true
 )
 @TypeConverters(Convertitori::class)
@@ -265,6 +342,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun movimentoDao(): MovimentoDao
     abstract fun categoriaDao(): CategoriaDao
     abstract fun ricorrenzaDao(): RicorrenzaDao
+    abstract fun contoDao(): ContoDao
 
     companion object {
         // @Volatile + synchronized: garantiscono che il database venga aperto
@@ -280,7 +358,8 @@ abstract class AppDatabase : RoomDatabase() {
                     "spese.db"
                 )
                     .addMigrations(
-                        MIGRAZIONE_1_2, MIGRAZIONE_2_3, MIGRAZIONE_3_4, MIGRAZIONE_4_5
+                        MIGRAZIONE_1_2, MIGRAZIONE_2_3, MIGRAZIONE_3_4, MIGRAZIONE_4_5,
+                        MIGRAZIONE_5_6
                     )
                     // Su un'installazione nuova la migrazione non gira mai:
                     // Room crea le tabelle vuote e basta. Senza questo callback
@@ -288,6 +367,10 @@ abstract class AppDatabase : RoomDatabase() {
                     .addCallback(object : RoomDatabase.Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             db.seminaCategorie()
+                            // Senza, la prima operazione registrata verrebbe
+                            // rifiutata: il suo contoId di default punta a un
+                            // conto che non c'e'.
+                            db.seminaConto()
                         }
                     })
                     .build()

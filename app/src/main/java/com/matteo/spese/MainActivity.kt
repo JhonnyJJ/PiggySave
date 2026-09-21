@@ -54,10 +54,11 @@ class MainActivity : ComponentActivity() {
         // sgradevole con un avvio piu' lento.
         avvio.setKeepOnScreenCondition { impostazioni.tema.value == null }
 
-        // Le ricorrenze scadute diventano operazioni vere qui, all'apertura.
+        // Le ricorrenze scadute diventano operazioni vere qui, all'apertura, e
+        // il saldo iniziale delle versioni vecchie passa al conto principale.
         // Non trattiene la schermata d'avvio: se una scadenza compare mezzo
         // secondo dopo, la lista si aggiorna da sola perche' viene da Room.
-        avvioApp.recuperaScadute()
+        avvioApp.lavoraAllAvvio()
 
         setContent {
             val tema by impostazioni.tema.collectAsStateWithLifecycle()

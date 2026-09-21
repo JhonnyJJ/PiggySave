@@ -3,6 +3,7 @@ package com.matteo.spese.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.matteo.spese.data.CATEGORIE_INIZIALI
+import com.matteo.spese.data.contoDiPartenza
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
 import com.matteo.spese.data.Movimento
@@ -196,6 +197,14 @@ class CategorieViewModelTest {
             .filterNot { it in TAVOLOZZA }
 
         assertEquals(emptyList<Int>(), mancanti)
+    }
+
+    @Test
+    fun `il conto di partenza ha un colore e un'icona che il catalogo conosce`() {
+        // Stesso motivo delle categorie: quando i conti si potranno modificare,
+        // aprendo il conto principale il selettore deve trovare le sue scelte.
+        assertTrue(contoDiPartenza().coloreArgb in TAVOLOZZA)
+        assertTrue(contoDiPartenza().icona in ICONE)
     }
 
     @Test

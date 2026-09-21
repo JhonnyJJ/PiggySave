@@ -76,7 +76,11 @@ class GeneratoreRicorrenze(
                             // Cosi' il dettaglio puo' dire da dove viene: un
                             // addebito comparso da solo, senza questa riga,
                             // sarebbe indistinguibile da uno scritto a mano.
-                            ricorrenzaId = corrente.id
+                            ricorrenzaId = corrente.id,
+                            // Esplicito, non lasciato al default: il default e'
+                            // il conto principale, e l'affitto pagato dalla
+                            // carta deve finire sulla carta.
+                            contoId = corrente.contoId
                         )
                     )
                     ricorrenzaDao.aggiorna(avanzata)

@@ -1,5 +1,6 @@
 package com.matteo.spese.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -43,11 +44,21 @@ enum class Tipo {
             // categoria. Il contrario (ON DELETE CASCADE) farebbe sparire mesi
             // di spese per un tocco sbagliato.
             onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = Conto::class,
+            parentColumns = ["id"],
+            childColumns = ["contoId"],
+            // Qui invece il contrario: un conto con delle operazioni non si
+            // puo' eliminare, lo rifiuta il database. SET NULL lascerebbe dei
+            // soldi che non stanno in nessun conto, CASCADE li farebbe sparire
+            // dal saldo totale. Un conto che non si usa piu' si archivia.
+            onDelete = ForeignKey.RESTRICT
         )
     ],
     // Senza indice, ogni lettura dei movimenti di una categoria scorrerebbe
     // tutta la tabella. Room lo pretende comunque quando c'e' una foreign key.
-    indices = [Index("categoriaId")]
+    indices = [Index("categoriaId"), Index("contoId")]
 )
 data class Movimento(
     @PrimaryKey(autoGenerate = true)
@@ -76,5 +87,20 @@ data class Movimento(
      * Meglio un id che punta a una regola non piu' esistente, che il dettaglio
      * sa gestire dicendo "generata da una ricorrenza" senza nominarla.
      */
-    val ricorrenzaId: Long? = null
+    val ricorrenzaId: Long? = null,
+
+    /**
+     * Il conto da cui sono usciti, o in cui sono entrati, questi soldi.
+     *
+     * Il `defaultValue` e' per le righe scritte in SQL senza nominare questa
+     * colonna: la MIGRAZIONE_1_2 fa un INSERT nella tabella com'era nella
+     * versione 2, dove `contoId` non esisteva (regola 33). Deve combaciare alla
+     * lettera con il DEFAULT della MIGRAZIONE_5_6.
+     *
+     * Il default Kotlin serve a non dover toccare ogni punto che crea un
+     * movimento finche' esiste un conto solo. Chi crea un movimento a partire
+     * da qualcos'altro che ha gia' un conto (una ricorrenza) lo deve passare.
+     */
+    @ColumnInfo(defaultValue = "1")
+    val contoId: Long = ID_CONTO_PRINCIPALE
 )

@@ -1,5 +1,6 @@
 package com.matteo.spese.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -42,9 +43,18 @@ enum class Frequenza {
             // Come per i movimenti: cancellare una categoria non deve far
             // sparire la regola, che continua a valere senza categoria.
             onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = Conto::class,
+            parentColumns = ["id"],
+            childColumns = ["contoId"],
+            // Come per i movimenti: un conto su cui gira ancora una regola non
+            // si elimina. Con SET NULL la regola continuerebbe a generare
+            // operazioni che non stanno in nessun conto.
+            onDelete = ForeignKey.RESTRICT
         )
     ],
-    indices = [Index("categoriaId")]
+    indices = [Index("categoriaId"), Index("contoId")]
 )
 data class Ricorrenza(
     @PrimaryKey(autoGenerate = true)
@@ -78,7 +88,14 @@ data class Ricorrenza(
      * Serve perche' cancellarla e' irreversibile e perde la storia: un
      * abbonamento sospeso per l'estate si riaccende, non si riscrive.
      */
-    val attiva: Boolean = true
+    val attiva: Boolean = true,
+
+    /**
+     * Il conto su cui finiscono le operazioni generate. Stesso default, e per
+     * lo stesso motivo, di `Movimento.contoId`.
+     */
+    @ColumnInfo(defaultValue = "1")
+    val contoId: Long = ID_CONTO_PRINCIPALE
 )
 
 /** Il giorno da cui ripartire dopo aver generato questa scadenza. */

@@ -8,12 +8,15 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.withTransaction
 import com.matteo.spese.data.AppDatabase
 import com.matteo.spese.data.CategoriaDao
+import com.matteo.spese.data.ContoDao
 import com.matteo.spese.data.EsitoImportazione
 import com.matteo.spese.data.EsitoMonefy
+import com.matteo.spese.data.ID_CONTO_PRINCIPALE
 import com.matteo.spese.data.InTransazione
 import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.categorieDiPartenza
+import com.matteo.spese.data.contoDiPartenza
 import com.matteo.spese.data.esportaCsv
 import com.matteo.spese.data.importaCsv
 import com.matteo.spese.data.importaOperazioni
@@ -58,6 +61,7 @@ class DatiViewModel(
     private val movimentoDao: MovimentoDao,
     private val categoriaDao: CategoriaDao,
     private val ricorrenzaDao: RicorrenzaDao,
+    private val contoDao: ContoDao,
     private val inTransazione: InTransazione,
     private val tavolozza: List<Int>,
     private val iconaPerNuove: String,
@@ -126,6 +130,10 @@ class DatiViewModel(
      * Il saldo iniziale trovato nei conti di Monefy si scrive solo se
      * `conSaldoIniziale`: e' una domanda che la schermata fa prima, perche'
      * cambia un numero che l'utente potrebbe aver gia' impostato a mano.
+     *
+     * Finisce tutto sul conto principale, sommando i conti di Monefy: per ora
+     * l'import non li tiene separati, e la somma e' esattamente il saldo
+     * iniziale che si otteneva prima che i conti esistessero.
      */
     fun leggiMonefy(apri: suspend () -> EsitoMonefy) = lavora {
         when (val letto = apri()) {
@@ -145,10 +153,7 @@ class DatiViewModel(
         _anteprimaMonefy.value = null
     }
 
-    fun confermaMonefy(
-        conSaldoIniziale: Boolean,
-        scriviSaldoIniziale: suspend (Long) -> Unit
-    ) {
+    fun confermaMonefy(conSaldoIniziale: Boolean) {
         val letto = _anteprimaMonefy.value ?: return
         _anteprimaMonefy.value = null
         lavora {
@@ -165,7 +170,9 @@ class DatiViewModel(
             // Dopo l'import e non prima: se le operazioni non entrassero,
             // resterebbe scritto un saldo di partenza per dei dati che non ci
             // sono, e il saldo direbbe una cifra senza niente sotto.
-            if (conSaldoIniziale) scriviSaldoIniziale(letto.saldoInizialeCentesimi)
+            if (conSaldoIniziale) {
+                contoDao.impostaSaldoIniziale(ID_CONTO_PRINCIPALE, letto.saldoInizialeCentesimi)
+            }
             EsitoDati.Importato(esito)
         }
     }
@@ -184,19 +191,22 @@ class DatiViewModel(
      * si potesse cancellare solo le operazioni, quelle resterebbero, e "come
      * appena scaricata" non sarebbe vero.
      *
-     * Il saldo iniziale sta su file e non nel database, quindi lo azzera il
-     * lambda che arriva da fuori: e' la stessa strada dell'import da Monefy,
-     * e serve a tenere fuori di qui DataStore come tutto il resto di Android.
+     * Anche i conti tornano uno solo, quello di partenza, e con lui il saldo
+     * iniziale torna a zero: sta nel conto. Fino a quando stava nelle
+     * impostazioni lo azzerava un lambda a parte, dopo la transazione; adesso
+     * e' dentro la transazione con tutto il resto, e non puo' piu' restare
+     * un saldo di partenza per un archivio svuotato.
      *
      * Cosa **non** tocca: il tema. E' una preferenza su come si vede l'app, non
      * un dato che ci si e' messi dentro, e sta in un'altra scheda delle
      * impostazioni. Chi cancella i propri movimenti non sta chiedendo che
      * l'app torni bianca.
      */
-    fun cancellaTuttiIDati(azzeraSaldoIniziale: suspend () -> Unit) = lavora {
+    fun cancellaTuttiIDati() = lavora {
         val movimenti = movimentoDao.osservaTutti().first()
         val ricorrenze = ricorrenzaDao.osservaTutte().first()
         val categorie = categoriaDao.osservaTutte().first()
+        val conti = contoDao.osservaTutti().first()
 
         // Tutto in una transazione: fermarsi a meta' lascerebbe un archivio a
         // pezzi, per giunta senza categorie, e senza modo di sapere quale
@@ -209,8 +219,11 @@ class DatiViewModel(
             ricorrenze.forEach { ricorrenzaDao.elimina(it) }
             categorie.forEach { categoriaDao.elimina(it) }
             categorieDiPartenza().forEach { categoriaDao.inserisci(it) }
+            // I conti dopo movimenti e ricorrenze, per forza: la foreign key e'
+            // RESTRICT, e un conto con ancora delle operazioni non si toglie.
+            conti.forEach { contoDao.elimina(it) }
+            contoDao.inserisci(contoDiPartenza())
         }
-        azzeraSaldoIniziale()
 
         EsitoDati.Svuotato(movimenti.size)
     }
@@ -250,6 +263,7 @@ class DatiViewModel(
                     movimentoDao = db.movimentoDao(),
                     categoriaDao = db.categoriaDao(),
                     ricorrenzaDao = db.ricorrenzaDao(),
+                    contoDao = db.contoDao(),
                     inTransazione = { blocco -> db.withTransaction(blocco) },
                     // La tavolozza e l'icona arrivano da qui, che e' il layer che
                     // le conosce: il layer data non deve importare la UI.

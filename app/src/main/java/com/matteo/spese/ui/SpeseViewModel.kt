@@ -8,7 +8,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.matteo.spese.data.AppDatabase
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
-import com.matteo.spese.data.Impostazioni
 import com.matteo.spese.data.Movimento
 import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.Periodo
@@ -29,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -304,7 +304,9 @@ class SpeseViewModel(
     private val ricorrenzaDao: RicorrenzaDao,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     /**
-     * Quanto c'era sul conto prima che l'app cominciasse a contare, in centesimi.
+     * Quanto c'era prima che l'app cominciasse a contare, in centesimi: la
+     * somma dei saldi iniziali di tutti i conti, perche' il saldo mostrato e'
+     * quello di tutti i conti insieme.
      *
      * E' un flusso e non un numero perche' l'utente puo' cambiarlo mentre guarda
      * la schermata, e il saldo deve aggiornarsi da solo come per qualunque altro
@@ -753,10 +755,11 @@ class SpeseViewModel(
                     movimentoDao = db.movimentoDao(),
                     categoriaDao = db.categoriaDao(),
                     ricorrenzaDao = db.ricorrenzaDao(),
-                    // Un secondo oggetto Impostazioni non e' un secondo file:
-                    // il delegato preferencesDataStore tiene una sola istanza
-                    // per Context, ed e' quella che arriva anche qui.
-                    saldoIniziale = Impostazioni.get(application).saldoIniziale
+                    // La somma sta qui e non in una query SUM: cosi' il
+                    // ViewModel continua a ricevere un numero e basta, e i suoi
+                    // test non devono sapere che i conti esistono.
+                    saldoIniziale = db.contoDao().osservaTutti()
+                        .map { conti -> conti.sumOf { it.saldoInizialeCentesimi } }
                 )
             }
         }
