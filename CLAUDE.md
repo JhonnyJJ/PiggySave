@@ -746,6 +746,13 @@ Stanno in `app/src/test/`, girano sulla JVM, si lanciano con `.\gradlew test`.
   tavolozza.
 - `RicorrenzeViewModelTest` copre la modifica di una regola: che valga da adesso
   e non sui mesi gia' generati, e che correggerla non faccia nascere operazioni.
+- `ContiViewModelTest` copre i saldi per conto e il totale (che deve essere lo
+  stesso numero del saldo della schermata principale, archiviati compresi), e
+  quando un conto si puo' archiviare o eliminare. `ContiFinti` e' condiviso e
+  fa la parte della foreign key RESTRICT: eliminare un conto ancora in uso
+  lancia, come farebbe SQLite.
+- `ContoTest` copre il trasloco del saldo iniziale dalle impostazioni al conto
+  principale: che imposti e non sommi, anche se interrotto a meta'.
 - `GiorniTest` copre le conversioni della regola 29, nominando i fusi.
 - `PeriodoTest` copre i confini dei periodi e l'andata e ritorno sul calendario.
 - `GraficoCategorieTest` copre le icone che si allontanano quando si accavallano.

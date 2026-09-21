@@ -1,0 +1,305 @@
+package com.matteo.spese.ui
+
+import com.matteo.spese.data.ContiFinti
+import com.matteo.spese.data.Conto
+import com.matteo.spese.data.Frequenza
+import com.matteo.spese.data.ID_CONTO_PRINCIPALE
+import com.matteo.spese.data.Movimento
+import com.matteo.spese.data.MovimentoDao
+import com.matteo.spese.data.Ricorrenza
+import com.matteo.spese.data.RicorrenzaDao
+import com.matteo.spese.data.Tipo
+import com.matteo.spese.data.contoDiPartenza
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * La schermata dei conti: i saldi di ciascuno, il totale, e quando un conto si
+ * puo' archiviare o eliminare.
+ *
+ * Il test piu' importante e' il primo: il totale di questa schermata deve
+ * essere lo stesso numero del saldo della schermata principale. Se i due
+ * divergessero, l'utente avrebbe due risposte diverse alla domanda "quanto ho".
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ContiViewModelTest {
+
+    private val dispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun preparaIlMainThread() {
+        Dispatchers.setMain(dispatcher)
+    }
+
+    @After
+    fun rilasciaIlMainThread() {
+        Dispatchers.resetMain()
+    }
+
+    // --- saldi ---
+
+    @Test
+    fun `ogni conto ha il suo saldo e il totale e' la somma di tutti`() = runTest(dispatcher) {
+        val mondo = Mondo(
+            conti = listOf(PRINCIPALE.copy(saldoInizialeCentesimi = 100_000), CONTANTI),
+            movimenti = listOf(
+                uscita(id = 1, conto = ID_CONTO_PRINCIPALE, centesimi = 30_000),
+                entrata(id = 2, conto = ID_CONTO_PRINCIPALE, centesimi = 5_000),
+                uscita(id = 3, conto = CONTANTI.id, centesimi = 1_200)
+            )
+        )
+
+        val stato = avvia(mondo).stato.value
+
+        assertEquals(75_000L, stato.voci.first { it.conto.id == ID_CONTO_PRINCIPALE }.saldoCentesimi)
+        // Un conto che parte da 50 euro e ne spende 12: puo' restare positivo
+        // anche senza entrate, perche' il saldo iniziale e' il suo.
+        assertEquals(3_800L, stato.voci.first { it.conto.id == CONTANTI.id }.saldoCentesimi)
+        assertEquals(78_800L, stato.totaleCentesimi)
+    }
+
+    @Test
+    fun `un conto archiviato resta nel totale`() = runTest(dispatcher) {
+        // Archiviare vuol dire "non lo uso piu'", non "quei soldi non ci sono
+        // piu'": se il totale li perdesse, smetterebbe di coincidere con il
+        // saldo della schermata principale.
+        val mondo = Mondo(conti = listOf(PRINCIPALE, CONTANTI.copy(archiviato = true)))
+
+        assertEquals(5_000L, avvia(mondo).stato.value.totaleCentesimi)
+    }
+
+    @Test
+    fun `gli archiviati vanno in fondo, gli altri restano nel loro ordine`() = runTest(dispatcher) {
+        val carta = Conto(id = 3, nome = "Carta", icona = "carta", coloreArgb = 0, ordine = 2)
+        val mondo = Mondo(conti = listOf(PRINCIPALE, CONTANTI.copy(archiviato = true), carta))
+
+        val nomi = avvia(mondo).stato.value.voci.map { it.conto.nome }
+
+        assertEquals(listOf(PRINCIPALE.nome, "Carta", CONTANTI.nome), nomi)
+    }
+
+    // --- eliminare e archiviare ---
+
+    @Test
+    fun `il conto principale non si elimina e non si archivia, nemmeno vuoto`() =
+        runTest(dispatcher) {
+            val vm = avvia(Mondo(conti = listOf(PRINCIPALE)))
+
+            val voce = vm.stato.value.voci.single()
+            assertFalse(voce.eliminabile)
+            assertFalse(voce.archiviabile)
+
+            vm.elimina(PRINCIPALE)
+            vm.archivia(PRINCIPALE, true)
+            runCurrent()
+
+            assertEquals(listOf(PRINCIPALE), vm.stato.value.voci.map { it.conto })
+        }
+
+    @Test
+    fun `un conto con delle operazioni non si elimina ma si archivia`() = runTest(dispatcher) {
+        val mondo = Mondo(
+            conti = listOf(PRINCIPALE, CONTANTI),
+            movimenti = listOf(uscita(id = 1, conto = CONTANTI.id, centesimi = 500))
+        )
+        val vm = avvia(mondo)
+
+        vm.elimina(CONTANTI)
+        runCurrent()
+        assertTrue(mondo.conti.righe.value.any { it.id == CONTANTI.id })
+
+        vm.archivia(CONTANTI, true)
+        runCurrent()
+        assertTrue(mondo.conti.righe.value.single { it.id == CONTANTI.id }.archiviato)
+    }
+
+    @Test
+    fun `una ricorrenza spenta impedisce di eliminare ma non di archiviare`() =
+        runTest(dispatcher) {
+            // Spenta: non scrive piu' niente, quindi archiviare va bene. Ma la
+            // foreign key la vede lo stesso, e il database rifiuterebbe di
+            // togliere il conto a cui punta.
+            val mondo = Mondo(
+                conti = listOf(PRINCIPALE, CONTANTI),
+                ricorrenze = listOf(regola(conto = CONTANTI.id, attiva = false))
+            )
+
+            val voce = avvia(mondo).stato.value.voci.first { it.conto.id == CONTANTI.id }
+
+            assertFalse(voce.eliminabile)
+            assertTrue(voce.archiviabile)
+        }
+
+    @Test
+    fun `un conto su cui gira una ricorrenza attiva non si archivia`() = runTest(dispatcher) {
+        val mondo = Mondo(
+            conti = listOf(PRINCIPALE, CONTANTI),
+            ricorrenze = listOf(regola(conto = CONTANTI.id, attiva = true))
+        )
+        val vm = avvia(mondo)
+
+        vm.archivia(CONTANTI, true)
+        runCurrent()
+
+        assertFalse(mondo.conti.righe.value.single { it.id == CONTANTI.id }.archiviato)
+    }
+
+    @Test
+    fun `un conto vuoto si elimina`() = runTest(dispatcher) {
+        val mondo = Mondo(conti = listOf(PRINCIPALE, CONTANTI))
+        val vm = avvia(mondo)
+
+        vm.elimina(CONTANTI)
+        runCurrent()
+
+        assertEquals(listOf(PRINCIPALE), mondo.conti.righe.value)
+    }
+
+    @Test
+    fun `modificare un conto non lo riattiva ne' lo archivia`() = runTest(dispatcher) {
+        // Il form passa il conto com'era quando si e' aperto. Se nel frattempo
+        // e' stato archiviato, salvare il nome non deve riportarlo in uso.
+        val mondo = Mondo(conti = listOf(PRINCIPALE, CONTANTI.copy(archiviato = true)))
+        val vm = avvia(mondo)
+
+        vm.aggiorna(CONTANTI.copy(nome = "Portafoglio", archiviato = false))
+        runCurrent()
+
+        val salvato = mondo.conti.righe.value.single { it.id == CONTANTI.id }
+        assertEquals("Portafoglio", salvato.nome)
+        assertTrue(salvato.archiviato)
+    }
+
+    // --- creare ---
+
+    @Test
+    fun `un conto nuovo si accoda e prende un colore che nessuno usa`() = runTest(dispatcher) {
+        val mondo = Mondo(conti = listOf(PRINCIPALE.copy(coloreArgb = TAVOLOZZA[0]), CONTANTI.copy(coloreArgb = TAVOLOZZA[1])))
+        val vm = avvia(mondo)
+
+        assertEquals(TAVOLOZZA[2], vm.stato.value.colorePerNuovo)
+
+        vm.crea(" Carta ", "carta", TAVOLOZZA[2], -2_000)
+        runCurrent()
+
+        val nuovo = mondo.conti.righe.value.last()
+        assertEquals("Carta", nuovo.nome)
+        assertEquals(CONTANTI.ordine + 1, nuovo.ordine)
+        assertEquals(-2_000L, nuovo.saldoInizialeCentesimi)
+    }
+
+    @Test
+    fun `un nome gia' usato non e' libero, a prescindere da maiuscole e spazi`() =
+        runTest(dispatcher) {
+            val voci = avvia(Mondo(conti = listOf(PRINCIPALE, CONTANTI))).stato.value.voci
+
+            assertFalse(voci.nomeContoLibero(" contanti "))
+            // Il proprio nome non e' occupato: senza, non si potrebbe cambiare
+            // il colore a un conto senza rinominarlo.
+            assertTrue(voci.nomeContoLibero("Contanti", sePropria = CONTANTI.id))
+            assertFalse(voci.nomeContoLibero("   "))
+        }
+
+    // ------------------------------------------------------------------
+    // Impalcatura
+    // ------------------------------------------------------------------
+
+    private class Mondo(
+        conti: List<Conto>,
+        movimenti: List<Movimento> = emptyList(),
+        ricorrenze: List<Ricorrenza> = emptyList()
+    ) {
+        val movimenti = MovimentiFinti(movimenti)
+        val ricorrenze = RicorrenzeFinte(ricorrenze)
+        val conti = ContiFinti(
+            iniziali = conti,
+            // La foreign key finta: il ViewModel non dovrebbe mai arrivarci,
+            // ma se ci arrivasse il test cadrebbe come cadrebbe l'app.
+            inUso = { id ->
+                this.movimenti.righe.value.any { it.contoId == id } ||
+                    this.ricorrenze.righe.value.any { it.contoId == id }
+            }
+        )
+    }
+
+    private fun TestScope.avvia(mondo: Mondo): ContiViewModel {
+        val vm = ContiViewModel(mondo.conti, mondo.movimenti, mondo.ricorrenze, dispatcher)
+        // Senza qualcuno in ascolto il flusso non parte (WhileSubscribed).
+        backgroundScope.launch { vm.stato.collect { } }
+        runCurrent()
+        return vm
+    }
+
+    private class MovimentiFinti(iniziali: List<Movimento>) : MovimentoDao {
+        val righe = MutableStateFlow(iniziali)
+        override fun osservaTutti(): Flow<List<Movimento>> = righe
+        override suspend fun inserisci(movimento: Movimento) {
+            righe.update { it + movimento }
+        }
+
+        override suspend fun aggiorna(movimento: Movimento) {
+            righe.update { lista -> lista.map { if (it.id == movimento.id) movimento else it } }
+        }
+
+        override suspend fun elimina(movimento: Movimento) {
+            righe.update { lista -> lista.filterNot { it.id == movimento.id } }
+        }
+    }
+
+    private class RicorrenzeFinte(iniziali: List<Ricorrenza>) : RicorrenzaDao {
+        val righe = MutableStateFlow(iniziali)
+        override fun osservaTutte(): Flow<List<Ricorrenza>> = righe
+        override suspend fun scaduteAl(giorno: Long): List<Ricorrenza> =
+            righe.value.filter { it.attiva && it.prossimoGiorno <= giorno }
+
+        override suspend fun inserisci(ricorrenza: Ricorrenza): Long {
+            righe.update { it + ricorrenza }
+            return ricorrenza.id
+        }
+
+        override suspend fun aggiorna(ricorrenza: Ricorrenza) {
+            righe.update { lista -> lista.map { if (it.id == ricorrenza.id) ricorrenza else it } }
+        }
+
+        override suspend fun elimina(ricorrenza: Ricorrenza) {
+            righe.update { lista -> lista.filterNot { it.id == ricorrenza.id } }
+        }
+    }
+}
+
+private val PRINCIPALE = contoDiPartenza()
+private val CONTANTI = Conto(
+    id = 2, nome = "Contanti", icona = "contanti", coloreArgb = 0, saldoInizialeCentesimi = 5_000, ordine = 1
+)
+
+private fun uscita(id: Long, conto: Long, centesimi: Long) =
+    Movimento(id = id, importoCentesimi = centesimi, tipo = Tipo.USCITA, data = 0, contoId = conto)
+
+private fun entrata(id: Long, conto: Long, centesimi: Long) =
+    Movimento(id = id, importoCentesimi = centesimi, tipo = Tipo.ENTRATA, data = 0, contoId = conto)
+
+private fun regola(conto: Long, attiva: Boolean) = Ricorrenza(
+    id = 1,
+    importoCentesimi = 1_000,
+    tipo = Tipo.USCITA,
+    frequenza = Frequenza.MENSILE,
+    prossimoGiorno = 0,
+    attiva = attiva,
+    contoId = conto
+)

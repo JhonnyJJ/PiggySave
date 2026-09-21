@@ -13,6 +13,7 @@ import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.Periodo
 import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.RicorrenzaDao
+import com.matteo.spese.data.conSegno
 import com.matteo.spese.data.contiene
 import com.matteo.spese.data.inizioA
 import com.matteo.spese.data.vaBenePer
@@ -624,10 +625,6 @@ class SpeseViewModel(
             addAll(gruppiUscite)
         }
     }
-
-    /** L'importo salvato e' sempre positivo: il verso lo da' il tipo. */
-    private fun Movimento.conSegno(): Long =
-        if (tipo == Tipo.ENTRATA) importoCentesimi else -importoCentesimi
 
     fun registra(
         importoCentesimi: Long,

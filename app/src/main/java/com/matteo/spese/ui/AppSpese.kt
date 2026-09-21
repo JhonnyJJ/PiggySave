@@ -48,6 +48,7 @@ import com.matteo.spese.data.TemaScelto
 private const val ROTTA_IMPOSTAZIONI = "impostazioni"
 private const val ROTTA_CATEGORIE = "categorie"
 private const val ROTTA_RICORRENZE = "ricorrenze"
+private const val ROTTA_CONTI = "conti"
 
 /** Quanta larghezza prende il pannello. Il resto e' schermata principale scurita. */
 private const val LARGHEZZA_PANNELLO = 0.9f
@@ -74,11 +75,7 @@ private const val DURATA = 260
 @Composable
 fun AppSpese(
     tema: TemaScelto,
-    onTema: (TemaScelto) -> Unit,
-    // Stessa strada del tema: li tiene ImpostazioniViewModel, che vive in
-    // MainActivity perche' il tema si deve conoscere prima di disegnare.
-    saldoIniziale: Long,
-    onSaldoIniziale: (Long) -> Unit
+    onTema: (TemaScelto) -> Unit
 ) {
     var pannelloAperto by rememberSaveable { mutableStateOf(false) }
     val navController = rememberNavController()
@@ -187,13 +184,16 @@ fun AppSpese(
                         ImpostazioniScreen(
                             tema = tema,
                             onTema = onTema,
-                            saldoIniziale = saldoIniziale,
-                            onSaldoIniziale = onSaldoIniziale,
                             aggiornamenti = aggiornamenti,
+                            onConti = { navController.navigate(ROTTA_CONTI) },
                             onCategorie = { navController.navigate(ROTTA_CATEGORIE) },
                             onRicorrenze = { navController.navigate(ROTTA_RICORRENZE) },
                             onIndietro = indietro
                         )
+                    }
+
+                    composable(ROTTA_CONTI) {
+                        ContiScreen(onIndietro = indietro)
                     }
 
                     composable(ROTTA_CATEGORIE) {

@@ -169,12 +169,9 @@
     <!-- «Uscite · 12 operazioni» -->
     <string name="categoria_sottotitolo">%1$s · %2$s</string>
 
-    <!-- Saldo iniziale. Il sottotitolo porta il valore attuale, così si legge
-         senza aprire la finestra. -->
-    <string name="impostazioni_saldo_iniziale">Saldo iniziale</string>
-    <string name="impostazioni_saldo_iniziale_sotto">Ora è %1$s</string>
-    <string name="saldo_iniziale_titolo">Saldo iniziale</string>
-    <string name="saldo_iniziale_spiegazione">Quanto c\'era sul conto prima di cominciare a usare l\'app. Non compare fra le operazioni e non entra nei totali del periodo: si somma soltanto al saldo.</string>
+    <!-- Il saldo iniziale, che adesso sta dentro ogni conto. -->
+    <string name="campo_saldo_iniziale">Saldo iniziale</string>
+    <string name="saldo_iniziale_spiegazione">Quanto c\'era in questo conto prima di cominciare a usare l\'app. Non compare fra le operazioni e non entra nei totali del periodo: si somma soltanto al saldo.</string>
     <string name="saldo_in_positivo">In positivo</string>
     <string name="saldo_in_rosso">In rosso</string>
 
@@ -240,7 +237,7 @@
     <string name="impostazioni_svuota">Cancella tutti i dati</string>
     <string name="impostazioni_svuota_sotto">Rimette l\'app com\'era appena installata</string>
     <string name="svuota_conferma_titolo">Cancellare tutti i dati?</string>
-    <string name="svuota_conferma_messaggio">Spariscono tutte le operazioni, le ricorrenze e le categorie che hai creato. Tornano le sei categorie di partenza e il saldo iniziale va a zero, come appena scaricata l\'app. Il tema resta quello che hai scelto.\n\nNon si può annullare: se ci tieni a quelle operazioni, esportale prima in un CSV.</string>
+    <string name="svuota_conferma_messaggio">Spariscono tutte le operazioni, le ricorrenze e le categorie che hai creato. Tornano le sei categorie di partenza e un conto solo, con il saldo iniziale a zero, come appena scaricata l\'app. Il tema resta quello che hai scelto.\n\nNon si può annullare: se ci tieni a quelle operazioni, esportale prima in un CSV.</string>
     <string name="svuota_conferma_azione">Cancella tutto</string>
     <plurals name="dati_svuotato">
         <item quantity="one">%1$d operazione cancellata, categorie rimesse a nuovo</item>
@@ -280,6 +277,39 @@
     <!-- Il selettore restituisce un file che poi non si apre: succede con una
          chiavetta staccata a metà o con un file su un cloud non raggiungibile. -->
     <string name="dati_file_non_accessibile">il file non si è aperto</string>
+
+    <!-- Gestione dei conti -->
+    <string name="impostazioni_conti">Conti</string>
+    <string name="impostazioni_conti_sotto">Contanti, carte e da quanto parte ciascuno</string>
+    <string name="titolo_conti">Conti</string>
+    <string name="azione_nuovo_conto">Nuovo</string>
+    <string name="nuovo_conto">Nuovo conto</string>
+    <string name="modifica_conto">Modifica conto</string>
+    <!-- In cima all'elenco: è la risposta a "quanto ho, in tutto". -->
+    <string name="conti_totale">Tutti i conti</string>
+    <string name="conto_archiviato">Archiviato</string>
+    <!-- %1$s = "Archiviato", %2$s = il numero di operazioni già scritto. -->
+    <string name="conto_sottotitolo">%1$s · %2$s</string>
+    <string name="nome_conto_gia_usato">C\'è già un conto con questo nome</string>
+    <string name="azione_elimina_conto">Elimina conto</string>
+    <string name="azione_archivia_conto">Archivia conto</string>
+    <string name="azione_riattiva_conto">Riattiva conto</string>
+    <string name="conto_archivia_spiegazione">Un conto archiviato resta nel totale, ma non viene più proposto quando registri un\'operazione.</string>
+    <string name="conto_principale_fisso">È il conto in cui finiscono le operazioni importate: puoi rinominarlo e cambiarne l\'aspetto, ma non eliminarlo né archiviarlo.</string>
+    <plurals name="conto_non_eliminabile">
+        <item quantity="one">Non si può eliminare: ha %1$d operazione. Puoi archiviarlo.</item>
+        <item quantity="other">Non si può eliminare: ha %1$d operazioni. Puoi archiviarlo.</item>
+    </plurals>
+    <!-- Un conto senza operazioni ma con delle ricorrenze, anche spente: il
+         database non lo lascia eliminare finché una regola punta lì. -->
+    <plurals name="conto_con_ricorrenze">
+        <item quantity="one">Non si può eliminare: %1$d ricorrenza registra su questo conto. Eliminala prima.</item>
+        <item quantity="other">Non si può eliminare: %1$d ricorrenze registrano su questo conto. Eliminale prima.</item>
+    </plurals>
+    <plurals name="conto_non_archiviabile">
+        <item quantity="one">Non si può archiviare: %1$d ricorrenza attiva continua a registrarci operazioni. Spegnila prima.</item>
+        <item quantity="other">Non si può archiviare: %1$d ricorrenze attive continuano a registrarci operazioni. Spegnile prima.</item>
+    </plurals>
 
     <!-- Gestione delle categorie -->
     <string name="titolo_categorie">Categorie</string>
@@ -341,6 +371,8 @@
     <string name="icona_bollette">Scontrino</string>
     <string name="icona_banca">Banca</string>
     <string name="icona_carta">Carta di credito</string>
+    <string name="icona_portafoglio">Portafoglio</string>
+    <string name="icona_contanti">Banconote</string>
     <string name="icona_autobus">Autobus</string>
     <string name="icona_treno">Treno</string>
     <string name="icona_albergo">Letto</string>

@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Train
@@ -90,6 +92,10 @@ val ICONE: Map<String, ImageVector> = mapOf(
     "bollette" to Icons.Filled.Receipt,
     "banca" to Icons.Filled.AccountBalance,
     "carta" to Icons.Filled.CreditCard,
+    // Queste due sono nate con i conti, ma stanno nello stesso catalogo: un
+    // portafoglio o delle banconote possono servire anche a una categoria.
+    "portafoglio" to Icons.Filled.AccountBalanceWallet,
+    "contanti" to Icons.Filled.Payments,
     "autobus" to Icons.Filled.DirectionsBus,
     "treno" to Icons.Filled.Train,
     "albergo" to Icons.Filled.Hotel,
@@ -160,6 +166,8 @@ val NOMI_ICONE: Map<String, Int> = mapOf(
     "bollette" to R.string.icona_bollette,
     "banca" to R.string.icona_banca,
     "carta" to R.string.icona_carta,
+    "portafoglio" to R.string.icona_portafoglio,
+    "contanti" to R.string.icona_contanti,
     "autobus" to R.string.icona_autobus,
     "treno" to R.string.icona_treno,
     "albergo" to R.string.icona_albergo,

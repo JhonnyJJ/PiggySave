@@ -104,3 +104,14 @@ data class Movimento(
     @ColumnInfo(defaultValue = "1")
     val contoId: Long = ID_CONTO_PRINCIPALE
 )
+
+/**
+ * L'importo con il segno: positivo se entra, negativo se esce.
+ *
+ * L'importo salvato e' sempre positivo e il verso lo da' il tipo (vedi sopra).
+ * Sta qui e non dentro un ViewModel perche' lo usano sia la schermata
+ * principale sia quella dei conti, e un saldo che si calcola in due modi
+ * diversi prima o poi dice due cifre diverse.
+ */
+fun Movimento.conSegno(): Long =
+    if (tipo == Tipo.ENTRATA) importoCentesimi else -importoCentesimi
