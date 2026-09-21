@@ -26,7 +26,9 @@ enum class Verso { USCITA, ENTRATA, ENTRAMBI }
 
 /** Se una categoria di questo verso si puo' usare su un movimento di quel tipo. */
 fun Verso.vaBenePer(tipo: Tipo): Boolean = when (this) {
-    Verso.ENTRAMBI -> true
+    // Non "true": un trasferimento non ha una categoria, e ENTRAMBI vuol dire
+    // "entrate e uscite", non "qualunque cosa".
+    Verso.ENTRAMBI -> tipo != Tipo.TRASFERIMENTO
     Verso.USCITA -> tipo == Tipo.USCITA
     Verso.ENTRATA -> tipo == Tipo.ENTRATA
 }

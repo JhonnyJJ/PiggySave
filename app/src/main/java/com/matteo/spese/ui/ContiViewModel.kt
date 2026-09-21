@@ -11,7 +11,8 @@ import com.matteo.spese.data.ContoDao
 import com.matteo.spese.data.ID_CONTO_PRINCIPALE
 import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.RicorrenzaDao
-import com.matteo.spese.data.conSegno
+import com.matteo.spese.data.effettoSu
+import com.matteo.spese.data.tocca
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -98,20 +99,23 @@ class ContiViewModel(
             movimentoDao.osservaTutti(),
             ricorrenzaDao.osservaTutte()
         ) { conti, movimenti, ricorrenze ->
-            // Un passaggio solo sulle operazioni per tutti i conti, invece di
-            // riscorrerle una volta per conto.
-            val perConto = movimenti.groupBy { it.contoId }
+            // Le operazioni si riscorrono una volta per conto invece di un
+            // groupBy per contoId: un trasferimento appartiene a due conti, e
+            // il groupBy lo darebbe solo a quello da cui parte. Contarlo anche
+            // nell'altro non e' un dettaglio: la foreign key della
+            // destinazione impedisce di eliminarlo, e un conto che risultasse
+            // "vuoto" mostrerebbe un Elimina che il database rifiuta.
             val regolePerConto = ricorrenze.groupBy { it.contoId }
 
             val voci = conti.map { conto ->
-                val suoi = perConto[conto.id].orEmpty()
+                val suoi = movimenti.filter { it.tocca(conto.id) }
                 val regole = regolePerConto[conto.id].orEmpty()
                 VoceConto(
                     conto = conto,
                     operazioni = suoi.size,
                     ricorrenze = regole.size,
                     ricorrenzeAttive = regole.count { it.attiva },
-                    saldoCentesimi = conto.saldoInizialeCentesimi + suoi.sumOf { it.conSegno() }
+                    saldoCentesimi = conto.saldoInizialeCentesimi + suoi.sumOf { it.effettoSu(conto.id) }
                 )
             }
             val usati = conti.mapTo(mutableSetOf()) { it.coloreArgb }

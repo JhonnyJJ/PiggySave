@@ -15,7 +15,10 @@ import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.Periodo
 import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.RicorrenzaDao
+import com.matteo.spese.data.coerente
 import com.matteo.spese.data.conSegno
+import com.matteo.spese.data.effettoSu
+import com.matteo.spese.data.tocca
 import com.matteo.spese.data.contiene
 import com.matteo.spese.data.inizioA
 import com.matteo.spese.data.vaBenePer
@@ -37,6 +40,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 /**
  * I movimenti di un singolo giorno, gia' raggruppati e sommati.
@@ -72,7 +76,20 @@ data class VoceMovimento(
      * garantisce che esista, ma il conto arriva da un altro flusso, e per un
      * istante i due possono non essere allineati.
      */
-    val conto: Conto? = null
+    val conto: Conto? = null,
+    /** Per un trasferimento, il conto in cui arrivano i soldi. */
+    val contoDestinazione: Conto? = null,
+    /**
+     * Come si legge l'importo da dove si sta guardando: +1 entrano, -1 escono,
+     * 0 si spostano e basta.
+     *
+     * Serve per i trasferimenti, che dipendono dal punto di vista: guardando
+     * tutti i conti un prelievo non e' ne' piu' ne' meno, guardando i contanti
+     * e' un piu', guardando la carta e' un meno. Calcolato qui perche' la
+     * schermata non sa quale conto e' scelto, e non deve doverlo sapere per
+     * disegnare una riga.
+     */
+    val segno: Int = 0
 )
 
 /** Un conto con il suo saldo di adesso: saldo iniziale piu' le sue operazioni. */
@@ -111,7 +128,11 @@ private data class Vista(
  */
 internal fun contoDaProporre(scelto: Long?, movimenti: List<Movimento>, attivi: List<Conto>): Long {
     if (scelto != null) return scelto
-    val ultimo = movimenti.filter { it.ricorrenzaId == null }.maxByOrNull { it.id }?.contoId
+    // Senza i trasferimenti: un prelievo parte dalla carta, ma dopo averlo
+    // fatto si spende in contanti.
+    val ultimo = movimenti
+        .filter { it.ricorrenzaId == null && it.tipo != Tipo.TRASFERIMENTO }
+        .maxByOrNull { it.id }?.contoId
     return ultimo?.takeIf { id -> attivi.any { it.id == id } }
         ?: attivi.firstOrNull()?.id
         ?: ID_CONTO_PRINCIPALE
@@ -165,6 +186,7 @@ data class GruppoCategoria(
  */
 const val CHIAVE_ACCREDITI = -1L
 const val CHIAVE_SENZA_CATEGORIA = -2L
+const val CHIAVE_TRASFERIMENTI = -3L
 
 /** Quanto e' stato speso in una categoria, con la categoria gia' risolta. */
 data class TotaleCategoria(
@@ -444,10 +466,14 @@ class SpeseViewModel(
             // Filtrare ogni pezzo per conto suo vorrebbe dire prima o poi
             // dimenticarne uno, e un anello di tutti i conti sopra un elenco
             // dei soli contanti.
-            val visibili = if (scelto == null) movimenti else movimenti.filter { it.contoId == scelto }
+            //
+            // tocca() e non contoId: un trasferimento verso i contanti e' una
+            // riga dei contanti anche se e' partito dalla carta.
+            val visibili = if (scelto == null) movimenti else movimenti.filter { it.tocca(scelto) }
 
             val calcolato = calcola(
-                visibili, categorie, ricorrenze, vista.conti, oggi, vista.periodo, vista.scostamento
+                visibili, categorie, ricorrenze, vista.conti, oggi, vista.periodo, vista.scostamento,
+                scelto
             )
 
             // Il saldo iniziale si somma QUI e non dentro calcola(): non e' un
@@ -460,7 +486,6 @@ class SpeseViewModel(
                 .sumOf { it.saldoInizialeCentesimi }
 
             val attivi = vista.conti.filterNot { it.archiviato }
-            val perConto = movimenti.groupBy { it.contoId }
             val saldoDiTutti = vista.conti.sumOf { it.saldoInizialeCentesimi } +
                 movimenti.sumOf { it.conSegno() }
 
@@ -470,8 +495,11 @@ class SpeseViewModel(
                 saldiConti = attivi.map { conto ->
                     SaldoConto(
                         conto,
-                        conto.saldoInizialeCentesimi +
-                            perConto[conto.id].orEmpty().sumOf { it.conSegno() }
+                        // Un giro su tutte le operazioni per conto, invece di
+                        // un groupBy per contoId: un trasferimento sta in due
+                        // conti, e il groupBy lo metterebbe solo nel primo.
+                        // I conti sono una manciata, il costo non si vede.
+                        conto.saldoInizialeCentesimi + movimenti.sumOf { it.effettoSu(conto.id) }
                     )
                 },
                 contoScelto = attivi.firstOrNull { it.id == scelto },
@@ -496,8 +524,12 @@ class SpeseViewModel(
         conti: List<Conto>,
         oggi: LocalDate,
         periodo: Periodo,
-        scostamento: Int
+        scostamento: Int,
+        /** Il conto da cui si guarda, o null per tutti: decide il segno dei trasferimenti. */
+        scelto: Long? = null
     ): StatoConto {
+        val segnato: (Movimento) -> Long = { m -> if (scelto == null) m.conSegno() else m.effettoSu(scelto) }
+
         val zona = ZoneId.systemDefault()
 
         // Il giorno che rappresenta il periodo mostrato. Con scostamento 0 e'
@@ -542,17 +574,19 @@ class SpeseViewModel(
                 movimento = movimento,
                 categoria = movimento.categoriaId?.let { categoriaPerId[it] },
                 ricorrenza = movimento.ricorrenzaId?.let { ricorrenzaPerId[it] },
-                conto = contoPerId[movimento.contoId]
+                conto = contoPerId[movimento.contoId],
+                contoDestinazione = movimento.contoDestinazioneId?.let { contoPerId[it] },
+                segno = segnato(movimento).sign
             )
         }
 
         return StatoConto(
-            saldoCentesimi = movimenti.sumOf { it.conSegno() },
+            saldoCentesimi = movimenti.sumOf(segnato),
             giorni = perGiorno.map { (giorno, delGiorno) ->
                 GiornoDiMovimenti(
                     giorno = giorno,
                     voci = delGiorno.map(voceDi),
-                    nettoCentesimi = delGiorno.sumOf { it.conSegno() }
+                    nettoCentesimi = delGiorno.sumOf(segnato)
                 )
             },
             usciteDelPeriodo = totaliPerCategoria.sortedByDescending { it.totaleCentesimi },
@@ -711,7 +745,12 @@ class SpeseViewModel(
         voceDi: (Movimento) -> VoceMovimento,
         totaleUscite: Long
     ): List<GruppoCategoria> {
-        val (entrate, uscite) = delPeriodo.partition { it.tipo == Tipo.ENTRATA }
+        // Tre gruppi e non una partition in due: con due, i trasferimenti
+        // sarebbero finiti in quello "non entrate", cioe' fra le spese.
+        val perTipo = delPeriodo.groupBy { it.tipo }
+        val entrate = perTipo[Tipo.ENTRATA].orEmpty()
+        val uscite = perTipo[Tipo.USCITA].orEmpty()
+        val trasferimenti = perTipo[Tipo.TRASFERIMENTO].orEmpty()
 
         val gruppiUscite = uscite
             // La chiave e' la categoria gia' risolta e non il suo id: una
@@ -746,6 +785,21 @@ class SpeseViewModel(
                 )
             }
             addAll(gruppiUscite)
+            // In fondo: non sono spese, e non hanno una classifica. Ma ci
+            // devono essere, o guardando per categoria un prelievo sparirebbe
+            // dall'elenco pur avendo cambiato il saldo di due conti.
+            if (trasferimenti.isNotEmpty()) {
+                add(
+                    GruppoCategoria(
+                        chiave = CHIAVE_TRASFERIMENTI,
+                        categoria = null,
+                        tipo = Tipo.TRASFERIMENTO,
+                        totaleCentesimi = trasferimenti.sumOf { it.importoCentesimi },
+                        percentuale = null,
+                        voci = trasferimenti.map(voceDi)
+                    )
+                )
+            }
         }
     }
 
@@ -755,11 +809,12 @@ class SpeseViewModel(
         categoriaId: Long?,
         nota: String,
         data: Long,
-        contoId: Long
+        contoId: Long,
+        /** Solo per un trasferimento: dove arrivano i soldi. */
+        contoDestinazioneId: Long? = null
     ) {
         viewModelScope.launch {
-            movimentoDao.inserisci(
-                Movimento(
+            val nuovo = Movimento(
                     importoCentesimi = importoCentesimi,
                     tipo = tipo,
                     // Fino alla versione 4 qui c'era un
@@ -771,9 +826,10 @@ class SpeseViewModel(
                     categoriaId = categoriaId,
                     nota = nota.trim(),
                     data = data,
-                    contoId = contoId
-                )
-            )
+                    contoId = contoId,
+                    contoDestinazioneId = contoDestinazioneId
+                ).coerente() ?: return@launch
+            movimentoDao.inserisci(nuovo)
         }
     }
 
@@ -805,19 +861,20 @@ class SpeseViewModel(
         // Il predefinito e' il conto che l'operazione ha gia', non il
         // principale: chi chiama senza dirlo sta correggendo altro, e spostare
         // una spesa su un altro conto di nascosto cambierebbe due saldi.
-        contoId: Long = originale.contoId
+        contoId: Long = originale.contoId,
+        contoDestinazioneId: Long? = originale.contoDestinazioneId
     ) {
         viewModelScope.launch {
-            movimentoDao.aggiorna(
-                originale.copy(
-                    importoCentesimi = importoCentesimi,
-                    tipo = tipo,
-                    categoriaId = categoriaId,
-                    nota = nota.trim(),
-                    data = data,
-                    contoId = contoId
-                )
-            )
+            val corretto = originale.copy(
+                importoCentesimi = importoCentesimi,
+                tipo = tipo,
+                categoriaId = categoriaId,
+                nota = nota.trim(),
+                data = data,
+                contoId = contoId,
+                contoDestinazioneId = contoDestinazioneId
+            ).coerente() ?: return@launch
+            movimentoDao.aggiorna(corretto)
         }
     }
 

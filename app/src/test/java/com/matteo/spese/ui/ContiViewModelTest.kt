@@ -186,6 +186,33 @@ class ContiViewModelTest {
         assertTrue(salvato.archiviato)
     }
 
+    @Test
+    fun `un conto in cui sono arrivati dei soldi ha una storia e non si elimina`() =
+        runTest(dispatcher) {
+            // Il prelievo parte dal principale: contato solo per contoId, i
+            // contanti sembrerebbero vuoti, mostrerebbero Elimina, e il
+            // database lo rifiuterebbe per la foreign key della destinazione.
+            val mondo = Mondo(
+                conti = listOf(PRINCIPALE, CONTANTI),
+                movimenti = listOf(
+                    Movimento(
+                        id = 1, importoCentesimi = 2_000, tipo = Tipo.TRASFERIMENTO, data = 0,
+                        contoId = ID_CONTO_PRINCIPALE, contoDestinazioneId = CONTANTI.id
+                    )
+                )
+            )
+
+            val stato = avvia(mondo).stato.value
+            val contanti = stato.voci.first { it.conto.id == CONTANTI.id }
+
+            assertEquals(1, contanti.operazioni)
+            assertFalse(contanti.eliminabile)
+            assertEquals(5_000L + 2_000L, contanti.saldoCentesimi)
+            assertEquals(-2_000L, stato.voci.first { it.principale }.saldoCentesimi)
+            // E il totale non si e' mosso: sono gli stessi soldi.
+            assertEquals(5_000L, stato.totaleCentesimi)
+        }
+
     // --- creare ---
 
     @Test
@@ -232,7 +259,7 @@ class ContiViewModelTest {
             // La foreign key finta: il ViewModel non dovrebbe mai arrivarci,
             // ma se ci arrivasse il test cadrebbe come cadrebbe l'app.
             inUso = { id ->
-                this.movimenti.righe.value.any { it.contoId == id } ||
+                this.movimenti.righe.value.any { it.contoId == id || it.contoDestinazioneId == id } ||
                     this.ricorrenze.righe.value.any { it.contoId == id }
             }
         )

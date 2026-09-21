@@ -753,6 +753,9 @@ Stanno in `app/src/test/`, girano sulla JVM, si lanciano con `.\gradlew test`.
   lancia, come farebbe SQLite.
 - `ContoTest` copre il trasloco del saldo iniziale dalle impostazioni al conto
   principale: che imposti e non sommi, anche se interrotto a meta'.
+- `MovimentoTest` copre come un'operazione cambia i saldi: che un
+  trasferimento sommato su tutti i conti faccia zero, e che non possa esistere
+  da un conto a se stesso o senza destinazione.
 - `GiorniTest` copre le conversioni della regola 29, nominando i fusi.
 - `PeriodoTest` copre i confini dei periodi e l'andata e ritorno sul calendario.
 - `GraficoCategorieTest` copre le icone che si allontanano quando si accavallano.

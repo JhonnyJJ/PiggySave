@@ -654,6 +654,76 @@ class SpeseViewModelTest {
     }
 
     @Test
+    fun `un trasferimento non e' ne' una spesa ne' un accredito`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(listOf(prelievo(id = 1, centesimi = 5_000)))
+
+        val stato = avvia(movimenti, MutableStateFlow(DUE_CONTI)).stato.value
+
+        // Il saldo di tutti e' quello di partenza: i soldi hanno solo cambiato
+        // tasca.
+        assertEquals(105_000L, stato.saldoCentesimi)
+        assertEquals(0L, stato.totaleUscitePeriodo)
+        assertEquals(0L, stato.totaleAccreditiPeriodo)
+        assertEquals(emptyList<TotaleCategoria>(), stato.usciteDelPeriodo)
+        // Ma c'e', nel suo gruppo: un'operazione che non comparisse in nessuno
+        // dei due modi di guardare l'elenco sarebbe un'operazione sparita.
+        val gruppo = stato.gruppiDelPeriodo.single()
+        assertEquals(CHIAVE_TRASFERIMENTI, gruppo.chiave)
+        assertEquals(0, stato.giorni.flatMap { it.voci }.single().segno)
+    }
+
+    @Test
+    fun `guardando un conto il trasferimento ha il segno di quel conto`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(listOf(prelievo(id = 1, centesimi = 5_000)))
+        val vm = avvia(movimenti, MutableStateFlow(DUE_CONTI))
+
+        vm.scegliConto(CONTANTI.id)
+        runCurrent()
+        val contanti = vm.stato.value
+
+        // C'e' anche se e' partito dall'altro conto, e aggiunge.
+        assertEquals(5_000L + 5_000L, contanti.saldoCentesimi)
+        assertEquals(1, contanti.giorni.flatMap { it.voci }.single().segno)
+        assertEquals(5_000L, contanti.giorni.single().nettoCentesimi)
+
+        vm.scegliConto(ID_CONTO_PRINCIPALE)
+        runCurrent()
+        assertEquals(100_000L - 5_000L, vm.stato.value.saldoCentesimi)
+        assertEquals(-1, vm.stato.value.giorni.flatMap { it.voci }.single().segno)
+
+        // Il menu dice le stesse cose delle due viste.
+        assertEquals(
+            listOf(95_000L, 10_000L),
+            vm.stato.value.saldiConti.map { it.saldoCentesimi }
+        )
+    }
+
+    @Test
+    fun `un trasferimento verso lo stesso conto non si registra`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti()
+        val vm = avvia(movimenti, MutableStateFlow(DUE_CONTI))
+
+        vm.registra(
+            1_000, Tipo.TRASFERIMENTO, null, "", millisDi(giornoDelMese(1)),
+            contoId = CONTANTI.id, contoDestinazioneId = CONTANTI.id
+        )
+        runCurrent()
+
+        assertEquals(emptyList<Movimento>(), movimenti.righe.value)
+    }
+
+    @Test
+    fun `dopo un prelievo il form propone il conto dell'ultima spesa, non la carta`() {
+        val movimenti = listOf(
+            uscita(id = 1, centesimi = 100, giorno = giornoDelMese(1), categoria = CASA)
+                .copy(contoId = CONTANTI.id),
+            prelievo(id = 2, centesimi = 5_000)
+        )
+
+        assertEquals(CONTANTI.id, contoDaProporre(null, movimenti, DUE_CONTI))
+    }
+
+    @Test
     fun `il form propone il conto che si sta guardando`() {
         val movimenti = listOf(uscita(id = 9, centesimi = 100, giorno = giornoDelMese(1), categoria = CASA))
 
@@ -1431,3 +1501,13 @@ private val CONTANTI = Conto(
     id = 2, nome = "Contanti", icona = "contanti", coloreArgb = 0, saldoInizialeCentesimi = 5_000, ordine = 1
 )
 private val DUE_CONTI = listOf(contoDiPartenza().copy(saldoInizialeCentesimi = 100_000), CONTANTI)
+
+/** Cinquanta euro dal conto principale ai contanti, all'inizio del mese. */
+private fun prelievo(id: Long, centesimi: Long) = Movimento(
+    id = id,
+    importoCentesimi = centesimi,
+    tipo = Tipo.TRASFERIMENTO,
+    data = millisDi(giornoDelMese(1)),
+    contoId = ID_CONTO_PRINCIPALE,
+    contoDestinazioneId = CONTANTI.id
+)

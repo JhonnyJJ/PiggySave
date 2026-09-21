@@ -148,7 +148,7 @@ class DatiViewModelTest {
                 Conto(id = 2, nome = "Contanti", icona = "altro", coloreArgb = 0, saldoInizialeCentesimi = 3_000)
             ),
             inUso = { id ->
-                movimenti.righe.value.any { it.contoId == id } ||
+                movimenti.righe.value.any { it.contoId == id || it.contoDestinazioneId == id } ||
                     ricorrenze.righe.value.any { it.contoId == id }
             }
         )

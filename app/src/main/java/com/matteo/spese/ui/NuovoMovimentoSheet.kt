@@ -106,11 +106,18 @@ fun NuovoMovimentoSheet(
         categoriaId: Long?,
         nota: String,
         data: Long,
-        contoId: Long
+        contoId: Long,
+        contoDestinazioneId: Long?
     ) -> Unit
 ) {
     val statoSheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scuro = sfondoScuro()
+
+    // Un trasferimento resta un trasferimento: non si trasforma in un addebito
+    // dal selettore del verso, ne' viceversa. Sono due forme diverse (uno ha
+    // due conti e nessuna categoria, l'altro il contrario), e passare dall'una
+    // all'altra lascerebbe per strada meta' dei campi.
+    val trasferimento = tipo == Tipo.TRASFERIMENTO
 
     // Il verso e' modificabile, quindi e' stato e non piu' solo il parametro.
     // La chiave comprende `tipo` perche' aprendo il form su un'operazione
@@ -138,6 +145,15 @@ fun NuovoMovimentoSheet(
     }
     var contoId by rememberSaveable(esistente?.id) {
         mutableStateOf(esistente?.contoId ?: contoIniziale)
+    }
+    // Per un trasferimento nuovo, il primo conto diverso da quello di
+    // partenza: e' sempre una scelta valida, e con due conti soli e' anche
+    // l'unica.
+    var destinazioneId by rememberSaveable(esistente?.id) {
+        mutableStateOf(
+            esistente?.contoDestinazioneId
+                ?: conti.firstOrNull { it.id != (esistente?.contoId ?: contoIniziale) }?.id
+        )
     }
     var calendarioAperto by rememberSaveable { mutableStateOf(false) }
 
@@ -169,7 +185,8 @@ fun NuovoMovimentoSheet(
     // garanzia a una riga lontana, e sarebbe bastato spostare `enabled` per
     // trasformarlo in un crash.
     val importoDaSalvare = centesimi?.takeIf { it > 0 }
-    val puoSalvare = importoDaSalvare != null
+    val puoSalvare = importoDaSalvare != null &&
+        (!trasferimento || (destinazioneId != null && destinazioneId != contoId))
 
     val dataScelta = remember(dataMillis) { dataMillis.giornoLocale() }
 
@@ -188,6 +205,7 @@ fun NuovoMovimentoSheet(
                 stringResource(
                     when {
                         esistente != null -> R.string.modifica_operazione
+                        trasferimento -> R.string.nuovo_trasferimento
                         isUscita -> R.string.nuovo_addebito
                         else -> R.string.nuovo_accredito
                     }
@@ -201,7 +219,18 @@ fun NuovoMovimentoSheet(
             // detto col pulsante Addebito o Accredito, e rifarlo chiedere sarebbe
             // un campo in piu' sulla strada piu' battuta; ma su un'operazione
             // gia' registrata questo e' l'unico posto in cui si puo' correggere.
-            if (esistente != null) {
+            if (trasferimento) {
+                // Una riga che dice cos'e': "trasferimento" da solo non dice
+                // perche' non c'e' una categoria, ne' che il totale non cambia.
+                Text(
+                    stringResource(R.string.trasferimento_spiegazione),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(16.dp))
+            }
+
+            if (esistente != null && !trasferimento) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = isUscita,
@@ -238,7 +267,7 @@ fun NuovoMovimentoSheet(
             // questo lato non c'e' ancora niente da scegliere: un'installazione
             // nuova non ha categorie di entrata, e un'intestazione "Categoria"
             // seguita dal vuoto sembrerebbe un pezzo di schermata rotto.
-            if (categorie.isNotEmpty()) {
+            if (categorie.isNotEmpty() && !trasferimento) {
                 Spacer(Modifier.height(16.dp))
                 Text(
                     stringResource(R.string.campo_categoria),
@@ -272,7 +301,30 @@ fun NuovoMovimentoSheet(
             // categoria, Salva, e il conto proposto e' quasi sempre gia' quello
             // giusto. Sta comunque sopra la nota, perche' e' un dato dei soldi e
             // la nota no.
-            if (conti.size > 1) {
+            if (trasferimento) {
+                // Scegliendo come partenza il conto che era l'arrivo, i due si
+                // scambiano invece di coincidere: e' quasi sempre quello che si
+                // voleva ("no, era al contrario"), e un trasferimento da un
+                // conto a se stesso non esiste.
+                SceltaConto(
+                    conti = conti,
+                    scelto = contoId,
+                    onScelta = { nuovo ->
+                        if (nuovo == destinazioneId) destinazioneId = contoId
+                        contoId = nuovo
+                    },
+                    etichetta = R.string.campo_conto_da
+                )
+                SceltaConto(
+                    conti = conti,
+                    scelto = destinazioneId ?: -1L,
+                    onScelta = { nuovo ->
+                        if (nuovo == contoId) contoId = destinazioneId ?: contoId
+                        destinazioneId = nuovo
+                    },
+                    etichetta = R.string.campo_conto_a
+                )
+            } else if (conti.size > 1) {
                 SceltaConto(conti = conti, scelto = contoId, onScelta = { contoId = it })
             }
 
@@ -299,15 +351,20 @@ fun NuovoMovimentoSheet(
                     importoDaSalvare?.let { valore ->
                         onSalva(
                             valore,
-                            if (isUscita) Tipo.USCITA else Tipo.ENTRATA,
+                            when {
+                                trasferimento -> Tipo.TRASFERIMENTO
+                                isUscita -> Tipo.USCITA
+                                else -> Tipo.ENTRATA
+                            },
                             // Anche per un'entrata, adesso. Resta null quando da
                             // questo lato non c'e' nessuna categoria fra cui
                             // scegliere, che e' il caso di chi non ne ha ancora
                             // create per le entrate.
-                            categoriaScelta,
+                            if (trasferimento) null else categoriaScelta,
                             nota,
                             dataMillis,
-                            contoId
+                            contoId,
+                            if (trasferimento) destinazioneId else null
                         )
                     }
                 },

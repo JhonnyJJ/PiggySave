@@ -33,6 +33,31 @@ class InterscambioTest {
             data = giorno.aMezzanotteLocale(roma)
         )
 
+    // --- trasferimenti ---
+
+    @Test
+    fun `un trasferimento si esporta come trasferimento e non come accredito`() {
+        val prelievo = Movimento(
+            id = 1, importoCentesimi = 5_000, tipo = Tipo.TRASFERIMENTO,
+            data = LocalDate.of(2026, 8, 5).aMezzanotteLocale(roma),
+            contoId = 1, contoDestinazioneId = 2
+        )
+
+        val csv = esportaCsv(listOf(prelievo), emptyList(), roma)
+
+        assertEquals("2026-08-05,trasferimento,,50.00,", csv.lines()[1])
+    }
+
+    @Test
+    fun `un trasferimento letto da un file si scarta invece di diventare un accredito`() {
+        // Senza la colonna dei conti non si sa da dove a dove: dirlo e' meglio
+        // che inventarsi dei soldi arrivati da fuori.
+        val lettura = importaCsv("data,tipo,importo\n2026-08-05,trasferimento,50.00\n")
+
+        assertEquals(emptyList<RigaImportata>(), lettura.righe)
+        assertEquals(1, lettura.scartate.size)
+    }
+
     // --- CSV, il livello basso ---
 
     @Test

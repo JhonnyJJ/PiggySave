@@ -63,7 +63,14 @@ fun esportaCsv(
                     rigaCsv(
                         listOf(
                             m.data.giornoLocale(zona).format(ISO),
-                            if (m.tipo == Tipo.USCITA) "addebito" else "accredito",
+                            // when e non if/else: un trasferimento scritto
+                            // come "accredito" rientrerebbe come soldi
+                            // arrivati da fuori.
+                            when (m.tipo) {
+                                Tipo.USCITA -> "addebito"
+                                Tipo.ENTRATA -> "accredito"
+                                Tipo.TRASFERIMENTO -> "trasferimento"
+                            },
                             m.categoriaId?.let { nomePerId[it] } ?: "",
                             importoPerCsv(m.importoCentesimi),
                             m.nota
@@ -186,6 +193,12 @@ fun importaCsv(testo: String): LetturaCsv {
         val importo = leggiImporto(campo(iImporto))
 
         when {
+            // Prima di tutto il resto: senza questo ramo un trasferimento
+            // cadrebbe nel "segno dell'importo" qui sotto, e rientrerebbe come
+            // un accredito, cioe' soldi arrivati da fuori. Scartarlo e dirlo e'
+            // meglio che inventarsi dove sono finiti.
+            campo(iTipo).lowercase().let { it.startsWith("trasferimento") || it.startsWith("transfer") } ->
+                scartate.add("riga $numero: trasferimento fra conti, non ancora importabile")
             giorno == null -> scartate.add("riga $numero: data illeggibile")
             importo == null -> scartate.add("riga $numero: importo illeggibile")
             importo.first == 0L -> scartate.add("riga $numero: importo a zero")

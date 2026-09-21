@@ -71,8 +71,7 @@ fun DettaglioMovimentoSheet(
     val movimento = voce.movimento
     val entrata = movimento.tipo == Tipo.ENTRATA
     val scuro = sfondoScuro()
-    val colore = voce.categoria?.coloreSu(scuro)
-        ?: MaterialTheme.colorScheme.onSurfaceVariant
+    val colore = coloreIconaDi(voce)
 
     val giorno = Instant.ofEpochMilli(movimento.data)
         .atZone(ZoneId.systemDefault())
@@ -94,7 +93,7 @@ fun DettaglioMovimentoSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        if (entrata) Icons.Default.Add else iconaDi(voce.categoria?.icona ?: ""),
+                        iconaDi(voce),
                         contentDescription = null,
                         tint = colore,
                         modifier = Modifier.size(26.dp)
@@ -103,11 +102,7 @@ fun DettaglioMovimentoSheet(
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        voce.categoria?.nome
-                            ?: stringResource(
-                                if (entrata) R.string.azione_accredito
-                                else R.string.senza_categoria
-                            ),
+                        titoloDi(voce),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -121,18 +116,10 @@ fun DettaglioMovimentoSheet(
                     )
                 }
                 Text(
-                    stringResource(
-                        if (entrata) R.string.importo_accredito
-                        else R.string.importo_addebito,
-                        movimento.importoCentesimi.formattaEuro()
-                    ),
+                    importoDi(voce),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    color = if (entrata) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
+                    color = coloreImportoDi(voce)
                 )
             }
 
@@ -145,7 +132,7 @@ fun DettaglioMovimentoSheet(
             }
 
             val conto = voce.conto
-            if (mostraConto && conto != null) {
+            if (mostraConto && conto != null && movimento.tipo != Tipo.TRASFERIMENTO) {
                 Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(

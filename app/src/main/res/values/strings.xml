@@ -134,6 +134,15 @@
     <string name="importo_non_valido">Importo non valido</string>
     <string name="campo_categoria">Categoria</string>
     <string name="campo_conto">Conto</string>
+    <!-- I due conti di un trasferimento: da dove partono i soldi e dove arrivano. -->
+    <string name="campo_conto_da">Da</string>
+    <string name="campo_conto_a">A</string>
+    <!-- Il titolo di un trasferimento nelle liste. %1$s = da, %2$s = a. -->
+    <string name="trasferimento_da_a">%1$s → %2$s</string>
+    <string name="gruppo_trasferimenti">Trasferimenti</string>
+    <string name="azione_trasferimento">Trasferimento fra conti</string>
+    <string name="nuovo_trasferimento">Nuovo trasferimento</string>
+    <string name="trasferimento_spiegazione">Soldi che passano da un conto all\'altro, come un prelievo al bancomat. Non sono né un\'entrata né una spesa: cambiano i saldi dei due conti, non il totale.</string>
     <!-- Nel dettaglio di un'operazione. %1$s = nome del conto. -->
     <string name="dettaglio_dal_conto">Dal conto %1$s</string>
     <string name="dettaglio_sul_conto">Sul conto %1$s</string>

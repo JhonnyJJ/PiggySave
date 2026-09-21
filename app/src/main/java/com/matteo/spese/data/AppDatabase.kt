@@ -331,9 +331,34 @@ val MIGRAZIONE_5_6 = object : Migration(5, 6) {
     }
 }
 
+/**
+ * Versione 6 -> 7: i trasferimenti fra conti.
+ *
+ * Una colonna nuova, nullable e con foreign key: e' il caso in cui ALTER TABLE
+ * ADD COLUMN basta davvero, per la stessa ragione della MIGRAZIONE_5_6 (niente
+ * ricostruzione, niente sqlite_sequence da ripristinare). Il DEFAULT e' NULL,
+ * cioe' "non e' un trasferimento", che e' esattamente cio' che erano tutte le
+ * operazioni gia' registrate.
+ *
+ * Il nuovo valore TRASFERIMENTO di Tipo non chiede niente al database: la
+ * colonna `tipo` e' testo, e ci sta qualunque nome.
+ */
+val MIGRAZIONE_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE `movimenti` ADD COLUMN `contoDestinazioneId` INTEGER " +
+                "REFERENCES `conti`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_movimenti_contoDestinazioneId` " +
+                "ON `movimenti` (`contoDestinazioneId`)"
+        )
+    }
+}
+
 @Database(
     entities = [Movimento::class, Categoria::class, Ricorrenza::class, Conto::class],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 @TypeConverters(Convertitori::class)
@@ -359,7 +384,7 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                     .addMigrations(
                         MIGRAZIONE_1_2, MIGRAZIONE_2_3, MIGRAZIONE_3_4, MIGRAZIONE_4_5,
-                        MIGRAZIONE_5_6
+                        MIGRAZIONE_5_6, MIGRAZIONE_6_7
                     )
                     // Su un'installazione nuova la migrazione non gira mai:
                     // Room crea le tabelle vuote e basta. Senza questo callback

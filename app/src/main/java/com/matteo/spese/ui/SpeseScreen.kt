@@ -1,5 +1,7 @@
 package com.matteo.spese.ui
 
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -432,7 +434,13 @@ fun SpeseScreen(
 
             PulsantiMovimento(
                 onEntrata = { formTipo = Tipo.ENTRATA },
-                onUscita = { formTipo = Tipo.USCITA }
+                onUscita = { formTipo = Tipo.USCITA },
+                // Con un conto solo non c'e' dove spostare i soldi.
+                onTrasferimento = if (stato.piuConti) {
+                    { formTipo = Tipo.TRASFERIMENTO }
+                } else {
+                    null
+                }
             )
             Spacer(Modifier.height(16.dp))
         }
@@ -449,8 +457,8 @@ fun SpeseScreen(
             conti = stato.contiAttivi,
             contoIniziale = stato.contoProposto,
             onChiudi = chiudiForm,
-            onSalva = { centesimi, tipoScelto, categoriaId, nota, data, contoId ->
-                vm.registra(centesimi, tipoScelto, categoriaId, nota, data, contoId)
+            onSalva = { centesimi, tipoScelto, categoriaId, nota, data, contoId, destinazione ->
+                vm.registra(centesimi, tipoScelto, categoriaId, nota, data, contoId, destinazione)
                 chiudiForm()
             }
         )
@@ -494,12 +502,15 @@ fun SpeseScreen(
             esistente = voce.movimento,
             // remember: contiPerIlForm costruisce una lista, e il corpo di un
             // composable rigira a ogni ricomposizione (regola 3).
-            conti = remember(stato.contiAttivi, voce.conto) {
-                contiPerIlForm(stato.contiAttivi, voce.conto)
+            conti = remember(stato.contiAttivi, voce.conto, voce.contoDestinazione) {
+                contiPerIlForm(stato.contiAttivi, voce.conto, voce.contoDestinazione)
             },
             onChiudi = { idInModifica = null },
-            onSalva = { centesimi, tipoScelto, categoriaId, nota, data, contoId ->
-                vm.modifica(voce.movimento, centesimi, tipoScelto, categoriaId, nota, data, contoId)
+            onSalva = { centesimi, tipoScelto, categoriaId, nota, data, contoId, destinazione ->
+                vm.modifica(
+                    voce.movimento, centesimi, tipoScelto, categoriaId, nota, data, contoId,
+                    destinazione
+                )
                 idInModifica = null
             }
         )
@@ -1082,8 +1093,15 @@ private fun PannelloNumeri(
  * Sono l'azione principale dell'app, per questo stanno dove il pollice arriva.
  */
 @Composable
-private fun PulsantiMovimento(onEntrata: () -> Unit, onUscita: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun PulsantiMovimento(
+    onEntrata: () -> Unit,
+    onUscita: () -> Unit,
+    onTrasferimento: (() -> Unit)?
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         ExtendedFloatingActionButton(
             onClick = onUscita,
             icon = { Icon(Icons.Default.Remove, contentDescription = null) },
@@ -1096,6 +1114,21 @@ private fun PulsantiMovimento(onEntrata: () -> Unit, onUscita: () -> Unit) {
             icon = { Icon(Icons.Default.Add, contentDescription = null) },
             text = { Text(stringResource(R.string.azione_accredito)) }
         )
+        // Piccolo e con la sola icona, accanto agli altri due e non al loro
+        // posto: si usa molto meno di addebito e accredito, e tre pulsanti
+        // larghi uguali non ci starebbero su uno schermo da 360dp.
+        if (onTrasferimento != null) {
+            SmallFloatingActionButton(
+                onClick = onTrasferimento,
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            ) {
+                Icon(
+                    Icons.Default.SwapHoriz,
+                    contentDescription = stringResource(R.string.azione_trasferimento)
+                )
+            }
+        }
     }
 }
 
@@ -1311,14 +1344,19 @@ private fun SchedaGruppo(
 ) {
     val entrata = gruppo.tipo == Tipo.ENTRATA
 
-    // Gli accrediti e le uscite orfane non hanno un colore dell'utente: si
-    // prendono quelli del tema, gli stessi che usa la riga dello storico.
+    // Gli accrediti, i trasferimenti e le uscite orfane non hanno un colore
+    // dell'utente: si prendono quelli del tema, gli stessi che usa la riga
+    // dello storico.
     val colore = gruppo.categoria?.coloreSu(sfondoScuro())
         ?: if (entrata) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.onSurfaceVariant
 
     val nome = gruppo.categoria?.nome ?: stringResource(
-        if (entrata) R.string.gruppo_accrediti else R.string.senza_categoria
+        when (gruppo.tipo) {
+            Tipo.ENTRATA -> R.string.gruppo_accrediti
+            Tipo.USCITA -> R.string.senza_categoria
+            Tipo.TRASFERIMENTO -> R.string.gruppo_trasferimenti
+        }
     )
 
     // La freccia gira invece di essere sostituita da un'altra: e' lo stesso
@@ -1360,8 +1398,11 @@ private fun SchedaGruppo(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        if (entrata) Icons.Default.Add
-                        else iconaDi(gruppo.categoria?.icona ?: ""),
+                        when (gruppo.tipo) {
+                            Tipo.ENTRATA -> Icons.Default.Add
+                            Tipo.TRASFERIMENTO -> Icons.Default.SwapHoriz
+                            Tipo.USCITA -> iconaDi(gruppo.categoria?.icona ?: "")
+                        },
                         contentDescription = null,
                         tint = colore,
                         modifier = Modifier.size(20.dp)
@@ -1388,10 +1429,17 @@ private fun SchedaGruppo(
                     )
                 }
                 Text(
-                    stringResource(
-                        if (entrata) R.string.importo_accredito else R.string.importo_addebito,
-                        gruppo.totaleCentesimi.formattaEuro()
-                    ),
+                    // Un trasferimento senza segno: quanti soldi hanno cambiato
+                    // tasca, non quanti ne sono entrati o usciti.
+                    when (gruppo.tipo) {
+                        Tipo.ENTRATA -> stringResource(
+                            R.string.importo_accredito, gruppo.totaleCentesimi.formattaEuro()
+                        )
+                        Tipo.USCITA -> stringResource(
+                            R.string.importo_addebito, gruppo.totaleCentesimi.formattaEuro()
+                        )
+                        Tipo.TRASFERIMENTO -> gruppo.totaleCentesimi.formattaEuro()
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = if (entrata) {
@@ -1498,10 +1546,18 @@ private fun RigaOperazioneBreve(
         //
         // Con un solo elemento elastico l'avanzo e' tutto suo, e la data si
         // appoggia sempre al margine destro.
-        if (voce.movimento.nota.isNotBlank()) {
+        // Su un trasferimento senza nota, al suo posto il da-dove-a-dove: nel
+        // gruppo "Trasferimenti" e' l'unica cosa che distingue un prelievo da
+        // una ricarica.
+        val descrizione = if (voce.movimento.tipo == Tipo.TRASFERIMENTO && voce.movimento.nota.isBlank()) {
+            titoloDi(voce)
+        } else {
+            voce.movimento.nota
+        }
+        if (descrizione.isNotBlank()) {
             Spacer(Modifier.width(10.dp))
             Text(
-                voce.movimento.nota,
+                descrizione,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 // Una nota lunga deve cedere lei: la data che sta dopo e' corta
@@ -1614,9 +1670,7 @@ private fun RigaMovimento(
         }
     }
 
-    val entrata = voce.movimento.tipo == Tipo.ENTRATA
-    val colore = voce.categoria?.coloreSu(sfondoScuro())
-        ?: MaterialTheme.colorScheme.onSurfaceVariant
+    val colore = coloreIconaDi(voce)
 
     // I due sfondi dicono cosa succede lasciando andare, e vanno letti mentre il
     // dito e' ancora sullo schermo: per questo dipendono dalla direzione in
@@ -1679,7 +1733,7 @@ private fun RigaMovimento(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        if (entrata) Icons.Default.Add else iconaDi(voce.categoria?.icona ?: ""),
+                        iconaDi(voce),
                         contentDescription = null,
                         tint = colore,
                         modifier = Modifier.size(20.dp)
@@ -1688,11 +1742,7 @@ private fun RigaMovimento(
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        voce.categoria?.nome
-                            ?: stringResource(
-                                if (entrata) R.string.azione_accredito
-                                else R.string.senza_categoria
-                            ),
+                        titoloDi(voce),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium
                     )
@@ -1705,17 +1755,10 @@ private fun RigaMovimento(
                     }
                 }
                 Text(
-                    stringResource(
-                        if (entrata) R.string.importo_accredito else R.string.importo_addebito,
-                        voce.movimento.importoCentesimi.formattaEuro()
-                    ),
+                    importoDi(voce),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (entrata) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
+                    color = coloreImportoDi(voce)
                 )
             }
         }

@@ -7,7 +7,21 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Verso di un movimento: soldi che entrano nel conto o che ne escono.
+ * Che cosa e' successo a dei soldi: sono entrati, sono usciti, o hanno
+ * cambiato tasca.
+ *
+ * TRASFERIMENTO e' un prelievo al bancomat, una ricarica della prepagata: gli
+ * stessi soldi che passano da un conto all'altro. Non e' ne' un'entrata ne'
+ * un'uscita, e non entra in nessun totale del periodo ne' nell'anello: il
+ * saldo di tutti i conti insieme non cambia. Registrarlo come un'uscita piu'
+ * un'entrata gonfierebbe le spese del mese, e cancellandone meta' il saldo non
+ * tornerebbe piu'.
+ *
+ * ATTENZIONE, chi aggiunge un valore qui: molto codice scriveva
+ * `if (tipo == ENTRATA) ... else ...`, e un valore nuovo finisce in silenzio
+ * nel ramo "else", cioe' fra le uscite. I punti che contano sono stati
+ * riscritti come `when` esaustivi, perche' sia il compilatore a trovare quelli
+ * dimenticati.
  *
  * I nomi finiscono scritti tali e quali nel database (vedi Convertitori in
  * AppDatabase.kt): rinominarli significa che i dati gia' salvati non li
@@ -15,7 +29,8 @@ import androidx.room.PrimaryKey
  */
 enum class Tipo {
     ENTRATA,
-    USCITA
+    USCITA,
+    TRASFERIMENTO
 }
 
 /**
@@ -54,11 +69,19 @@ enum class Tipo {
             // soldi che non stanno in nessun conto, CASCADE li farebbe sparire
             // dal saldo totale. Un conto che non si usa piu' si archivia.
             onDelete = ForeignKey.RESTRICT
+        ),
+        ForeignKey(
+            entity = Conto::class,
+            parentColumns = ["id"],
+            childColumns = ["contoDestinazioneId"],
+            // Stessa ragione di contoId: un conto in cui sono arrivati dei
+            // soldi da un trasferimento ha una storia, e non si elimina.
+            onDelete = ForeignKey.RESTRICT
         )
     ],
     // Senza indice, ogni lettura dei movimenti di una categoria scorrerebbe
     // tutta la tabella. Room lo pretende comunque quando c'e' una foreign key.
-    indices = [Index("categoriaId"), Index("contoId")]
+    indices = [Index("categoriaId"), Index("contoId"), Index("contoDestinazioneId")]
 )
 data class Movimento(
     @PrimaryKey(autoGenerate = true)
@@ -102,7 +125,19 @@ data class Movimento(
      * da qualcos'altro che ha gia' un conto (una ricorrenza) lo deve passare.
      */
     @ColumnInfo(defaultValue = "1")
-    val contoId: Long = ID_CONTO_PRINCIPALE
+    val contoId: Long = ID_CONTO_PRINCIPALE,
+
+    /**
+     * Solo per un TRASFERIMENTO: il conto in cui arrivano i soldi. `contoId` e'
+     * quello da cui partono. Null per tutto il resto.
+     *
+     * Una riga sola con due conti, e non due righe (un'uscita da una parte e
+     * un'entrata dall'altra) legate fra loro: con due righe si potrebbe
+     * cancellarne o modificarne una sola, e i soldi comparirebbero o
+     * sparirebbero dal totale. Con una riga, il trasferimento esiste intero o
+     * non esiste: l'invariante sta nella forma dei dati.
+     */
+    val contoDestinazioneId: Long? = null
 )
 
 /**
@@ -113,5 +148,50 @@ data class Movimento(
  * principale sia quella dei conti, e un saldo che si calcola in due modi
  * diversi prima o poi dice due cifre diverse.
  */
-fun Movimento.conSegno(): Long =
-    if (tipo == Tipo.ENTRATA) importoCentesimi else -importoCentesimi
+fun Movimento.conSegno(): Long = when (tipo) {
+    Tipo.ENTRATA -> importoCentesimi
+    Tipo.USCITA -> -importoCentesimi
+    // Guardando tutti i conti insieme, un trasferimento non sposta niente:
+    // esce da una tasca ed entra nell'altra.
+    Tipo.TRASFERIMENTO -> 0L
+}
+
+/**
+ * Di quanto questa operazione cambia il saldo di un conto preciso.
+ *
+ * E' conSegno visto da un conto solo. Per entrate e uscite e' lo stesso numero
+ * se l'operazione e' di quel conto, zero se e' di un altro; per un
+ * trasferimento e' meno dal conto da cui parte, piu' su quello in cui arriva.
+ */
+fun Movimento.effettoSu(conto: Long): Long = when (tipo) {
+    Tipo.ENTRATA -> if (contoId == conto) importoCentesimi else 0L
+    Tipo.USCITA -> if (contoId == conto) -importoCentesimi else 0L
+    Tipo.TRASFERIMENTO -> when (conto) {
+        contoId -> -importoCentesimi
+        contoDestinazioneId -> importoCentesimi
+        else -> 0L
+    }
+}
+
+/**
+ * Se questa operazione riguarda un conto: ne e' uscita, ci e' entrata, o ci
+ * e' passata. Un trasferimento riguarda due conti, ed e' il motivo per cui
+ * filtrare per `contoId` e basta perderebbe i soldi arrivati.
+ */
+fun Movimento.tocca(conto: Long): Boolean = contoId == conto || contoDestinazioneId == conto
+
+/**
+ * L'operazione rimessa in una forma coerente, o null se non puo' esserlo.
+ *
+ * Un trasferimento ha due conti diversi e nessuna categoria; un'entrata o
+ * un'uscita ha un conto solo. Il form lo garantisce gia', ma e' un invariante
+ * dei dati e va tenuto dove si scrive, non dove si disegna: un trasferimento
+ * da un conto a se stesso sparirebbe da ogni saldo (meno e piu' sullo stesso
+ * conto), e uno senza destinazione toglierebbe soldi senza darli a nessuno.
+ */
+fun Movimento.coerente(): Movimento? = when (tipo) {
+    Tipo.TRASFERIMENTO ->
+        if (contoDestinazioneId == null || contoDestinazioneId == contoId) null
+        else copy(categoriaId = null)
+    Tipo.ENTRATA, Tipo.USCITA -> copy(contoDestinazioneId = null)
+}

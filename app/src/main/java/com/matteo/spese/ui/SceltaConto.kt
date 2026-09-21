@@ -30,12 +30,14 @@ import com.matteo.spese.data.Conto
 fun SceltaConto(
     conti: List<Conto>,
     scelto: Long,
-    onScelta: (Long) -> Unit
+    onScelta: (Long) -> Unit,
+    /** "Conto" di solito; "Da" e "A" nei trasferimenti, che ne hanno due. */
+    etichetta: Int = R.string.campo_conto
 ) {
     val scuro = sfondoScuro()
 
     Spacer(Modifier.height(16.dp))
-    Text(stringResource(R.string.campo_conto), style = MaterialTheme.typography.labelLarge)
+    Text(stringResource(etichetta), style = MaterialTheme.typography.labelLarge)
     Spacer(Modifier.height(8.dp))
 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -70,5 +72,8 @@ fun SceltaConto(
  * salvando per correggere la nota l'operazione cambierebbe conto senza che
  * nessuno l'abbia chiesto.
  */
-internal fun contiPerIlForm(attivi: List<Conto>, attuale: Conto?): List<Conto> =
-    if (attuale == null || attivi.any { it.id == attuale.id }) attivi else attivi + attuale
+internal fun contiPerIlForm(attivi: List<Conto>, vararg attuali: Conto?): List<Conto> =
+    // vararg perche' un trasferimento ne ha due, e tutti e due possono essere
+    // stati archiviati dopo.
+    attivi + attuali.filterNotNull().filter { attuale -> attivi.none { it.id == attuale.id } }
+        .distinctBy { it.id }
