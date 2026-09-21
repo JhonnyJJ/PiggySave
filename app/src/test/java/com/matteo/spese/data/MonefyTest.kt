@@ -26,6 +26,71 @@ class MonefyTest {
 
     private val roma = ZoneId.of("Europe/Rome")
 
+    // --- conti e trasferimenti ---
+
+    @Test
+    fun `ogni operazione va nel conto di Monefy con lo stesso nome`() {
+        val conti = listOf(ContoMonefy("c1", "Contanti", 0), ContoMonefy("c2", "Bancomat", 0))
+        val lettura = righeDaMonefy(
+            listOf(CategoriaMonefy("k", "Cibo", "Expense")),
+            listOf(
+                TransazioneMonefy("k", 1_200, 0, "", cancellata = false, contoId = "c1"),
+                TransazioneMonefy("k", 5_000, 0, "", cancellata = false, contoId = "c2"),
+                // Un conto che non c'e': l'operazione non si perde, va nel
+                // principale (nome vuoto).
+                TransazioneMonefy("k", 3_000, 0, "", cancellata = false, contoId = "sparito")
+            ),
+            roma,
+            conti
+        )
+
+        assertEquals(listOf("Contanti", "Bancomat", ""), lettura.righe.map { it.conto })
+    }
+
+    @Test
+    fun `un trasferimento di Monefy arriva come trasferimento`() {
+        val conti = listOf(ContoMonefy("c1", "Contanti", 0), ContoMonefy("c2", "Bancomat", 0))
+        val lettura = righeDaMonefy(
+            emptyList(), emptyList(), roma, conti,
+            listOf(
+                TrasferimentoMonefy("c2", "c1", 50_000, 0, "prelievo", cancellato = false),
+                // Cancellato: Monefy lo tiene per sincronizzarsi, per noi non c'e'.
+                TrasferimentoMonefy("c2", "c1", 10_000, 0, "", cancellato = true),
+                // Un capo sconosciuto: non si ripiega sul principale, si scarta.
+                TrasferimentoMonefy("c2", "sparito", 10_000, 0, "", cancellato = false)
+            )
+        )
+
+        val prelievo = lettura.righe.single()
+        assertEquals(Tipo.TRASFERIMENTO, prelievo.tipo)
+        assertEquals("Bancomat", prelievo.conto)
+        assertEquals("Contanti", prelievo.contoDestinazione)
+        // Millesimi anche qui: 50.000 sono 50 euro, non 500.
+        assertEquals(5_000L, prelievo.importoCentesimi)
+        assertEquals(1, lettura.scartate.size)
+    }
+
+    @Test
+    fun `un conto cancellato arriva archiviato e senza saldo, uno in altra valuta non arriva`() {
+        val dichiarati = contiDaMonefy(
+            listOf(
+                ContoMonefy("c1", "Contanti", 200_000),
+                ContoMonefy("c3", "Giappone", 50_000, cancellato = true),
+                ContoMonefy("c4", "Yen", 90_000, valutaDiversa = true)
+            )
+        )
+
+        assertEquals(
+            listOf(
+                ContoDichiarato("Contanti", 20_000, archiviato = false),
+                // Le sue operazioni possono essere ancora vive, e devono stare
+                // in un conto con il loro nome; il saldo di un viaggio finito no.
+                ContoDichiarato("Giappone", 0, archiviato = true)
+            ),
+            dichiarati
+        )
+    }
+
     // --- decifratura ---
 
     @Test

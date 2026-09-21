@@ -23,6 +23,9 @@ class InterscambioTest {
     private val svago =
         Categoria(id = 2, nome = "Svago", icona = "bicchiere", coloreArgb = 0, ordine = 1)
 
+    private val principale = contoDiPartenza()
+    private val contanti = Conto(id = 2, nome = "Contanti", icona = "contanti", coloreArgb = 0)
+
     private fun uscita(id: Long, centesimi: Long, giorno: LocalDate, nota: String = "") =
         Movimento(
             id = id,
@@ -43,19 +46,47 @@ class InterscambioTest {
             contoId = 1, contoDestinazioneId = 2
         )
 
-        val csv = esportaCsv(listOf(prelievo), emptyList(), roma)
+        val csv = esportaCsv(listOf(prelievo), emptyList(), listOf(principale, contanti), roma)
 
-        assertEquals("2026-08-05,trasferimento,,50.00,", csv.lines()[1])
+        assertEquals("2026-08-05,trasferimento,,50.00,,Conto principale,Contanti", csv.lines()[1])
     }
 
     @Test
-    fun `un trasferimento letto da un file si scarta invece di diventare un accredito`() {
-        // Senza la colonna dei conti non si sa da dove a dove: dirlo e' meglio
-        // che inventarsi dei soldi arrivati da fuori.
+    fun `un trasferimento fa andata e ritorno con i suoi due conti`() {
+        val prelievo = Movimento(
+            id = 1, importoCentesimi = 5_000, tipo = Tipo.TRASFERIMENTO,
+            data = LocalDate.of(2026, 8, 5).aMezzanotteLocale(roma),
+            contoId = 1, contoDestinazioneId = 2, nota = "bancomat"
+        )
+
+        val riga = importaCsv(esportaCsv(listOf(prelievo), emptyList(), listOf(principale, contanti), roma))
+            .righe.single()
+
+        assertEquals(Tipo.TRASFERIMENTO, riga.tipo)
+        assertEquals("Conto principale", riga.conto)
+        assertEquals("Contanti", riga.contoDestinazione)
+        assertEquals(5_000L, riga.importoCentesimi)
+    }
+
+    @Test
+    fun `un trasferimento senza i due conti si scarta invece di diventare un accredito`() {
+        // Senza i conti non si sa da dove a dove: dirlo e' meglio che
+        // inventarsi dei soldi arrivati da fuori.
         val lettura = importaCsv("data,tipo,importo\n2026-08-05,trasferimento,50.00\n")
 
         assertEquals(emptyList<RigaImportata>(), lettura.righe)
         assertEquals(1, lettura.scartate.size)
+    }
+
+    @Test
+    fun `un'uscita si porta dietro il suo conto`() {
+        val spesa = uscita(1, 1_250, LocalDate.of(2026, 8, 5)).copy(contoId = 2)
+
+        val riga = importaCsv(esportaCsv(listOf(spesa), listOf(casa), listOf(principale, contanti), roma))
+            .righe.single()
+
+        assertEquals("Contanti", riga.conto)
+        assertEquals("", riga.contoDestinazione)
     }
 
     // --- CSV, il livello basso ---
@@ -142,7 +173,7 @@ class InterscambioTest {
             )
         )
 
-        val csv = esportaCsv(movimenti, listOf(casa, svago), roma)
+        val csv = esportaCsv(movimenti, listOf(casa, svago), listOf(principale), roma)
         val riletto = importaCsv(csv)
 
         assertTrue(riletto.scartate.isEmpty())
@@ -163,7 +194,7 @@ class InterscambioTest {
 
     @Test
     fun `la data esportata e' in ISO e non nel formato italiano`() {
-        val csv = esportaCsv(listOf(uscita(1, 100, LocalDate.of(2026, 8, 5))), listOf(casa), roma)
+        val csv = esportaCsv(listOf(uscita(1, 100, LocalDate.of(2026, 8, 5))), listOf(casa), emptyList(), roma)
         // "2026-08-05" non si puo' fraintendere; "05/08/2026" letto da un'app
         // americana diventa il 5 di agosto oppure l'8 di maggio, a caso.
         assertTrue(csv.contains("2026-08-05"))

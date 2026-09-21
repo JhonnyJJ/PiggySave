@@ -303,4 +303,4 @@ private fun Spiegazione(testo: String) {
  * gia' del conto principale: il secondo conto che si crea e' quasi sempre
  * quello dei contanti o di una carta.
  */
-private const val ICONA_CONTO_NUOVO = "portafoglio"
+internal const val ICONA_CONTO_NUOVO = "portafoglio"

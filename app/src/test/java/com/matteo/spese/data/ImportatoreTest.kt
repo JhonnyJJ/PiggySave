@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
@@ -36,7 +37,9 @@ class ImportatoreTest {
     private suspend fun importa(
         testo: String,
         movimenti: MovimentiFinti,
-        categorie: CategorieFinte
+        categorie: CategorieFinte,
+        conti: ContiFinti = ContiFinti(),
+        dichiarati: List<ContoDichiarato> = emptyList()
     ) = importaOperazioni(
         lettura = importaCsv(testo),
         movimentoDao = movimenti,
@@ -46,8 +49,122 @@ class ImportatoreTest {
         tavolozza = tavolozza,
         iconaPerNuove = "altro",
         inTransazione = { blocco -> blocco() },
+        contoDao = conti,
+        contiEsistenti = conti.righe.value,
+        contiDichiarati = dichiarati,
+        iconaPerConti = "portafoglio",
         zona = roma
     )
+
+    // --- i conti ---
+
+    @Test
+    fun `un file senza conti mette tutto nel conto principale`() = runTest {
+        // E' ogni CSV esportato prima che i conti esistessero.
+        val movimenti = MovimentiFinti()
+        val conti = ContiFinti()
+
+        val esito = importa(csv, movimenti, CategorieFinte(listOf(casa)), conti)
+
+        assertEquals(setOf(ID_CONTO_PRINCIPALE), movimenti.righe.value.map { it.contoId }.toSet())
+        assertEquals(emptyList<String>(), esito.contiCreati)
+        assertEquals(listOf(contoDiPartenza()), conti.righe.value)
+    }
+
+    @Test
+    fun `un conto nominato nel file si ritrova per nome o nasce`() = runTest {
+        val movimenti = MovimentiFinti()
+        val contanti = Conto(id = 2, nome = "Contanti", icona = "contanti", coloreArgb = 0)
+        val conti = ContiFinti(listOf(contoDiPartenza(), contanti))
+        val testo = """
+            data,tipo,importo,conto
+            2026-08-05,addebito,1.20,contanti
+            2026-08-06,addebito,30.00,Carta
+        """.trimIndent()
+
+        val esito = importa(testo, movimenti, CategorieFinte(listOf(casa)), conti)
+
+        // "contanti" in minuscolo e' lo stesso conto, come per le categorie.
+        assertEquals(listOf("Carta"), esito.contiCreati)
+        val carta = conti.righe.value.single { it.nome == "Carta" }
+        assertEquals(listOf(contanti.id, carta.id), movimenti.righe.value.map { it.contoId })
+    }
+
+    @Test
+    fun `il saldo dichiarato va solo sui conti che nascono`() = runTest {
+        // Il caso vero: un backup di Monefy importato quando i conti non
+        // esistevano, con i saldi sommati nel principale. Reimportandolo,
+        // riscrivere il saldo di Contanti lo conterebbe due volte.
+        val contanti = Conto(id = 2, nome = "Contanti", icona = "contanti", coloreArgb = 0, saldoInizialeCentesimi = 700)
+        val conti = ContiFinti(listOf(contoDiPartenza(), contanti))
+        val testo = "data,tipo,importo,conto\n2026-08-05,addebito,1.20,Contanti\n2026-08-06,addebito,5.00,Bancomat\n"
+
+        importa(
+            testo, MovimentiFinti(), CategorieFinte(listOf(casa)), conti,
+            dichiarati = listOf(
+                ContoDichiarato("Contanti", saldoInizialeCentesimi = 20_000),
+                ContoDichiarato("Bancomat", saldoInizialeCentesimi = 1_570_000, archiviato = true)
+            )
+        )
+
+        assertEquals(700L, conti.righe.value.single { it.nome == "Contanti" }.saldoInizialeCentesimi)
+        val bancomat = conti.righe.value.single { it.nome == "Bancomat" }
+        assertEquals(1_570_000L, bancomat.saldoInizialeCentesimi)
+        assertTrue(bancomat.archiviato)
+    }
+
+    @Test
+    fun `un conto nominato solo da righe gia' presenti non nasce`() = runTest {
+        // Tutte saltate come doppioni: se il conto nascesse lo stesso,
+        // comparirebbe vuoto e con il suo saldo dichiarato, cioe' soldi
+        // contati una seconda volta.
+        val movimenti = MovimentiFinti()
+        val categorie = CategorieFinte(listOf(casa))
+        val conti = ContiFinti()
+        importa(csv, movimenti, categorie, conti)
+        val conConto = csv.lines().mapIndexed { i, riga -> if (i == 0) "$riga,conto" else "$riga,Contanti" }
+            .joinToString("\n")
+
+        val esito = importa(
+            conConto, movimenti, categorie, conti,
+            dichiarati = listOf(ContoDichiarato("Contanti", saldoInizialeCentesimi = 20_000))
+        )
+
+        assertEquals(0, esito.aggiunte)
+        assertEquals(emptyList<String>(), esito.contiCreati)
+        assertEquals(listOf(contoDiPartenza()), conti.righe.value)
+    }
+
+    @Test
+    fun `un trasferimento entra con i suoi due conti e senza categoria`() = runTest {
+        val movimenti = MovimentiFinti()
+        val conti = ContiFinti()
+        val testo = "data,tipo,categoria,importo,conto,conto_arrivo\n" +
+            "2026-08-05,trasferimento,Casa,50.00,Conto principale,Contanti\n"
+
+        val esito = importa(testo, movimenti, CategorieFinte(listOf(casa)), conti)
+
+        val prelievo = movimenti.righe.value.single()
+        val contanti = conti.righe.value.single { it.nome == "Contanti" }
+        assertEquals(Tipo.TRASFERIMENTO, prelievo.tipo)
+        assertEquals(ID_CONTO_PRINCIPALE, prelievo.contoId)
+        assertEquals(contanti.id, prelievo.contoDestinazioneId)
+        assertNull(prelievo.categoriaId)
+        assertEquals(listOf("Contanti"), esito.contiCreati)
+    }
+
+    @Test
+    fun `un trasferimento verso lo stesso conto si scarta prima di creare qualcosa`() = runTest {
+        val movimenti = MovimentiFinti()
+        val conti = ContiFinti()
+        val testo = "data,tipo,importo,conto,conto_arrivo\n2026-08-05,trasferimento,50.00,Carta,carta\n"
+
+        val esito = importa(testo, movimenti, CategorieFinte(listOf(casa)), conti)
+
+        assertEquals(0, esito.aggiunte)
+        assertEquals(1, esito.scartate.size)
+        assertEquals(listOf(contoDiPartenza()), conti.righe.value)
+    }
 
     @Test
     fun `le righe entrano e le categorie che mancano si creano`() = runTest {

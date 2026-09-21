@@ -11,7 +11,6 @@ import com.matteo.spese.data.CategoriaDao
 import com.matteo.spese.data.ContoDao
 import com.matteo.spese.data.EsitoImportazione
 import com.matteo.spese.data.EsitoMonefy
-import com.matteo.spese.data.ID_CONTO_PRINCIPALE
 import com.matteo.spese.data.InTransazione
 import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.RicorrenzaDao
@@ -65,7 +64,9 @@ class DatiViewModel(
     private val inTransazione: InTransazione,
     private val tavolozza: List<Int>,
     private val iconaPerNuove: String,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** L'icona dei conti nati da un import. Arriva da fuori come iconaPerNuove. */
+    private val iconaPerConti: String = iconaPerNuove
 ) : ViewModel() {
 
     private val _esito = MutableStateFlow<EsitoDati?>(null)
@@ -99,7 +100,7 @@ class DatiViewModel(
     fun salvaCsv(scrivi: suspend (String) -> Unit) = lavora {
         val movimenti = movimentoDao.osservaTutti().first()
         val categorie = categoriaDao.osservaTutte().first()
-        scrivi(esportaCsv(movimenti, categorie))
+        scrivi(esportaCsv(movimenti, categorie, contoDao.osservaTutti().first()))
         EsitoDati.Esportato(movimenti.size)
     }
 
@@ -113,7 +114,10 @@ class DatiViewModel(
             movimentiEsistenti = movimentoDao.osservaTutti().first(),
             tavolozza = tavolozza,
             iconaPerNuove = iconaPerNuove,
-            inTransazione = inTransazione
+            inTransazione = inTransazione,
+            contoDao = contoDao,
+            contiEsistenti = contoDao.osservaTutti().first(),
+            iconaPerConti = iconaPerConti
         )
         EsitoDati.Importato(esito)
     }
@@ -131,9 +135,9 @@ class DatiViewModel(
      * `conSaldoIniziale`: e' una domanda che la schermata fa prima, perche'
      * cambia un numero che l'utente potrebbe aver gia' impostato a mano.
      *
-     * Finisce tutto sul conto principale, sommando i conti di Monefy: per ora
-     * l'import non li tiene separati, e la somma e' esattamente il saldo
-     * iniziale che si otteneva prima che i conti esistessero.
+     * Il saldo di ciascun conto di Monefy va sul conto con quel nome, ma solo
+     * se nasce adesso: vedi ContoDichiarato, e perche' su un conto che c'era
+     * gia' lo conterebbe due volte.
      */
     fun leggiMonefy(apri: suspend () -> EsitoMonefy) = lavora {
         when (val letto = apri()) {
@@ -165,14 +169,18 @@ class DatiViewModel(
                 movimentiEsistenti = movimentoDao.osservaTutti().first(),
                 tavolozza = tavolozza,
                 iconaPerNuove = iconaPerNuove,
-                inTransazione = inTransazione
+                inTransazione = inTransazione,
+                contoDao = contoDao,
+                contiEsistenti = contoDao.osservaTutti().first(),
+                // Senza la spunta i conti nascono lo stesso (le operazioni ci
+                // devono andare), ma partendo da zero.
+                contiDichiarati = if (conSaldoIniziale) {
+                    letto.conti
+                } else {
+                    letto.conti.map { it.copy(saldoInizialeCentesimi = 0) }
+                },
+                iconaPerConti = iconaPerConti
             )
-            // Dopo l'import e non prima: se le operazioni non entrassero,
-            // resterebbe scritto un saldo di partenza per dei dati che non ci
-            // sono, e il saldo direbbe una cifra senza niente sotto.
-            if (conSaldoIniziale) {
-                contoDao.impostaSaldoIniziale(ID_CONTO_PRINCIPALE, letto.saldoInizialeCentesimi)
-            }
             EsitoDati.Importato(esito)
         }
     }
@@ -269,7 +277,8 @@ class DatiViewModel(
                     // le conosce: il layer data non deve importare la UI.
                     tavolozza = TAVOLOZZA,
                     iconaPerNuove = ICONA_PREDEFINITA,
-                    dispatcher = Dispatchers.IO
+                    dispatcher = Dispatchers.IO,
+                    iconaPerConti = ICONA_CONTO_NUOVO
                 )
             }
         }

@@ -18,7 +18,24 @@ data class EsitoImportazione(
      */
     val categorieAllargate: List<String> = emptyList(),
     /** Righe che non si e' riusciti a leggere, col numero e il motivo. */
-    val scartate: List<String> = emptyList()
+    val scartate: List<String> = emptyList(),
+    /** I conti nati da questo import, nominati da righe che non ne trovavano uno. */
+    val contiCreati: List<String> = emptyList()
+)
+
+/**
+ * Quello che un file sa di un conto oltre al suo nome.
+ *
+ * Il CSV non dice niente; un backup di Monefy dice da quanto partiva ogni conto
+ * e se era stato chiuso. Si usa **solo se il conto nasce adesso**: su un conto
+ * che c'era gia' il saldo iniziale e' dell'utente, e riscriverlo con quello di
+ * un file vorrebbe dire contarlo due volte se quel file era gia' stato
+ * importato (quando i conti non esistevano, il saldo finiva sul principale).
+ */
+data class ContoDichiarato(
+    val nome: String,
+    val saldoInizialeCentesimi: Long = 0,
+    val archiviato: Boolean = false
 )
 
 /**
@@ -51,6 +68,12 @@ suspend fun importaOperazioni(
     /** L'icona delle categorie nuove: una chiave che deve esistere in ICONE. */
     iconaPerNuove: String,
     inTransazione: InTransazione,
+    contoDao: ContoDao,
+    contiEsistenti: List<Conto>,
+    /** Vedi ContoDichiarato: vale solo per i conti che questo import crea. */
+    contiDichiarati: List<ContoDichiarato> = emptyList(),
+    /** L'icona dei conti nuovi, come iconaPerNuove per le categorie. */
+    iconaPerConti: String = iconaPerNuove,
     zona: ZoneId = ZoneId.systemDefault()
 ): EsitoImportazione {
     if (lettura.righe.isEmpty()) {
@@ -85,12 +108,67 @@ suspend fun importaOperazioni(
     var prossimoOrdine = (categorieEsistenti.maxOfOrNull { it.ordine } ?: -1) + 1
     var quanteCategorie = categorieEsistenti.size
 
+    // I conti per nome, come le categorie: archiviati compresi, perche' un
+    // file vecchio puo' parlare di un conto chiuso dopo, e le sue operazioni
+    // appartengono a quello e non a un doppione con lo stesso nome.
+    val contoPerNome = contiEsistenti
+        .associateBy { it.nome.trim().lowercase() }
+        .toMutableMap()
+    val dichiaratoPerNome = contiDichiarati.associateBy { it.nome.trim().lowercase() }
+    val contiCreati = mutableListOf<String>()
+    var prossimoOrdineConto = (contiEsistenti.maxOfOrNull { it.ordine } ?: -1) + 1
+    val coloriUsati = contiEsistenti.mapTo(mutableSetOf()) { it.coloreArgb }
+    val scartateQui = mutableListOf<String>()
+
+    /**
+     * L'id del conto con quel nome, creandolo se non c'e'.
+     *
+     * Si crea qui, al momento in cui una riga lo chiede, e non prima per tutti
+     * i conti del file: un conto nominato solo da righe gia' presenti (e quindi
+     * saltate) non deve nascere, vuoto e magari con un saldo iniziale che
+     * l'archivio conta gia' altrove.
+     */
+    suspend fun contoDi(nome: String): Long {
+        if (nome.isBlank()) return ID_CONTO_PRINCIPALE
+        val chiave = nome.trim().lowercase()
+        contoPerNome[chiave]?.let { return it.id }
+
+        val dichiarato = dichiaratoPerNome[chiave]
+        val colore = tavolozza.firstOrNull { it !in coloriUsati } ?: tavolozza[contiCreati.size % tavolozza.size]
+        val nuovo = Conto(
+            nome = nome.trim(),
+            icona = iconaPerConti,
+            coloreArgb = colore,
+            saldoInizialeCentesimi = dichiarato?.saldoInizialeCentesimi ?: 0L,
+            ordine = prossimoOrdineConto++,
+            archiviato = dichiarato?.archiviato ?: false
+        )
+        val id = contoDao.inserisci(nuovo)
+        contoPerNome[chiave] = nuovo.copy(id = id)
+        coloriUsati.add(colore)
+        contiCreati.add(nuovo.nome)
+        return id
+    }
+
     // Tutto dentro una transazione: se il processo morisse a meta', si
     // resterebbe con mezzo file importato e nessun modo di sapere quale meta'.
     // Rifarlo da capo e' sicuro proprio perche' il confronto salta i doppioni,
     // ma solo se la prima volta non ha lasciato le cose a meta'.
     inTransazione {
-        for (riga in lettura.righe) {
+        for ((indice, riga) in lettura.righe.withIndex()) {
+            // Un trasferimento con un conto solo, o verso lo stesso conto, non
+            // si scrive: toglierebbe soldi senza darli a nessuno, o sposterebbe
+            // niente facendo finta di spostare qualcosa. Si guarda prima di
+            // tutto, cosi' non fa nascere conti ne' categorie per una riga che
+            // poi non entra.
+            if (riga.tipo == Tipo.TRASFERIMENTO &&
+                (riga.conto.isBlank() || riga.contoDestinazione.isBlank() ||
+                    riga.conto.trim().equals(riga.contoDestinazione.trim(), ignoreCase = true))
+            ) {
+                scartateQui.add("operazione ${indice + 1}: trasferimento senza due conti diversi")
+                continue
+            }
+
             val chiave = chiaveDiConfronto(
                 giorno = riga.giorno,
                 tipo = riga.tipo,
@@ -106,7 +184,8 @@ suspend fun importaOperazioni(
             // Anche gli accrediti portano la loro categoria, da quando le
             // categorie hanno un verso. Prima qui c'era un
             // `riga.tipo == Tipo.USCITA &&`, che le buttava via.
-            val categoriaId = if (riga.categoria.isNotBlank()) {
+            // Un trasferimento non ha categoria, qualunque cosa dica il file.
+            val categoriaId = if (riga.categoria.isNotBlank() && riga.tipo != Tipo.TRASFERIMENTO) {
                 val chiaveNome = riga.categoria.trim().lowercase()
                 when (val gia = perNome[chiaveNome]) {
                     null -> {
@@ -117,8 +196,13 @@ suspend fun importaOperazioni(
                             ordine = prossimoOrdine++,
                             // Del verso il file non dice niente: si deduce dalla
                             // riga che ha fatto nascere la categoria.
-                            verso = if (riga.tipo == Tipo.USCITA) Verso.USCITA
-                            else Verso.ENTRATA
+                            verso = when (riga.tipo) {
+                                Tipo.USCITA -> Verso.USCITA
+                                Tipo.ENTRATA -> Verso.ENTRATA
+                                // Non ci si arriva (vedi la condizione sopra),
+                                // ma il when deve saperlo.
+                                Tipo.TRASFERIMENTO -> Verso.ENTRAMBI
+                            }
                         )
                         val id = categoriaDao.inserisci(nuova)
                         perNome[chiaveNome] = nuova.copy(id = id)
@@ -161,7 +245,13 @@ suspend fun importaOperazioni(
                     data = riga.giorno.aMezzanotteLocale(zona),
                     // Scritta a mano, non generata: non viene da una ricorrenza
                     // di quest'app, e attribuirgliene una sarebbe una bugia.
-                    ricorrenzaId = null
+                    ricorrenzaId = null,
+                    contoId = contoDi(riga.conto),
+                    contoDestinazioneId = if (riga.tipo == Tipo.TRASFERIMENTO) {
+                        contoDi(riga.contoDestinazione)
+                    } else {
+                        null
+                    }
                 )
             )
             aggiunte++
@@ -175,6 +265,7 @@ suspend fun importaOperazioni(
         // distinct(): due righe di seguito possono chiedere lo stesso
         // allargamento, ma la categoria e' allargata una volta sola.
         categorieAllargate = allargate.distinct(),
-        scartate = lettura.scartate
+        scartate = lettura.scartate + scartateQui,
+        contiCreati = contiCreati
     )
 }

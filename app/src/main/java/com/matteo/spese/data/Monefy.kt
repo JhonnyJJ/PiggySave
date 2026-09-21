@@ -26,13 +26,14 @@ import javax.crypto.spec.SecretKeySpec
  * anche impossibile da fare bene: Monefy le ricorrenze le tiene in una forma
  * sua.
  *
+ * **I conti arrivano come conti.** Ogni operazione va nel conto di Monefy che
+ * ha lo stesso nome, creandolo se manca, e i trasferimenti arrivano come
+ * trasferimenti. I saldi di partenza valgono solo per i conti che l'import
+ * crea (vedi ContoDichiarato): chi aveva gia' importato questo backup quando i
+ * conti non esistevano ha quei saldi sommati nel principale, e riscriverli sui
+ * conti li conterebbe due volte.
+ *
  * **Cosa resta fuori, e perche':**
- * - la **divisione in conti** (Contanti, Bancomat...): per ora le operazioni
- *   finiscono tutte nel conto principale, e i saldi di partenza dei conti di
- *   Monefy, sommati, diventano se l'utente vuole il suo saldo iniziale;
- * - i **trasferimenti** fra conti: non sono ne' entrate ne' uscite, sono gli
- *   stessi soldi che cambiano tasca. Importarli come operazioni conterebbe due
- *   volte dei soldi che non si sono mossi;
  * - le **ricorrenze**: le operazioni che hanno gia' generato stanno in
  *   `transactions` e arrivano; la regola in se' no;
  * - le **valute diverse da quella base**: Monefy salva gli importi nella valuta
@@ -72,16 +73,17 @@ sealed interface EsitoMonefy {
     data class Letto(
         val lettura: LetturaCsv,
         /**
-         * La somma dei saldi di partenza dei conti, in centesimi.
+         * I conti di Monefy, con il loro saldo di partenza.
          *
-         * Non viene importato da solo: e' quello che la schermata **propone**,
-         * con una spunta. Applicarlo d'ufficio cambierebbe il saldo di chi
-         * voleva solo le operazioni.
+         * Il saldo non viene importato da solo: e' quello che la schermata
+         * **propone**, con una spunta. Applicarlo d'ufficio cambierebbe il
+         * saldo di chi voleva solo le operazioni.
          */
-        val saldoInizialeCentesimi: Long,
-        /** Trasferimenti fra conti trovati e non importati: vanno detti. */
-        val trasferimentiIgnorati: Int
-    ) : EsitoMonefy
+        val conti: List<ContoDichiarato> = emptyList()
+    ) : EsitoMonefy {
+        /** Quanto fanno in tutto i saldi di partenza: e' la cifra della spunta. */
+        val saldoInizialeCentesimi: Long get() = conti.sumOf { it.saldoInizialeCentesimi }
+    }
 
     /** Non si e' decifrato, o dentro non c'era un database Monefy. */
     data object NonEUnBackup : EsitoMonefy
@@ -194,8 +196,59 @@ data class TransazioneMonefy(
      * sono cinquanta yen, non cinquanta euro. PiggySave conosce un solo tipo di
      * soldi, quindi importarle insieme sommerebbe numeri che non si sommano.
      */
+    val valutaDiversa: Boolean = false,
+    /** L'id del conto di Monefy su cui sta. */
+    val contoId: String? = null
+)
+
+/** Un conto come lo scrive Monefy. */
+data class ContoMonefy(
+    val id: String,
+    val nome: String,
+    /** In millesimi, come tutto in Monefy: vedi MILLESIMI_PER_CENTESIMO. */
+    val millesimiIniziali: Long,
+    /** Cancellato: Monefy lo ha tolto, ma le sue operazioni possono essere ancora vive. */
+    val cancellato: Boolean = false,
+    /** Disattivato: il suo "archiviato". */
+    val disattivato: Boolean = false,
     val valutaDiversa: Boolean = false
 )
+
+/** Un trasferimento come lo scrive Monefy, in una tabella sua. */
+data class TrasferimentoMonefy(
+    val daContoId: String?,
+    val aContoId: String?,
+    /**
+     * In millesimi, per analogia con le operazioni. **Non e' verificato sui
+     * dati veri**: il backup su cui e' stato scritto questo codice non aveva
+     * nessun trasferimento (regola 37). Se un giorno un import desse importi
+     * dieci volte troppo grandi solo sui trasferimenti, il posto e' questo.
+     */
+    val millesimi: Long,
+    val quandoMillis: Long,
+    val nota: String,
+    val cancellato: Boolean,
+    val valutaDiversa: Boolean = false
+)
+
+/**
+ * I conti di Monefy come li deve conoscere l'import.
+ *
+ * Quelli in un'altra valuta restano fuori: le loro operazioni si scartano (vedi
+ * righeDaMonefy), e un saldo di partenza in yen sommato agli euro sarebbe un
+ * numero sbagliato. Un conto cancellato perde il saldo di partenza, come prima
+ * che i conti esistessero: e' il conto di un viaggio finito. Resta pero' come
+ * conto archiviato, perche' le sue operazioni possono essere ancora vive e
+ * devono stare da qualche parte che abbia il suo nome.
+ */
+fun contiDaMonefy(conti: List<ContoMonefy>): List<ContoDichiarato> =
+    conti.filterNot { it.valutaDiversa }.map { conto ->
+        ContoDichiarato(
+            nome = conto.nome.trim(),
+            saldoInizialeCentesimi = if (conto.cancellato) 0L else centesimiDaMonefy(conto.millesimiIniziali),
+            archiviato = conto.cancellato || conto.disattivato
+        )
+    }
 
 /**
  * Da righe di Monefy a righe pronte per `importaOperazioni`.
@@ -213,9 +266,15 @@ data class TransazioneMonefy(
 fun righeDaMonefy(
     categorie: List<CategoriaMonefy>,
     transazioni: List<TransazioneMonefy>,
-    zona: ZoneId = ZoneId.systemDefault()
+    zona: ZoneId = ZoneId.systemDefault(),
+    conti: List<ContoMonefy> = emptyList(),
+    trasferimenti: List<TrasferimentoMonefy> = emptyList()
 ): LetturaCsv {
     val perId = categorie.associateBy { it.id }
+    // Un conto che non si trova da' un nome vuoto, cioe' il conto principale:
+    // e' l'operazione che conta, e perderla perche' manca il suo conto
+    // sarebbe peggio che metterla nel posto di tutti.
+    val nomeConto = conti.associate { it.id to it.nome.trim() }
     val righe = mutableListOf<RigaImportata>()
     val scartate = mutableListOf<String>()
 
@@ -258,7 +317,42 @@ fun righeDaMonefy(
                     },
                     categoria = categoria.titolo.trim(),
                     importoCentesimi = centesimi,
-                    nota = t.nota.trim()
+                    nota = t.nota.trim(),
+                    conto = t.contoId?.let { nomeConto[it] }.orEmpty()
+                )
+            )
+        }
+    }
+
+    trasferimenti.forEachIndexed { indice, t ->
+        if (t.cancellato) return@forEachIndexed
+
+        // abs(): il segno di un trasferimento non e' verificato sui dati veri
+        // (vedi TrasferimentoMonefy), e il verso lo dicono comunque i due conti.
+        val centesimi = kotlin.math.abs(centesimiDaMonefy(t.millesimi))
+        val da = t.daContoId?.let { nomeConto[it] }
+        val a = t.aContoId?.let { nomeConto[it] }
+        when {
+            centesimi == 0L ->
+                scartate.add("trasferimento ${indice + 1}: importo a zero")
+            t.valutaDiversa ->
+                scartate.add("trasferimento ${indice + 1}: valuta diversa da quella base")
+            // Qui non si ripiega sul principale come per le operazioni: un
+            // trasferimento con un capo sbagliato sposterebbe soldi da o verso
+            // un conto che non c'entra.
+            da.isNullOrBlank() || a.isNullOrBlank() ->
+                scartate.add("trasferimento ${indice + 1}: conto sconosciuto")
+            da.equals(a, ignoreCase = true) ->
+                scartate.add("trasferimento ${indice + 1}: dallo stesso conto allo stesso conto")
+            else -> righe.add(
+                RigaImportata(
+                    giorno = t.quandoMillis.giornoLocale(zona),
+                    tipo = Tipo.TRASFERIMENTO,
+                    categoria = "",
+                    importoCentesimi = centesimi,
+                    nota = t.nota.trim(),
+                    conto = da,
+                    contoDestinazione = a
                 )
             )
         }
@@ -353,38 +447,63 @@ private fun leggiDa(db: SQLiteDatabase, zona: ZoneId): EsitoMonefy {
                         // isNull e non "== 0": Monefy ci scrive un istante, e
                         // una riga cancellata a mezzanotte del 1970 non esiste.
                         cancellata = !c.isNull(4),
-                        valutaDiversa = c.getString(5) in contiInAltraValuta
+                        valutaDiversa = c.getString(5) in contiInAltraValuta,
+                        contoId = c.getString(5)
                     )
                 )
             }
         }
     }
 
-    // Solo i conti non cancellati e nella valuta base: quello di un viaggio
-    // finito e archiviato non ha piu' un saldo da riportare, e quello in un'altra
-    // valuta non si puo' sommare a questi.
-    val saldoIniziale = db.rawQuery(
-        "SELECT _id, initialAmountCents FROM accounts WHERE deletedOn IS NULL",
+    val conti = db.rawQuery(
+        "SELECT _id, title, initialAmountCents, deletedOn, disabledOn FROM accounts",
         null
     ).use { c ->
-        var millesimi = 0L
-        while (c.moveToNext()) {
-            if (c.getString(0) !in contiInAltraValuta) millesimi += c.getLong(1)
+        buildList {
+            while (c.moveToNext()) {
+                add(
+                    ContoMonefy(
+                        id = c.getString(0),
+                        nome = c.getString(1) ?: "",
+                        // Anche qui la colonna dice "Cents" e contiene millesimi.
+                        millesimiIniziali = c.getLong(2),
+                        cancellato = !c.isNull(3),
+                        disattivato = !c.isNull(4),
+                        valutaDiversa = c.getString(0) in contiInAltraValuta
+                    )
+                )
+            }
         }
-        // Anche qui la colonna dice "Cents" e contiene millesimi: stessa
-        // conversione delle operazioni. Si somma prima e si converte dopo, cosi'
-        // l'arrotondamento avviene una volta sola invece che conto per conto.
-        centesimiDaMonefy(millesimi)
     }
 
+    // Colonne provate sul file vero prima di scriverle (regola 34): accountFrom,
+    // accountTo, amountCents, createdOn, note, deletedOn.
     val trasferimenti = db.rawQuery(
-        "SELECT COUNT(*) FROM transfers WHERE deletedOn IS NULL",
+        "SELECT accountFrom, accountTo, amountCents, createdOn, note, deletedOn " +
+            "FROM transfers ORDER BY createdOn",
         null
-    ).use { c -> if (c.moveToNext()) c.getInt(0) else 0 }
+    ).use { c ->
+        buildList {
+            while (c.moveToNext()) {
+                val da = c.getString(0)
+                val a = c.getString(1)
+                add(
+                    TrasferimentoMonefy(
+                        daContoId = da,
+                        aContoId = a,
+                        millesimi = c.getLong(2),
+                        quandoMillis = c.getLong(3),
+                        nota = c.getString(4) ?: "",
+                        cancellato = !c.isNull(5),
+                        valutaDiversa = da in contiInAltraValuta || a in contiInAltraValuta
+                    )
+                )
+            }
+        }
+    }
 
     return EsitoMonefy.Letto(
-        lettura = righeDaMonefy(categorie, transazioni, zona),
-        saldoInizialeCentesimi = saldoIniziale,
-        trasferimentiIgnorati = trasferimenti
+        lettura = righeDaMonefy(categorie, transazioni, zona, conti, trasferimenti),
+        conti = contiDaMonefy(conti)
     )
 }

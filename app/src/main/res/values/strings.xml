@@ -269,15 +269,17 @@
         <item quantity="one">%1$d operazione da importare.</item>
         <item quantity="other">%1$d operazioni da importare.</item>
     </plurals>
-    <plurals name="monefy_trasferimenti">
-        <item quantity="one">%1$d trasferimento fra conti non verrà importato: sono gli stessi soldi che cambiano tasca.</item>
-        <item quantity="other">%1$d trasferimenti fra conti non verranno importati: sono gli stessi soldi che cambiano tasca.</item>
-    </plurals>
-    <string name="monefy_saldo_iniziale">Usa anche il saldo di partenza dei conti (%1$s)</string>
+    <!-- %1$s = la somma dei saldi di partenza. Vale solo per i conti che
+         l'import crea: su uno che c'è già il saldo è dell'utente. -->
+    <string name="monefy_saldo_iniziale">Usa anche il saldo di partenza di ogni conto (%1$s in tutto) per i conti nuovi</string>
     <string name="monefy_azione_importa">Importa</string>
 
     <!-- Categorie che esistevano già e sono passate a «Entrambi» perché il file
          chiedeva loro anche l'altro verso. -->
+    <plurals name="dati_conti_creati">
+        <item quantity="one">%1$d conto nuovo</item>
+        <item quantity="other">%1$d conti nuovi</item>
+    </plurals>
     <plurals name="dati_categorie_allargate">
         <item quantity="one">%1$d categoria ora vale per entrambi</item>
         <item quantity="other">%1$d categorie ora valgono per entrambi</item>

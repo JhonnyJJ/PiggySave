@@ -331,21 +331,6 @@ private fun DomandaMonefy(
                     )
                 }
 
-                // I trasferimenti si dicono anche se non si importano: chi ne
-                // aveva, altrimenti, conterebbe le righe e non tornerebbe.
-                if (letto.trasferimentiIgnorati > 0) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        pluralStringResource(
-                            R.plurals.monefy_trasferimenti,
-                            letto.trasferimentiIgnorati,
-                            letto.trasferimentiIgnorati
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
                 if (letto.saldoInizialeCentesimi != 0L) {
                     Spacer(Modifier.height(16.dp))
                     Row(
@@ -437,6 +422,12 @@ private fun riassuntoImport(esito: EsitoImportazione): String {
         if (esito.categorieAllargate.isNotEmpty()) {
             val quante = esito.categorieAllargate.size
             add(pluralStringResource(R.plurals.dati_categorie_allargate, quante, quante))
+        }
+        // Come le categorie: un conto comparso da solo nel selettore in cima,
+        // senza che nessuno l'abbia detto, sembrerebbe un errore.
+        if (esito.contiCreati.isNotEmpty()) {
+            val quanti = esito.contiCreati.size
+            add(pluralStringResource(R.plurals.dati_conti_creati, quanti, quanti))
         }
         if (esito.scartate.isNotEmpty()) {
             val quante = esito.scartate.size

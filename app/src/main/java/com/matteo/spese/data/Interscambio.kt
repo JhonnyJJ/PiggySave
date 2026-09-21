@@ -15,8 +15,16 @@ import java.time.format.DateTimeParseException
  * completo, che e' un'altra cosa e serve a un altro scopo.
  */
 
-/** L'intestazione dei file che scriviamo noi. In italiano, come tutto il resto. */
-internal val COLONNE = listOf("data", "tipo", "categoria", "importo", "nota")
+/**
+ * L'intestazione dei file che scriviamo noi. In italiano, come tutto il resto.
+ *
+ * Le colonne dei conti stanno in fondo e non accanto al tipo: cosi' un file
+ * scritto prima che esistessero ha le stesse colonne nello stesso ordine,
+ * solo due di meno, e chi lo legge a occhio in un foglio di calcolo ritrova le
+ * cose dove le aveva lasciate. In lettura comunque non conta l'ordine (vedi
+ * indiceDi).
+ */
+internal val COLONNE = listOf("data", "tipo", "categoria", "importo", "nota", "conto", "conto_arrivo")
 
 private val ISO = DateTimeFormatter.ISO_LOCAL_DATE
 
@@ -51,9 +59,14 @@ private fun importoPerCsv(centesimi: Long): String =
 fun esportaCsv(
     movimenti: List<Movimento>,
     categorie: List<Categoria>,
+    conti: List<Conto>,
     zona: java.time.ZoneId = java.time.ZoneId.systemDefault()
 ): String {
     val nomePerId = categorie.associate { it.id to it.nome }
+    // Il conto per nome e non per id, come la categoria: l'id non vuol dire
+    // niente fuori da questo database, e reimportando altrove si ritroverebbe
+    // appiccicato al conto sbagliato.
+    val contoPerId = conti.associate { it.id to it.nome }
     return buildString {
         append(rigaCsv(COLONNE)).append('\n')
         movimenti
@@ -73,7 +86,9 @@ fun esportaCsv(
                             },
                             m.categoriaId?.let { nomePerId[it] } ?: "",
                             importoPerCsv(m.importoCentesimi),
-                            m.nota
+                            m.nota,
+                            contoPerId[m.contoId].orEmpty(),
+                            m.contoDestinazioneId?.let { contoPerId[it] }.orEmpty()
                         )
                     )
                 ).append('\n')
@@ -88,7 +103,18 @@ data class RigaImportata(
     /** Il nome scritto nel file, non un id: la categoria potrebbe non esistere. */
     val categoria: String,
     val importoCentesimi: Long,
-    val nota: String
+    val nota: String,
+    /**
+     * Il nome del conto come scritto nel file, non un id: come la categoria,
+     * potrebbe non esistere ancora. Vuoto vuol dire "non lo dice", e finisce
+     * nel conto principale: e' il caso di ogni file scritto prima che i conti
+     * esistessero, e di quelli di altre app che i conti non li hanno.
+     *
+     * Per un trasferimento e' il conto da cui partono i soldi.
+     */
+    val conto: String = "",
+    /** Solo per un trasferimento: il conto in cui arrivano. */
+    val contoDestinazione: String = ""
 )
 
 /** Cosa e' venuto fuori dalla lettura di un file. */
@@ -175,6 +201,8 @@ fun importaCsv(testo: String): LetturaCsv {
     val iCategoria = indiceDi(intestazione, "categoria", "category")
     val iImporto = indiceDi(intestazione, "importo", "amount")
     val iNota = indiceDi(intestazione, "nota", "note", "description", "descrizione")
+    val iConto = indiceDi(intestazione, "conto", "account")
+    val iArrivo = indiceDi(intestazione, "conto_arrivo", "to_account")
 
     if (iData < 0 || iImporto < 0) {
         return LetturaCsv(
@@ -192,16 +220,30 @@ fun importaCsv(testo: String): LetturaCsv {
         val giorno = leggiGiorno(campo(iData))
         val importo = leggiImporto(campo(iImporto))
 
+        val trasferimento = campo(iTipo).lowercase()
+            .let { it.startsWith("trasferimento") || it.startsWith("transfer") }
+
         when {
-            // Prima di tutto il resto: senza questo ramo un trasferimento
-            // cadrebbe nel "segno dell'importo" qui sotto, e rientrerebbe come
-            // un accredito, cioe' soldi arrivati da fuori. Scartarlo e dirlo e'
-            // meglio che inventarsi dove sono finiti.
-            campo(iTipo).lowercase().let { it.startsWith("trasferimento") || it.startsWith("transfer") } ->
-                scartate.add("riga $numero: trasferimento fra conti, non ancora importabile")
             giorno == null -> scartate.add("riga $numero: data illeggibile")
             importo == null -> scartate.add("riga $numero: importo illeggibile")
             importo.first == 0L -> scartate.add("riga $numero: importo a zero")
+            // Un trasferimento senza i due conti non si sa da dove a dove sia
+            // andato. Senza questo ramo cadrebbe nel "segno dell'importo" qui
+            // sotto e rientrerebbe come un accredito, cioe' soldi arrivati da
+            // fuori: scartarlo e dirlo e' meglio che inventarsi dove sono finiti.
+            trasferimento && (campo(iConto).isBlank() || campo(iArrivo).isBlank()) ->
+                scartate.add("riga $numero: trasferimento senza i due conti")
+            trasferimento -> righe.add(
+                RigaImportata(
+                    giorno = giorno,
+                    tipo = Tipo.TRASFERIMENTO,
+                    categoria = "",
+                    importoCentesimi = importo.first,
+                    nota = campo(iNota),
+                    conto = campo(iConto),
+                    contoDestinazione = campo(iArrivo)
+                )
+            )
             else -> {
                 val (centesimi, negativo) = importo
                 // Il verso: la colonna "tipo" se c'e', altrimenti il segno
@@ -221,7 +263,8 @@ fun importaCsv(testo: String): LetturaCsv {
                         tipo = if (uscita) Tipo.USCITA else Tipo.ENTRATA,
                         categoria = campo(iCategoria),
                         importoCentesimi = centesimi,
-                        nota = campo(iNota)
+                        nota = campo(iNota),
+                        conto = campo(iConto)
                     )
                 )
             }
