@@ -41,6 +41,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.matteo.spese.R
 import com.matteo.spese.data.Categoria
+import com.matteo.spese.data.Conto
+import com.matteo.spese.data.ID_CONTO_PRINCIPALE
 import com.matteo.spese.data.Frequenza
 import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.Tipo
@@ -90,6 +92,8 @@ fun NuovaRicorrenzaSheet(
     oggi: LocalDate,
     /** La regola da correggere, oppure null per crearne una nuova. */
     esistente: Ricorrenza? = null,
+    /** Come nel form delle operazioni: con uno solo, la scelta non compare. */
+    conti: List<Conto> = emptyList(),
     onChiudi: () -> Unit,
     onSalva: (
         centesimi: Long,
@@ -97,7 +101,8 @@ fun NuovaRicorrenzaSheet(
         categoriaId: Long?,
         nota: String,
         frequenza: Frequenza,
-        primaScadenza: LocalDate
+        primaScadenza: LocalDate,
+        contoId: Long
     ) -> Unit
 ) {
     val statoSheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -120,6 +125,12 @@ fun NuovaRicorrenzaSheet(
     }
     var giorno by rememberSaveable(esistente?.id) {
         mutableStateOf(esistente?.prossimoGiorno ?: oggi.toEpochDay())
+    }
+    // Una regola nuova parte dal primo conto in uso, cioe' di solito il
+    // principale: e' li' che arrivano lo stipendio e partono gli addebiti
+    // fissi, molto piu' spesso che dal portafoglio.
+    var contoId by rememberSaveable(esistente?.id) {
+        mutableStateOf(esistente?.contoId ?: conti.firstOrNull()?.id ?: ID_CONTO_PRINCIPALE)
     }
     var calendarioAperto by rememberSaveable { mutableStateOf(false) }
 
@@ -222,6 +233,10 @@ fun NuovaRicorrenzaSheet(
                 }
             }
 
+            if (conti.size > 1) {
+                SceltaConto(conti = conti, scelto = contoId, onScelta = { contoId = it })
+            }
+
             Spacer(Modifier.height(16.dp))
             Text(
                 stringResource(R.string.campo_frequenza),
@@ -283,7 +298,8 @@ fun NuovaRicorrenzaSheet(
                             if (uscita) categoriaScelta else null,
                             nota,
                             frequenza,
-                            scadenza
+                            scadenza,
+                            contoId
                         )
                     }
                 },

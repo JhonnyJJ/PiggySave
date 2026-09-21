@@ -1,5 +1,6 @@
 package com.matteo.spese.ui
 
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -135,9 +136,10 @@ fun RicorrenzeScreen(
         NuovaRicorrenzaSheet(
             categorie = stato.categorie,
             oggi = stato.oggi,
+            conti = stato.contiAttivi,
             onChiudi = { formAperto = false },
-            onSalva = { centesimi, tipo, categoriaId, nota, frequenza, scadenza ->
-                vm.crea(centesimi, tipo, categoriaId, nota, frequenza, scadenza)
+            onSalva = { centesimi, tipo, categoriaId, nota, frequenza, scadenza, contoId ->
+                vm.crea(centesimi, tipo, categoriaId, nota, frequenza, scadenza, contoId)
                 formAperto = false
             }
         )
@@ -148,10 +150,16 @@ fun RicorrenzeScreen(
             categorie = stato.categorie,
             oggi = stato.oggi,
             esistente = voce.ricorrenza,
+            // remember per la stessa ragione che nella schermata principale:
+            // contiPerIlForm costruisce una lista (regola 3).
+            conti = remember(stato.contiAttivi, voce.conto) {
+                contiPerIlForm(stato.contiAttivi, voce.conto)
+            },
             onChiudi = { idInModifica = null },
-            onSalva = { centesimi, tipo, categoriaId, nota, frequenza, scadenza ->
+            onSalva = { centesimi, tipo, categoriaId, nota, frequenza, scadenza, contoId ->
                 vm.modifica(
-                    voce.ricorrenza, centesimi, tipo, categoriaId, nota, frequenza, scadenza
+                    voce.ricorrenza, centesimi, tipo, categoriaId, nota, frequenza, scadenza,
+                    contoId
                 )
                 idInModifica = null
             }

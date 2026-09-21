@@ -9,6 +9,8 @@ import androidx.room.withTransaction
 import com.matteo.spese.data.AppDatabase
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
+import com.matteo.spese.data.Conto
+import com.matteo.spese.data.ID_CONTO_PRINCIPALE
 import com.matteo.spese.data.Frequenza
 import com.matteo.spese.data.GeneratoreRicorrenze
 import com.matteo.spese.data.Ricorrenza
@@ -19,7 +21,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -28,7 +32,9 @@ import java.time.LocalDate
 /** Una ricorrenza con la sua categoria gia' risolta, come per i movimenti. */
 data class VoceRicorrenza(
     val ricorrenza: Ricorrenza,
-    val categoria: Categoria?
+    val categoria: Categoria?,
+    /** Serve al form, per proporre il suo conto anche se e' stato archiviato. */
+    val conto: Conto? = null
 ) {
     val prossimoGiorno: LocalDate get() = LocalDate.ofEpochDay(ricorrenza.prossimoGiorno)
 }
@@ -37,6 +43,8 @@ data class StatoRicorrenze(
     val voci: List<VoceRicorrenza> = emptyList(),
     /** Serve al form per far scegliere la categoria. */
     val categorie: List<Categoria> = emptyList(),
+    /** I conti in uso, fra cui il form fa scegliere dove finiranno i soldi. */
+    val contiAttivi: List<Conto> = emptyList(),
     /**
      * Che giorno e'. Arriva da qui e non da `LocalDate.now()` dentro il form:
      * il corpo di un composable rigira quando gli pare, e leggere l'orologio
@@ -57,21 +65,34 @@ class RicorrenzeViewModel(
      * generatore normalmente gira solo all'avvio.
      */
     private val generatore: GeneratoreRicorrenze,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /**
+     * Dopo il dispatcher e con un valore predefinito, come in SpeseViewModel:
+     * i test esistenti lo passano per posizione e ai conti non sono
+     * interessati.
+     */
+    private val conti: Flow<List<Conto>> = flowOf(emptyList())
 ) : ViewModel() {
 
     val stato: StateFlow<StatoRicorrenze> =
         combine(
             ricorrenzaDao.osservaTutte(),
             categoriaDao.osservaTutte(),
-            giornoCorrente()
-        ) { ricorrenze, categorie, oggi ->
+            giornoCorrente(),
+            conti
+        ) { ricorrenze, categorie, oggi, conti ->
             val categoriaPerId = categorie.associateBy { it.id }
+            val contoPerId = conti.associateBy { it.id }
             StatoRicorrenze(
                 voci = ricorrenze.map { regola ->
-                    VoceRicorrenza(regola, regola.categoriaId?.let { categoriaPerId[it] })
+                    VoceRicorrenza(
+                        regola,
+                        regola.categoriaId?.let { categoriaPerId[it] },
+                        contoPerId[regola.contoId]
+                    )
                 },
                 categorie = categorie,
+                contiAttivi = conti.filterNot { it.archiviato },
                 oggi = oggi
             )
         }
@@ -96,7 +117,8 @@ class RicorrenzeViewModel(
         categoriaId: Long?,
         nota: String,
         frequenza: Frequenza,
-        primaScadenza: LocalDate
+        primaScadenza: LocalDate,
+        contoId: Long = ID_CONTO_PRINCIPALE
     ) {
         viewModelScope.launch {
             ricorrenzaDao.inserisci(
@@ -108,7 +130,8 @@ class RicorrenzeViewModel(
                     categoriaId = if (tipo == Tipo.USCITA) categoriaId else null,
                     nota = nota.trim(),
                     frequenza = frequenza,
-                    prossimoGiorno = primaScadenza.toEpochDay()
+                    prossimoGiorno = primaScadenza.toEpochDay(),
+                    contoId = contoId
                 )
             )
 
@@ -145,7 +168,11 @@ class RicorrenzeViewModel(
         categoriaId: Long?,
         nota: String,
         frequenza: Frequenza,
-        prossimaScadenza: LocalDate
+        prossimaScadenza: LocalDate,
+        // Il predefinito e' il conto che la regola ha gia', non il principale:
+        // chi chiama senza dirlo sta correggendo altro, e spostare l'affitto
+        // su un altro conto di nascosto sarebbe il modo peggiore di sbagliare.
+        contoId: Long = originale.contoId
     ) {
         viewModelScope.launch {
             val giorno = maxOf(prossimaScadenza.toEpochDay(), originale.prossimoGiorno)
@@ -156,7 +183,8 @@ class RicorrenzeViewModel(
                     categoriaId = if (tipo == Tipo.USCITA) categoriaId else null,
                     nota = nota.trim(),
                     frequenza = frequenza,
-                    prossimoGiorno = giorno
+                    prossimoGiorno = giorno,
+                    contoId = contoId
                 )
             )
         }
@@ -200,7 +228,8 @@ class RicorrenzeViewModel(
                         ricorrenzaDao = db.ricorrenzaDao(),
                         movimentoDao = db.movimentoDao(),
                         inTransazione = { blocco -> db.withTransaction { blocco() } }
-                    )
+                    ),
+                    conti = db.contoDao().osservaTutti()
                 )
             }
         }

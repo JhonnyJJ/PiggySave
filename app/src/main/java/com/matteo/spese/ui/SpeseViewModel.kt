@@ -8,6 +8,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.matteo.spese.data.AppDatabase
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
+import com.matteo.spese.data.Conto
+import com.matteo.spese.data.ID_CONTO_PRINCIPALE
 import com.matteo.spese.data.Movimento
 import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.Periodo
@@ -29,7 +31,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -65,8 +66,56 @@ data class VoceMovimento(
      * l'ha scritta a mano (movimento.ricorrenzaId e' null), oppure veniva da una
      * regola poi eliminata (l'id c'e' ma non punta piu' a niente).
      */
-    val ricorrenza: Ricorrenza? = null
+    val ricorrenza: Ricorrenza? = null,
+    /**
+     * Il conto dell'operazione. Nullable solo per prudenza: la foreign key
+     * garantisce che esista, ma il conto arriva da un altro flusso, e per un
+     * istante i due possono non essere allineati.
+     */
+    val conto: Conto? = null
 )
+
+/** Un conto con il suo saldo di adesso: saldo iniziale piu' le sue operazioni. */
+data class SaldoConto(
+    val conto: Conto,
+    val saldoCentesimi: Long
+)
+
+/**
+ * Le scelte di chi guarda, piu' i conti: tutto quello che decide *cosa*
+ * mostrare, separato dai dati da mostrare. Esiste solo perche' combine prende
+ * al massimo cinque flussi con i loro tipi.
+ */
+private data class Vista(
+    val periodo: Periodo,
+    val scostamento: Int,
+    val conti: List<Conto>,
+    val contoScelto: Long?
+)
+
+/**
+ * Il conto da proporre nel form di un'operazione nuova.
+ *
+ * Se si sta guardando un conto, quello: chi filtra sui contanti e tocca
+ * "Addebito" sta quasi certamente spendendo contanti. Altrimenti il conto
+ * dell'ultima operazione scritta a mano, perche' chi paga con la carta tende a
+ * pagare con la carta anche la volta dopo.
+ *
+ * "Scritta a mano" conta: l'ultima operazione registrata puo' essere lo
+ * stipendio generato stamattina da una ricorrenza, e proporre il suo conto
+ * vorrebbe dire rispondere a un'abitudine che non e' dell'utente.
+ *
+ * Si ricava dai dati invece di salvarlo da qualche parte: un valore salvato
+ * andrebbe tenuto in pari (con le eliminazioni, gli import, gli archivi),
+ * uno ricavato e' giusto per costruzione.
+ */
+internal fun contoDaProporre(scelto: Long?, movimenti: List<Movimento>, attivi: List<Conto>): Long {
+    if (scelto != null) return scelto
+    val ultimo = movimenti.filter { it.ricorrenzaId == null }.maxByOrNull { it.id }?.contoId
+    return ultimo?.takeIf { id -> attivi.any { it.id == id } }
+        ?: attivi.firstOrNull()?.id
+        ?: ID_CONTO_PRINCIPALE
+}
 
 data class GiornoDiMovimenti(
     val giorno: LocalDate,
@@ -287,8 +336,35 @@ data class StatoConto(
      * Contiene sempre quello corrente; il successivo manca quando si e' gia'
      * sul periodo di oggi, perche' in avanti non c'e' niente da vedere.
      */
-    val viste: List<VistaPeriodo> = emptyList()
-)
+    val viste: List<VistaPeriodo> = emptyList(),
+    /** I conti che si possono scegliere: nel selettore in cima e nel form. */
+    val contiAttivi: List<Conto> = emptyList(),
+    /** Gli stessi, con il saldo di ciascuno, per il menu del selettore. */
+    val saldiConti: List<SaldoConto> = emptyList(),
+    /**
+     * Il conto che si sta guardando, o null per tutti. Quando e' scelto, saldo,
+     * anello ed elenco riguardano solo lui.
+     *
+     * Il conto intero e non l'id: il titolo in cima ne mostra il nome, e
+     * cercarlo nella lista toccherebbe al composable (regola 3).
+     */
+    val contoScelto: Conto? = null,
+    /**
+     * Il saldo di tutti i conti insieme, archiviati compresi, qualunque conto
+     * si stia guardando: e' la cifra accanto a "Tutti i conti" nel menu. Non e'
+     * la somma di `saldiConti`, che contiene solo quelli in uso.
+     */
+    val saldoDiTutti: Long = 0,
+    /** Vedi `contoDaProporre`. */
+    val contoProposto: Long = ID_CONTO_PRINCIPALE
+) {
+    /**
+     * Se mostrare il selettore dei conti e la scelta nel form. Con un conto
+     * solo non c'e' niente da scegliere, e chi i conti non li usa non deve
+     * accorgersi che esistono.
+     */
+    val piuConti: Boolean get() = contiAttivi.size > 1
+}
 
 /**
  * Il ViewModel sopravvive alla rotazione dello schermo e ai cambi di
@@ -305,20 +381,19 @@ class SpeseViewModel(
     private val ricorrenzaDao: RicorrenzaDao,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     /**
-     * Quanto c'era prima che l'app cominciasse a contare, in centesimi: la
-     * somma dei saldi iniziali di tutti i conti, perche' il saldo mostrato e'
-     * quello di tutti i conti insieme.
+     * I conti, con il loro saldo iniziale.
      *
-     * E' un flusso e non un numero perche' l'utente puo' cambiarlo mentre guarda
-     * la schermata, e il saldo deve aggiornarsi da solo come per qualunque altro
-     * dato: non esiste da nessuna parte un "ricarica" (vedi CLAUDE.md).
+     * E' un flusso e non una lista perche' l'utente puo' cambiarli mentre
+     * guarda la schermata, e il saldo deve aggiornarsi da solo come per
+     * qualunque altro dato: non esiste da nessuna parte un "ricarica" (vedi
+     * CLAUDE.md).
      *
      * Sta **dopo** il dispatcher, che di suo verrebbe per ultimo: i test lo
-     * passano per posizione come quarto argomento, e infilarsi in mezzo avrebbe
-     * voluto dire riscrivere venti righe di test per un parametro che a quei
-     * test non interessa. Il valore predefinito serve alla stessa cosa.
+     * passano per posizione, e infilarsi in mezzo avrebbe voluto dire
+     * riscrivere venti righe di test per un parametro che a quei test non
+     * interessa. Il valore predefinito serve alla stessa cosa.
      */
-    private val saldoIniziale: Flow<Long> = flowOf(0L)
+    private val conti: Flow<List<Conto>> = flowOf(emptyList())
 ) : ViewModel() {
 
     /**
@@ -337,28 +412,73 @@ class SpeseViewModel(
      */
     private val scostamento = MutableStateFlow(0)
 
+    /**
+     * Il conto che il selettore in cima sta mostrando. null = tutti.
+     *
+     * Come il periodo, e' un flusso che rientra nel calcolo: sceglierne uno
+     * ricalcola saldo, anello ed elenco per la stessa strada dei dati veri.
+     */
+    private val contoScelto = MutableStateFlow<Long?>(null)
+
     val stato: StateFlow<StatoConto> =
         combine(
             movimentoDao.osservaTutti(),
             categoriaDao.osservaTutte(),
             ricorrenzaDao.osservaTutte(),
             giornoCorrente(),
-            // I due flussi della vista viaggiano insieme: quale periodo e di
-            // quanto spostato sono una domanda sola.
-            combine(periodoScelto, scostamento) { periodo, quanti -> periodo to quanti }
+            // Le scelte della vista viaggiano insieme ai conti, perche' combine
+            // prende al massimo cinque flussi con i loro tipi.
+            combine(periodoScelto, scostamento, conti, contoScelto) { periodo, quanti, conti, scelto ->
+                Vista(periodo, quanti, conti, scelto)
+            }
         ) { movimenti, categorie, ricorrenze, oggi, vista ->
-            calcola(movimenti, categorie, ricorrenze, oggi, vista.first, vista.second)
-        }
+            // Un conto archiviato non si puo' scegliere dal selettore. Se lo e'
+            // diventato mentre era scelto, si torna a tutti: altrimenti si
+            // resterebbe su una vista che nessun pulsante permette di lasciare.
+            val scelto = vista.contoScelto?.takeIf { id ->
+                vista.conti.any { it.id == id && !it.archiviato }
+            }
+
+            // Il filtro sta QUI, prima di calcola(), e non dentro: cosi' saldo,
+            // anello, confronto ed elenco guardano per forza le stesse righe.
+            // Filtrare ogni pezzo per conto suo vorrebbe dire prima o poi
+            // dimenticarne uno, e un anello di tutti i conti sopra un elenco
+            // dei soli contanti.
+            val visibili = if (scelto == null) movimenti else movimenti.filter { it.contoId == scelto }
+
+            val calcolato = calcola(
+                visibili, categorie, ricorrenze, vista.conti, oggi, vista.periodo, vista.scostamento
+            )
+
             // Il saldo iniziale si somma QUI e non dentro calcola(): non e' un
             // movimento, non ha una data e non deve entrare in nessun totale del
-            // periodo. E' solo il punto da cui il conto parte, e sommarlo fuori
-            // rende impossibile che finisca per sbaglio in una fetta dell'anello.
-            //
-            // Prima di flowOn e non dopo: flowOn agisce all'indietro, quindi cosi'
-            // anche questo passaggio resta fuori dal thread principale.
-            .combine(saldoIniziale) { stato, iniziale ->
-                stato.copy(saldoCentesimi = stato.saldoCentesimi + iniziale)
-            }
+            // periodo (regola 36). E' solo il punto da cui il conto parte, e
+            // sommarlo fuori rende impossibile che finisca in una fetta
+            // dell'anello. Con un conto scelto si somma solo il suo.
+            val iniziale = vista.conti
+                .filter { scelto == null || it.id == scelto }
+                .sumOf { it.saldoInizialeCentesimi }
+
+            val attivi = vista.conti.filterNot { it.archiviato }
+            val perConto = movimenti.groupBy { it.contoId }
+            val saldoDiTutti = vista.conti.sumOf { it.saldoInizialeCentesimi } +
+                movimenti.sumOf { it.conSegno() }
+
+            calcolato.copy(
+                saldoCentesimi = calcolato.saldoCentesimi + iniziale,
+                contiAttivi = attivi,
+                saldiConti = attivi.map { conto ->
+                    SaldoConto(
+                        conto,
+                        conto.saldoInizialeCentesimi +
+                            perConto[conto.id].orEmpty().sumOf { it.conSegno() }
+                    )
+                },
+                contoScelto = attivi.firstOrNull { it.id == scelto },
+                saldoDiTutti = saldoDiTutti,
+                contoProposto = contoDaProporre(scelto, movimenti, attivi)
+            )
+        }
             // I raggruppamenti e le somme girano su un thread di lavoro.
             // flowOn agisce all'indietro: tocca tutto cio' che sta SOPRA di lui.
             .flowOn(dispatcher)
@@ -373,6 +493,7 @@ class SpeseViewModel(
         movimenti: List<Movimento>,
         categorie: List<Categoria>,
         ricorrenze: List<Ricorrenza>,
+        conti: List<Conto>,
         oggi: LocalDate,
         periodo: Periodo,
         scostamento: Int
@@ -394,6 +515,7 @@ class SpeseViewModel(
         // delle categorie.
         val categoriaPerId = categorie.associateBy { it.id }
         val ricorrenzaPerId = ricorrenze.associateBy { it.id }
+        val contoPerId = conti.associateBy { it.id }
 
         // Il periodo mostrato e i suoi vicini. Quello dopo manca se si e' gia'
         // su oggi: in avanti non c'e' niente da vedere.
@@ -419,7 +541,8 @@ class SpeseViewModel(
             VoceMovimento(
                 movimento = movimento,
                 categoria = movimento.categoriaId?.let { categoriaPerId[it] },
-                ricorrenza = movimento.ricorrenzaId?.let { ricorrenzaPerId[it] }
+                ricorrenza = movimento.ricorrenzaId?.let { ricorrenzaPerId[it] },
+                conto = contoPerId[movimento.contoId]
             )
         }
 
@@ -631,7 +754,8 @@ class SpeseViewModel(
         tipo: Tipo,
         categoriaId: Long?,
         nota: String,
-        data: Long
+        data: Long,
+        contoId: Long
     ) {
         viewModelScope.launch {
             movimentoDao.inserisci(
@@ -646,7 +770,8 @@ class SpeseViewModel(
                     // ci arriva comunque e puo' essere tenuta.
                     categoriaId = categoriaId,
                     nota = nota.trim(),
-                    data = data
+                    data = data,
+                    contoId = contoId
                 )
             )
         }
@@ -676,7 +801,11 @@ class SpeseViewModel(
         tipo: Tipo,
         categoriaId: Long?,
         nota: String,
-        data: Long
+        data: Long,
+        // Il predefinito e' il conto che l'operazione ha gia', non il
+        // principale: chi chiama senza dirlo sta correggendo altro, e spostare
+        // una spesa su un altro conto di nascosto cambierebbe due saldi.
+        contoId: Long = originale.contoId
     ) {
         viewModelScope.launch {
             movimentoDao.aggiorna(
@@ -685,10 +814,22 @@ class SpeseViewModel(
                     tipo = tipo,
                     categoriaId = categoriaId,
                     nota = nota.trim(),
-                    data = data
+                    data = data,
+                    contoId = contoId
                 )
             )
         }
+    }
+
+    /**
+     * Quale conto guardare. null = tutti.
+     *
+     * Non tocca il periodo: passare dai contanti alla carta e' guardare lo
+     * stesso mese da un'altra tasca, e ritrovarsi al mese corrente sarebbe
+     * perdere il posto.
+     */
+    fun scegliConto(id: Long?) {
+        contoScelto.value = id
     }
 
     /**
@@ -752,11 +893,7 @@ class SpeseViewModel(
                     movimentoDao = db.movimentoDao(),
                     categoriaDao = db.categoriaDao(),
                     ricorrenzaDao = db.ricorrenzaDao(),
-                    // La somma sta qui e non in una query SUM: cosi' il
-                    // ViewModel continua a ricevere un numero e basta, e i suoi
-                    // test non devono sapere che i conti esistono.
-                    saldoIniziale = db.contoDao().osservaTutti()
-                        .map { conti -> conti.sumOf { it.saldoInizialeCentesimi } }
+                    conti = db.contoDao().osservaTutti()
                 )
             }
         }

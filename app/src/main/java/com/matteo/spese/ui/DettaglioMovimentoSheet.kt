@@ -1,5 +1,6 @@
 package com.matteo.spese.ui
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +58,11 @@ private val formatoCompleto =
 @Composable
 fun DettaglioMovimentoSheet(
     voce: VoceMovimento,
+    /**
+     * Se dire da quale conto. Con un conto solo e' un'informazione che non
+     * distingue niente, e chi i conti non li usa non deve vederli comparire.
+     */
+    mostraConto: Boolean = false,
     onChiudi: () -> Unit,
     onModifica: () -> Unit,
     onElimina: () -> Unit
@@ -136,6 +142,31 @@ fun DettaglioMovimentoSheet(
                     movimento.nota,
                     style = MaterialTheme.typography.bodyMedium
                 )
+            }
+
+            val conto = voce.conto
+            if (mostraConto && conto != null) {
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        iconaDi(conto.icona),
+                        contentDescription = null,
+                        tint = Color(conto.coloreArgb).adattaA(scuro),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        // "Dal" e "sul": un addebito esce da un conto, un
+                        // accredito ci entra. Una frase sola per tutti e due
+                        // ("Conto: Carta") si leggerebbe come un'etichetta
+                        // tecnica, non come quello che e' successo.
+                        stringResource(
+                            if (entrata) R.string.dettaglio_sul_conto else R.string.dettaglio_dal_conto,
+                            conto.nome
+                        ),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             }
 
             // Da dove viene, se non l'ha scritta l'utente. I due casi di null

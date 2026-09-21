@@ -1,5 +1,10 @@
 package com.matteo.spese.ui
 
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -301,7 +306,7 @@ fun SpeseScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
-                    Text(stringResource(R.string.titolo_app), fontWeight = FontWeight.SemiBold)
+                    TitoloConti(stato = stato, onScelta = vm::scegliConto)
                 },
                 navigationIcon = {
                     // Il periodo si cambia da qui o dall'etichetta sopra il
@@ -441,9 +446,11 @@ fun SpeseScreen(
             categoriePerEntrata = stato.categoriePerEntrata,
             oggi = stato.oggi,
             categoriaIniziale = formCategoriaId,
+            conti = stato.contiAttivi,
+            contoIniziale = stato.contoProposto,
             onChiudi = chiudiForm,
-            onSalva = { centesimi, tipoScelto, categoriaId, nota, data ->
-                vm.registra(centesimi, tipoScelto, categoriaId, nota, data)
+            onSalva = { centesimi, tipoScelto, categoriaId, nota, data, contoId ->
+                vm.registra(centesimi, tipoScelto, categoriaId, nota, data, contoId)
                 chiudiForm()
             }
         )
@@ -452,6 +459,7 @@ fun SpeseScreen(
     voceCon(idInDettaglio)?.let { voce ->
         DettaglioMovimentoSheet(
             voce = voce,
+            mostraConto = stato.piuConti,
             onChiudi = { idInDettaglio = null },
             onModifica = {
                 // Prima si chiude il dettaglio, poi si apre la modifica: due
@@ -484,13 +492,135 @@ fun SpeseScreen(
             categoriePerEntrata = stato.categoriePerEntrata,
             oggi = stato.oggi,
             esistente = voce.movimento,
+            // remember: contiPerIlForm costruisce una lista, e il corpo di un
+            // composable rigira a ogni ricomposizione (regola 3).
+            conti = remember(stato.contiAttivi, voce.conto) {
+                contiPerIlForm(stato.contiAttivi, voce.conto)
+            },
             onChiudi = { idInModifica = null },
-            onSalva = { centesimi, tipoScelto, categoriaId, nota, data ->
-                vm.modifica(voce.movimento, centesimi, tipoScelto, categoriaId, nota, data)
+            onSalva = { centesimi, tipoScelto, categoriaId, nota, data, contoId ->
+                vm.modifica(voce.movimento, centesimi, tipoScelto, categoriaId, nota, data, contoId)
                 idInModifica = null
             }
         )
     }
+}
+
+/**
+ * Il titolo in cima, che con piu' conti diventa il selettore del conto.
+ *
+ * Sta nel titolo e non in una riga sotto la barra per due motivi. Il primo e'
+ * lo spazio: tutto quello che sta sopra i pulsanti e' calcolato per tenere il
+ * cerchio grande e fermo, e una riga in piu' lo rimpicciolirebbe. Il secondo e'
+ * che il titolo dice gia' "di cosa parla questa schermata", ed e' esattamente
+ * la domanda a cui risponde il conto scelto.
+ *
+ * Con un conto solo resta il nome dell'app: chi non usa i conti non deve
+ * trovarsi davanti un menu con una voce sola.
+ */
+@Composable
+private fun TitoloConti(stato: StatoConto, onScelta: (Long?) -> Unit) {
+    if (!stato.piuConti) {
+        Text(stringResource(R.string.titolo_app), fontWeight = FontWeight.SemiBold)
+        return
+    }
+
+    var aperto by remember { mutableStateOf(false) }
+    val etichettaScegli = stringResource(R.string.azione_scegli_conto)
+
+    Box {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClickLabel = etichettaScegli, role = Role.DropdownList) {
+                    aperto = true
+                }
+                .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                stato.contoScelto?.nome ?: stringResource(R.string.conti_totale),
+                fontWeight = FontWeight.SemiBold,
+                // Un nome lungo si taglia invece di andare a capo: la barra ha
+                // un'altezza fissa, e su due righe coprirebbe le icone ai lati.
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+        }
+
+        DropdownMenu(expanded = aperto, onDismissRequest = { aperto = false }) {
+            VoceMenuConto(
+                icona = Icons.Default.AccountBalanceWallet,
+                colore = MaterialTheme.colorScheme.onSurfaceVariant,
+                nome = stringResource(R.string.conti_totale),
+                saldoCentesimi = stato.saldoDiTutti,
+                scelta = stato.contoScelto == null,
+                onClick = {
+                    onScelta(null)
+                    aperto = false
+                }
+            )
+            HorizontalDivider()
+            val scuro = sfondoScuro()
+            stato.saldiConti.forEach { voce ->
+                VoceMenuConto(
+                    icona = iconaDi(voce.conto.icona),
+                    colore = Color(voce.conto.coloreArgb).adattaA(scuro),
+                    nome = voce.conto.nome,
+                    saldoCentesimi = voce.saldoCentesimi,
+                    scelta = stato.contoScelto?.id == voce.conto.id,
+                    onClick = {
+                        onScelta(voce.conto.id)
+                        aperto = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Una voce del menu dei conti, con il suo saldo.
+ *
+ * Il saldo sta nel menu e non solo nella schermata dopo averlo scelto: la
+ * domanda "quanti contanti ho?" si risolve aprendo il menu e leggendo, senza
+ * dover cambiare vista e poi tornare indietro.
+ */
+@Composable
+private fun VoceMenuConto(
+    icona: ImageVector,
+    colore: Color,
+    nome: String,
+    saldoCentesimi: Long,
+    scelta: Boolean,
+    onClick: () -> Unit
+) {
+    DropdownMenuItem(
+        text = {
+            Text(nome, fontWeight = if (scelta) FontWeight.SemiBold else FontWeight.Normal)
+        },
+        onClick = onClick,
+        leadingIcon = { Icon(icona, contentDescription = null, tint = colore) },
+        trailingIcon = {
+            Text(
+                saldoCentesimi.formattaEuro(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (saldoCentesimi < 0) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        },
+        // La voce scelta si riconosce anche senza leggere: lo sfondo la segna
+        // come succede nei menu di sistema.
+        modifier = if (scelta) {
+            Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
+        } else {
+            Modifier
+        }
+    )
 }
 
 /**

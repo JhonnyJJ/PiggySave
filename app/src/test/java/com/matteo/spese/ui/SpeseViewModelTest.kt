@@ -2,6 +2,9 @@ package com.matteo.spese.ui
 
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
+import com.matteo.spese.data.Conto
+import com.matteo.spese.data.ID_CONTO_PRINCIPALE
+import com.matteo.spese.data.contoDiPartenza
 import com.matteo.spese.data.Movimento
 import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.Periodo
@@ -581,6 +584,134 @@ class SpeseViewModelTest {
         assertFalse(Verso.ENTRATA.vaBenePer(Tipo.USCITA))
     }
 
+    // --- conti ---
+
+    @Test
+    fun `con tutti i conti il saldo somma ogni conto e ogni saldo iniziale`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(
+                listOf(
+                    uscita(id = 1, centesimi = 5_000, giorno = giornoDelMese(2), categoria = CASA),
+                    uscita(id = 2, centesimi = 1_000, giorno = giornoDelMese(2), categoria = SVAGO)
+                        .copy(contoId = CONTANTI.id)
+                )
+            )
+
+            val stato = avvia(movimenti, MutableStateFlow(DUE_CONTI)).stato.value
+
+            // 1000 + 50 di partenza, meno 50 e 10 spesi.
+            assertEquals(100_000L + 5_000L - 5_000L - 1_000L, stato.saldoCentesimi)
+            assertEquals(stato.saldoCentesimi, stato.saldoDiTutti)
+            assertEquals(6_000L, stato.totaleUscitePeriodo)
+        }
+
+    @Test
+    fun `scegliendo un conto tutto quello che si vede riguarda solo lui`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(
+                listOf(
+                    uscita(id = 1, centesimi = 5_000, giorno = giornoDelMese(2), categoria = CASA),
+                    uscita(id = 2, centesimi = 1_000, giorno = giornoDelMese(2), categoria = SVAGO)
+                        .copy(contoId = CONTANTI.id)
+                )
+            )
+            val vm = avvia(movimenti, MutableStateFlow(DUE_CONTI))
+
+            vm.scegliConto(CONTANTI.id)
+            runCurrent()
+            val stato = vm.stato.value
+
+            // Il saldo e' quello dei contanti, saldo iniziale compreso ma solo
+            // il suo: sommare anche quello del principale darebbe una cifra
+            // che non sta in nessuna tasca.
+            assertEquals(5_000L - 1_000L, stato.saldoCentesimi)
+            // E l'anello e l'elenco guardano le stesse righe del saldo.
+            assertEquals(1_000L, stato.totaleUscitePeriodo)
+            assertEquals(listOf(2L), stato.giorni.flatMap { it.voci }.map { it.movimento.id })
+            // Il totale di tutti resta a disposizione del menu.
+            assertEquals(100_000L + 5_000L - 6_000L, stato.saldoDiTutti)
+        }
+
+    @Test
+    fun `un conto scelto e poi archiviato riporta a tutti i conti`() = runTest(dispatcher) {
+        val conti = MutableStateFlow(DUE_CONTI)
+        val vm = avvia(MovimentiFinti(), conti)
+        vm.scegliConto(CONTANTI.id)
+        runCurrent()
+
+        conti.value = listOf(contoDiPartenza(), CONTANTI.copy(archiviato = true))
+        runCurrent()
+
+        // Il selettore non mostra i conti archiviati: restare su quello
+        // vorrebbe dire una vista che nessun pulsante permette di lasciare.
+        assertNull(vm.stato.value.contoScelto)
+        assertFalse(vm.stato.value.piuConti)
+    }
+
+    @Test
+    fun `con un conto solo il selettore non c'e'`() = runTest(dispatcher) {
+        assertFalse(statoDi(MovimentiFinti()).piuConti)
+    }
+
+    @Test
+    fun `il form propone il conto che si sta guardando`() {
+        val movimenti = listOf(uscita(id = 9, centesimi = 100, giorno = giornoDelMese(1), categoria = CASA))
+
+        assertEquals(CONTANTI.id, contoDaProporre(CONTANTI.id, movimenti, DUE_CONTI))
+    }
+
+    @Test
+    fun `altrimenti propone il conto dell'ultima operazione scritta a mano`() {
+        val movimenti = listOf(
+            uscita(id = 1, centesimi = 100, giorno = giornoDelMese(1), categoria = CASA)
+                .copy(contoId = CONTANTI.id),
+            // Piu' recente, ma generata da una ricorrenza: lo stipendio che
+            // arriva sul conto principale non dice niente su come si paga.
+            entrata(id = 2, centesimi = 100, giorno = giornoDelMese(1)).copy(ricorrenzaId = 5)
+        )
+
+        assertEquals(CONTANTI.id, contoDaProporre(null, movimenti, DUE_CONTI))
+    }
+
+    @Test
+    fun `non propone mai un conto archiviato`() {
+        val movimenti = listOf(
+            uscita(id = 1, centesimi = 100, giorno = giornoDelMese(1), categoria = CASA)
+                .copy(contoId = CONTANTI.id)
+        )
+
+        assertEquals(
+            ID_CONTO_PRINCIPALE,
+            contoDaProporre(null, movimenti, listOf(contoDiPartenza()))
+        )
+    }
+
+    @Test
+    fun `nel form di modifica c'e' anche il conto archiviato dell'operazione`() {
+        val archiviato = CONTANTI.copy(archiviato = true)
+
+        // Senza, nessun chip risulterebbe scelto e salvando la nota
+        // l'operazione cambierebbe conto da sola.
+        assertEquals(
+            listOf(contoDiPartenza(), archiviato),
+            contiPerIlForm(listOf(contoDiPartenza()), archiviato)
+        )
+        assertEquals(DUE_CONTI, contiPerIlForm(DUE_CONTI, CONTANTI))
+    }
+
+    @Test
+    fun `correggere un'operazione senza dire il conto non la sposta`() = runTest(dispatcher) {
+        val originale = uscita(id = 1, centesimi = 100, giorno = giornoDelMese(1), categoria = CASA)
+            .copy(contoId = CONTANTI.id)
+        val movimenti = MovimentiFinti(listOf(originale))
+        val vm = avvia(movimenti, MutableStateFlow(DUE_CONTI))
+
+        vm.modifica(originale, 200, Tipo.USCITA, CASA.id, "", originale.data)
+        runCurrent()
+
+        assertEquals(CONTANTI.id, movimenti.righe.value.single().contoId)
+    }
+
     // --- scritture ---
 
     @Test
@@ -593,7 +724,8 @@ class SpeseViewModelTest {
             tipo = Tipo.ENTRATA,
             categoriaId = STIPENDIO.id,
             nota = "   stipendio   ",
-            data = millisDi(giornoDelMese(1))
+            data = millisDi(giornoDelMese(1)),
+            contoId = ID_CONTO_PRINCIPALE
         )
         runCurrent()
 
@@ -1119,13 +1251,22 @@ class SpeseViewModelTest {
         movimenti: MovimentoDao,
         saldoIniziale: Long = 0L,
         categorie: CategoriaDao = CategorieFinte()
-    ): StatoConto {
-        val vm = SpeseViewModel(
-            movimenti, categorie, RicorrenzeFinte(), dispatcher, flowOf(saldoIniziale)
-        )
+    ): StatoConto = avvia(
+        movimenti,
+        MutableStateFlow(listOf(contoDiPartenza().copy(saldoInizialeCentesimi = saldoIniziale))),
+        categorie
+    ).stato.value
+
+    /** Come statoDi, ma restituisce il ViewModel: serve a chi deve toccarlo. */
+    private fun TestScope.avvia(
+        movimenti: MovimentoDao,
+        conti: Flow<List<Conto>>,
+        categorie: CategoriaDao = CategorieFinte()
+    ): SpeseViewModel {
+        val vm = SpeseViewModel(movimenti, categorie, RicorrenzeFinte(), dispatcher, conti)
         backgroundScope.launch { vm.stato.collect { } }
         runCurrent()
-        return vm.stato.value
+        return vm
     }
 
     /**
@@ -1284,3 +1425,9 @@ private fun entrata(id: Long, centesimi: Long, giorno: LocalDate) =
         categoriaId = null,
         data = millisDi(giorno)
     )
+
+// Il principale con mille euro di partenza, i contanti con cinquanta.
+private val CONTANTI = Conto(
+    id = 2, nome = "Contanti", icona = "contanti", coloreArgb = 0, saldoInizialeCentesimi = 5_000, ordine = 1
+)
+private val DUE_CONTI = listOf(contoDiPartenza().copy(saldoInizialeCentesimi = 100_000), CONTANTI)

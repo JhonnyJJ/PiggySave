@@ -1,5 +1,7 @@
 package com.matteo.spese.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -41,6 +43,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.matteo.spese.R
 import com.matteo.spese.data.Categoria
+import com.matteo.spese.data.Conto
+import com.matteo.spese.data.ID_CONTO_PRINCIPALE
 import com.matteo.spese.data.Movimento
 import com.matteo.spese.data.Tipo
 import com.matteo.spese.data.aMezzanotteLocale
@@ -88,8 +92,22 @@ fun NuovoMovimentoSheet(
     categoriaIniziale: Long? = null,
     /** L'operazione da modificare, oppure null per crearne una nuova. */
     esistente: Movimento? = null,
+    /**
+     * I conti fra cui scegliere, gia' pronti (vedi `contiPerIlForm`). Con uno
+     * solo la scelta non compare.
+     */
+    conti: List<Conto> = emptyList(),
+    /** Il conto proposto per un'operazione nuova; in modifica vale il suo. */
+    contoIniziale: Long = ID_CONTO_PRINCIPALE,
     onChiudi: () -> Unit,
-    onSalva: (centesimi: Long, tipo: Tipo, categoriaId: Long?, nota: String, data: Long) -> Unit
+    onSalva: (
+        centesimi: Long,
+        tipo: Tipo,
+        categoriaId: Long?,
+        nota: String,
+        data: Long,
+        contoId: Long
+    ) -> Unit
 ) {
     val statoSheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scuro = sfondoScuro()
@@ -117,6 +135,9 @@ fun NuovoMovimentoSheet(
         // giorno, e portarsi dietro l'ora la farebbe cadere nel giorno
         // sbagliato appena la si confronta passando da un altro fuso.
         mutableStateOf(esistente?.data ?: oggi.aMezzanotteLocale())
+    }
+    var contoId by rememberSaveable(esistente?.id) {
+        mutableStateOf(esistente?.contoId ?: contoIniziale)
     }
     var calendarioAperto by rememberSaveable { mutableStateOf(false) }
 
@@ -156,6 +177,10 @@ fun NuovoMovimentoSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                // Da quando c'e' anche la fila dei conti, su uno schermo
+                // piccolo o con i caratteri ingranditi Salva puo' finire sotto
+                // il bordo. Il foglio si trascina, ma non scorre da solo.
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp)
         ) {
@@ -243,6 +268,14 @@ fun NuovoMovimentoSheet(
                 }
             }
 
+            // Dopo la categoria e non prima: la strada piu' battuta e' importo,
+            // categoria, Salva, e il conto proposto e' quasi sempre gia' quello
+            // giusto. Sta comunque sopra la nota, perche' e' un dato dei soldi e
+            // la nota no.
+            if (conti.size > 1) {
+                SceltaConto(conti = conti, scelto = contoId, onScelta = { contoId = it })
+            }
+
             Spacer(Modifier.height(16.dp))
 
             OutlinedTextField(
@@ -273,7 +306,8 @@ fun NuovoMovimentoSheet(
                             // create per le entrate.
                             categoriaScelta,
                             nota,
-                            dataMillis
+                            dataMillis,
+                            contoId
                         )
                     }
                 },

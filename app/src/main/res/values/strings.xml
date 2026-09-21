@@ -133,6 +133,13 @@
     <string name="simbolo_euro">€</string>
     <string name="importo_non_valido">Importo non valido</string>
     <string name="campo_categoria">Categoria</string>
+    <string name="campo_conto">Conto</string>
+    <!-- Nel dettaglio di un'operazione. %1$s = nome del conto. -->
+    <string name="dettaglio_dal_conto">Dal conto %1$s</string>
+    <string name="dettaglio_sul_conto">Sul conto %1$s</string>
+    <!-- Non è un testo visibile: è quello che un lettore di schermo annuncia
+         sul titolo in cima, che con più conti apre il menu per sceglierne uno. -->
+    <string name="azione_scegli_conto">Scegli il conto da mostrare</string>
     <string name="campo_nota">Nota (facoltativa)</string>
     <!-- %1$s = la data scelta, gia' formattata. Il segnaposto numerato serve
          alle traduzioni: in un'altra lingua l'ordine delle parti puo' cambiare. -->
