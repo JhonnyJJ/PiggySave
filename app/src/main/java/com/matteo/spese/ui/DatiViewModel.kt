@@ -9,6 +9,7 @@ import androidx.room.withTransaction
 import com.matteo.spese.data.AppDatabase
 import com.matteo.spese.data.CategoriaDao
 import com.matteo.spese.data.ContoDao
+import com.matteo.spese.data.EsitoBackup
 import com.matteo.spese.data.EsitoImportazione
 import com.matteo.spese.data.EsitoMonefy
 import com.matteo.spese.data.InTransazione
@@ -16,9 +17,12 @@ import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.categorieDiPartenza
 import com.matteo.spese.data.contoDiPartenza
+import com.matteo.spese.data.creaBackup
 import com.matteo.spese.data.esportaCsv
 import com.matteo.spese.data.importaCsv
 import com.matteo.spese.data.importaOperazioni
+import com.matteo.spese.data.leggiBackup
+import com.matteo.spese.data.scrivi
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +44,11 @@ sealed interface EsitoDati {
     data class Esportato(val quante: Int) : EsitoDati
     data class Importato(val esito: EsitoImportazione) : EsitoDati
     data class Svuotato(val quante: Int) : EsitoDati
+    data class Ripristinato(val movimenti: Int) : EsitoDati
     data object FileNonValido : EsitoDati
+    /** Come FileNonValido, ma per il backup: i due file si scelgono da due voci diverse. */
+    data object BackupNonValido : EsitoDati
+    data object VersioneTroppoNuova : EsitoDati
     data class Fallito(val messaggio: String) : EsitoDati
 }
 
@@ -102,6 +110,73 @@ class DatiViewModel(
         val categorie = categoriaDao.osservaTutte().first()
         scrivi(esportaCsv(movimenti, categorie, contoDao.osservaTutti().first()))
         EsitoDati.Esportato(movimenti.size)
+    }
+
+    /**
+     * Il backup completo: conti, categorie, ricorrenze e operazioni.
+     *
+     * `adesso` arriva da fuori come tutte le letture dell'orologio (regola 3):
+     * finisce solo dentro il file, ma un test che lo controlla deve poterlo
+     * scegliere.
+     */
+    fun salvaBackup(scrivi: suspend (String) -> Unit, adesso: Long) = lavora {
+        val movimenti = movimentoDao.osservaTutti().first()
+        val backup = creaBackup(
+            conti = contoDao.osservaTutti().first(),
+            categorie = categoriaDao.osservaTutte().first(),
+            movimenti = movimenti,
+            ricorrenze = ricorrenzaDao.osservaTutte().first(),
+            creatoIl = adesso
+        )
+        scrivi(backup.scrivi())
+        EsitoDati.Esportato(movimenti.size)
+    }
+
+    /**
+     * Ripristina un backup: **sostituisce tutto**.
+     *
+     * E' l'unica operazione dell'app, insieme a "Cancella tutti i dati", che
+     * toglie dati che l'utente non ha scelto uno per uno, e per questo la
+     * schermata la fa confermare prima. Sostituire e non fondere e' la scelta
+     * giusta per un ripristino: "rimetti le cose come stavano" non vuol dire
+     * "aggiungi le cose di allora a quelle di adesso". E con gli id conservati
+     * una fusione finirebbe per attaccare operazioni vecchie a categorie nuove
+     * che per caso hanno lo stesso id.
+     *
+     * Il file si legge e si controlla tutto **prima** di aprire la
+     * transazione (vedi leggiBackup): se non va bene, non si e' toccato niente.
+     */
+    fun ripristinaBackup(leggi: suspend () -> String) = lavora {
+        when (val letto = leggiBackup(leggi())) {
+            is EsitoBackup.NonEUnBackup -> EsitoDati.BackupNonValido
+            is EsitoBackup.VersioneTroppoNuova -> EsitoDati.VersioneTroppoNuova
+            is EsitoBackup.Letto -> {
+                val r = letto.ripristino
+                val movimenti = movimentoDao.osservaTutti().first()
+                val ricorrenze = ricorrenzaDao.osservaTutte().first()
+                val categorie = categoriaDao.osservaTutte().first()
+                val conti = contoDao.osservaTutti().first()
+
+                // Prima si svuota, poi si riempie, nella stessa transazione:
+                // se il processo morisse in mezzo, l'utente si ritroverebbe
+                // senza i dati vecchi e senza i nuovi.
+                inTransazione {
+                    // Lo stesso ordine di cancellaTuttiIDati, per le stesse
+                    // foreign key: chi punta se ne va prima di chi e' puntato.
+                    movimenti.forEach { movimentoDao.elimina(it) }
+                    ricorrenze.forEach { ricorrenzaDao.elimina(it) }
+                    categorie.forEach { categoriaDao.elimina(it) }
+                    conti.forEach { contoDao.elimina(it) }
+
+                    // E al contrario per riempire: prima chi e' puntato.
+                    r.conti.forEach { contoDao.inserisci(it) }
+                    r.categorie.forEach { categoriaDao.inserisci(it) }
+                    r.ricorrenze.forEach { ricorrenzaDao.inserisci(it) }
+                    r.movimenti.forEach { movimentoDao.inserisci(it) }
+                }
+                EsitoDati.Ripristinato(r.movimenti.size)
+            }
+        }
     }
 
     fun caricaCsv(leggi: suspend () -> String) = lavora {

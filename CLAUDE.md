@@ -771,6 +771,11 @@ Stanno in `app/src/test/`, girano sulla JVM, si lanciano con `.\gradlew test`.
   `un apk con l'impronta sbagliata viene rifiutato e cancellato` e' la ragione
   per cui l'impronta esiste. La rete e' un'interfaccia (`Rete`) proprio per
   poterli scrivere senza un server acceso.
+- `BackupTest` copre il giro completo del backup (scrivi, rileggi, deve
+  tornare identico, icone e conti compresi) e soprattutto i rifiuti: il
+  ripristino **cancella prima di scrivere**, quindi un file che non sta in
+  piedi (un tipo sconosciuto, un conto che non c'e', un `{}` qualunque) va
+  respinto prima di toccare niente, non scoperto a meta'.
 - `MonefyTest` copre tutto l'import da Monefy tranne le tre query (regola 34):
   che un file qualunque diventi un "no" invece di un crash, che il verso lo dia
   la categoria e non il segno dell'importo, e che il giorno si ricavi nel fuso

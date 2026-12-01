@@ -189,7 +189,15 @@ fun Movimento.tocca(conto: Long): Boolean = contoId == conto || contoDestinazion
  * da un conto a se stesso sparirebbe da ogni saldo (meno e piu' sullo stesso
  * conto), e uno senza destinazione toglierebbe soldi senza darli a nessuno.
  */
-fun Movimento.coerente(): Movimento? = when (tipo) {
+fun Movimento.coerente(): Movimento? = when {
+    // Un importo a zero o negativo non lo scrive il form, ma puo' arrivare da
+    // un backup toccato a mano: il verso lo da' il tipo, e un'uscita di meno
+    // dieci euro sarebbe un'entrata travestita.
+    importoCentesimi <= 0 -> null
+    else -> coerentePerTipo()
+}
+
+private fun Movimento.coerentePerTipo(): Movimento? = when (tipo) {
     Tipo.TRASFERIMENTO ->
         if (contoDestinazioneId == null || contoDestinazioneId == contoId) null
         else copy(categoriaId = null)

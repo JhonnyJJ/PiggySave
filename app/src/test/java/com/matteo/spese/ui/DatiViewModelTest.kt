@@ -76,6 +76,60 @@ class DatiViewModelTest {
         assertEquals(EsitoDati.Esportato(2), vm.esito.value)
     }
 
+    // --- il backup completo ---
+
+    @Test
+    fun `salvare e ripristinare rimette tutto com'era, icone conti e ricorrenze compresi`() =
+        runTest(dispatcher) {
+            val contanti = Conto(
+                id = 2, nome = "Contanti", icona = "portafoglio",
+                coloreArgb = 0xFF2E7D32.toInt(), saldoInizialeCentesimi = 3_000, ordine = 1
+            )
+            val prima = viewModelCon(
+                MovimentiFinti(listOf(SPESA_CASA.copy(contoId = 2), STIPENDIO)),
+                CategorieFinte(listOf(CASA, SVAGO)),
+                RicorrenzeFinte(listOf(AFFITTO)),
+                ContiFinti(listOf(contoDiPartenza(), contanti))
+            )
+            var file = ""
+            prima.salvaBackup(scrivi = { file = it }, adesso = 0)
+            runCurrent()
+
+            // Un telefono nuovo, con i suoi dati di partenza: devono sparire.
+            val movimenti = MovimentiFinti(emptyList())
+            val categorie = CategorieFinte(categorieDiPartenza())
+            val ricorrenze = RicorrenzeFinte(emptyList())
+            val conti = ContiFinti()
+            val dopo = viewModelCon(movimenti, categorie, ricorrenze, conti)
+            dopo.ripristinaBackup { file }
+            runCurrent()
+
+            assertEquals(EsitoDati.Ripristinato(2), dopo.esito.value)
+            assertEquals(listOf(CASA, SVAGO), categorie.righe.value)
+            assertEquals(listOf(AFFITTO), ricorrenze.righe.value)
+            assertEquals(listOf(contoDiPartenza(), contanti), conti.righe.value)
+            assertEquals(
+                listOf(SPESA_CASA.copy(id = 0, contoId = 2), STIPENDIO.copy(id = 0)),
+                movimenti.righe.value
+            )
+        }
+
+    @Test
+    fun `un file che non e' un backup non tocca niente`() = runTest(dispatcher) {
+        val movimenti = MovimentiFinti(listOf(SPESA_CASA))
+        val categorie = CategorieFinte(listOf(CASA))
+        val vm = viewModelCon(movimenti, categorie, RicorrenzeFinte(emptyList()))
+
+        // Il caso da temere: il ripristino cancella prima di scrivere, e un
+        // file sbagliato non deve arrivare a cancellare.
+        vm.ripristinaBackup { "data,importo\n2026-08-05,10\n" }
+        runCurrent()
+
+        assertEquals(EsitoDati.BackupNonValido, vm.esito.value)
+        assertEquals(listOf(SPESA_CASA), movimenti.righe.value)
+        assertEquals(listOf(CASA), categorie.righe.value)
+    }
+
     // --- quello che arriva da fuori ---
 
     @Test

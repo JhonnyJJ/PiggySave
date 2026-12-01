@@ -195,11 +195,20 @@
          che si passa da un CSV e che rientrando si fondono invece di
          sostituire: sono le due cose che si pagano dopo, se uno se le
          immaginava diverse. -->
-    <string name="impostazioni_esportazione">Esportazione</string>
+    <string name="impostazioni_esportazione">Esportazione e backup</string>
     <string name="impostazioni_esporta_csv">Esporta le operazioni</string>
     <string name="impostazioni_esporta_csv_sotto">Un file CSV, da aprire con un foglio di calcolo o un\'altra app</string>
     <string name="impostazioni_importa_csv">Importa da un file</string>
     <string name="impostazioni_importa_csv_sotto">Aggiunge le operazioni di un CSV, saltando quelle già presenti</string>
+    <!-- Il backup è l'altra coppia: porta tutto, ma lo rilegge solo
+         quest'app, e rientrando sostituisce invece di aggiungere. -->
+    <string name="impostazioni_backup">Salva un backup completo</string>
+    <string name="impostazioni_backup_sotto">Conti, categorie con icone e colori, ricorrenze e operazioni</string>
+    <string name="impostazioni_ripristina">Ripristina un backup</string>
+    <string name="impostazioni_ripristina_sotto">Sostituisce tutto quello che c\'è adesso</string>
+    <string name="ripristino_conferma_titolo">Sostituire tutto?</string>
+    <string name="ripristino_conferma_messaggio">I conti, le categorie, le ricorrenze e le operazioni di adesso vengono cancellati e sostituiti con quelli del backup. Non si può annullare.</string>
+    <string name="ripristino_conferma_azione">Sostituisci</string>
 
     <!-- Aggiornamenti. L'app non passa dal Play Store: se ne occupa da sé,
          chiedendo a un solo indirizzo se è uscita una versione nuova. I testi
@@ -253,7 +262,7 @@
     <string name="impostazioni_svuota">Cancella tutti i dati</string>
     <string name="impostazioni_svuota_sotto">Rimette l\'app com\'era appena installata</string>
     <string name="svuota_conferma_titolo">Cancellare tutti i dati?</string>
-    <string name="svuota_conferma_messaggio">Spariscono tutte le operazioni, le ricorrenze e le categorie che hai creato. Tornano le sei categorie di partenza e un conto solo, con il saldo iniziale a zero, come appena scaricata l\'app. Il tema resta quello che hai scelto.\n\nNon si può annullare: se ci tieni a quelle operazioni, esportale prima in un CSV.</string>
+    <string name="svuota_conferma_messaggio">Spariscono tutte le operazioni, le ricorrenze e le categorie che hai creato. Tornano le sei categorie di partenza e un conto solo, con il saldo iniziale a zero, come appena scaricata l\'app. Il tema resta quello che hai scelto.\n\nNon si può annullare: se ci tieni a quei dati, salva prima un backup.</string>
     <string name="svuota_conferma_azione">Cancella tutto</string>
     <plurals name="dati_svuotato">
         <item quantity="one">%1$d operazione cancellata, categorie rimesse a nuovo</item>
@@ -291,6 +300,12 @@
     <!-- Ormai lo dice solo l'import da Monefy: è l'unica lettura che sa
          riconoscere in anticipo di avere in mano il file sbagliato. -->
     <string name="dati_non_valido">Questo file non è un backup di Monefy</string>
+    <string name="dati_backup_non_valido">Questo file non è un backup di PiggySave, o è stato modificato</string>
+    <string name="dati_versione_nuova">Backup fatto con una versione più recente dell\'app: aggiornala prima</string>
+    <plurals name="dati_ripristinato">
+        <item quantity="one">Backup ripristinato: %1$d operazione</item>
+        <item quantity="other">Backup ripristinato: %1$d operazioni</item>
+    </plurals>
     <string name="dati_fallito">Non è riuscito: %1$s</string>
     <!-- Il selettore restituisce un file che poi non si apre: succede con una
          chiavetta staccata a metà o con un file su un cloud non raggiungibile. -->
