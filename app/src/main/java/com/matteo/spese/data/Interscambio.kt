@@ -45,7 +45,10 @@ private val FORMATI_DATA = listOf(
     DateTimeFormatter.ofPattern("dd.MM.yyyy")
 )
 
-/** Come si scrive un'operazione in una riga. L'importo con il punto e sempre positivo. */
+/**
+ * Come si scrive un importo in una riga: con il punto, e positivo tranne che
+ * per una rettifica, che il segno ce l'ha nel database e lo porta anche qui.
+ */
 private fun importoPerCsv(centesimi: Long): String =
     BigDecimal.valueOf(centesimi, 2).toPlainString()
 
@@ -83,6 +86,12 @@ fun esportaCsv(
                                 Tipo.USCITA -> "addebito"
                                 Tipo.ENTRATA -> "accredito"
                                 Tipo.TRASFERIMENTO -> "trasferimento"
+                                // "rettifica" e non "accredito" o "addebito":
+                                // un'altra app la leggerebbe come una spesa o
+                                // un'entrata vera, e reimportata qui finirebbe
+                                // nei totali del mese, cioe' proprio dove la
+                                // rettifica esiste per non stare.
+                                Tipo.RETTIFICA -> "rettifica"
                             },
                             m.categoriaId?.let { nomePerId[it] } ?: "",
                             importoPerCsv(m.importoCentesimi),
@@ -222,6 +231,7 @@ fun importaCsv(testo: String): LetturaCsv {
 
         val trasferimento = campo(iTipo).lowercase()
             .let { it.startsWith("trasferimento") || it.startsWith("transfer") }
+        val rettifica = campo(iTipo).lowercase().startsWith("rettifica")
 
         when {
             giorno == null -> scartate.add("riga $numero: data illeggibile")
@@ -233,6 +243,18 @@ fun importaCsv(testo: String): LetturaCsv {
             // fuori: scartarlo e dirlo e' meglio che inventarsi dove sono finiti.
             trasferimento && (campo(iConto).isBlank() || campo(iArrivo).isBlank()) ->
                 scartate.add("riga $numero: trasferimento senza i due conti")
+            // Il segno si tiene: e' l'unico tipo in cui dice qualcosa, ed e'
+            // l'unico modo di sapere se il conto aveva soldi in piu' o in meno.
+            rettifica -> righe.add(
+                RigaImportata(
+                    giorno = giorno,
+                    tipo = Tipo.RETTIFICA,
+                    categoria = "",
+                    importoCentesimi = if (importo.second) -importo.first else importo.first,
+                    nota = campo(iNota),
+                    conto = campo(iConto)
+                )
+            )
             trasferimento -> righe.add(
                 RigaImportata(
                     giorno = giorno,

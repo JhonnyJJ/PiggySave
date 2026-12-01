@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -27,6 +28,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.matteo.spese.R
+import com.matteo.spese.data.formattaEuro
 import com.matteo.spese.data.parseImportoInCentesimi
 import com.matteo.spese.data.perIlCampoImporto
 import kotlin.math.abs
@@ -62,8 +65,13 @@ fun ModificaContoSheet(
     onChiudi: () -> Unit,
     onSalva: (nome: String, icona: String, coloreArgb: Int, saldoIniziale: Long) -> Unit,
     onArchivia: (Boolean) -> Unit,
-    onElimina: () -> Unit
+    onElimina: () -> Unit,
+    /** Il saldo che c'e' davvero sul conto. Vedi ContiViewModel.sistemaSaldo. */
+    onSistemaSaldo: (saldoVero: Long) -> Unit
 ) {
+    // La finestra del saldo vero, aperta sopra il form.
+    var sistemando by rememberSaveable(voce?.conto?.id) { mutableStateOf(false) }
+
     val statoSheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scuro = sfondoScuro()
     val conto = voce?.conto
@@ -194,9 +202,37 @@ fun ModificaContoSheet(
             }
 
             if (voce != null) {
+                // Fra le azioni e non accanto al saldo iniziale, anche se
+                // parlano tutti e due di saldo: il saldo iniziale e' un campo
+                // del form, che si salva con il resto; questa e' una cosa che
+                // succede subito e lascia una riga fra le operazioni.
+                Spacer(Modifier.height(8.dp))
+                AzioneSecondaria(
+                    icona = ICONA_RETTIFICA,
+                    testo = stringResource(R.string.azione_sistema_saldo),
+                    onClick = { sistemando = true }
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.sistema_saldo_sotto, voce.saldoCentesimi.formattaEuro()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 AzioniConto(voce = voce, onArchivia = onArchivia, onElimina = onElimina)
             }
         }
+    }
+
+    if (sistemando && voce != null) {
+        SistemaSaldo(
+            saldoSecondoLApp = voce.saldoCentesimi,
+            onAnnulla = { sistemando = false },
+            onConferma = { saldoVero ->
+                sistemando = false
+                onSistemaSaldo(saldoVero)
+            }
+        )
     }
 }
 
@@ -271,6 +307,117 @@ private fun AzioniConto(
             pluralStringResource(R.plurals.conto_con_ricorrenze, voce.ricorrenze, voce.ricorrenze)
         )
     }
+}
+
+/**
+ * "Quanto c'e' davvero?": si scrive il saldo vero, e l'app fa la differenza.
+ *
+ * Si chiede il saldo e non la differenza perche' la differenza e' proprio il
+ * calcolo che l'utente faceva a mano per inventarsi una spesa, ed e' quello
+ * che questa finestra esiste per togliergli. Prima di confermare si vede
+ * quanto verra' registrato: un numero che compare in elenco senza che
+ * l'utente l'abbia mai scritto deve almeno essere stato visto.
+ *
+ * Con la conferma si chiude la finestra, non il form del conto: sotto il
+ * pulsante il saldo dell'app diventa quello appena scritto, ed e' la conferma
+ * piu' diretta che sia andata.
+ */
+@Composable
+private fun SistemaSaldo(
+    saldoSecondoLApp: Long,
+    onAnnulla: () -> Unit,
+    onConferma: (saldoVero: Long) -> Unit
+) {
+    // Stesso schema del saldo iniziale: un numero senza segno e due pulsanti,
+    // perche' su alcune tastiere il meno non c'e' (vedi sopra). Il verso parte
+    // da quello del saldo di adesso: chi ha la carta in rosso scrivera' quasi
+    // certamente un altro rosso.
+    var testo by rememberSaveable { mutableStateOf("") }
+    var inRosso by rememberSaveable { mutableStateOf(saldoSecondoLApp < 0) }
+
+    // Regola 15: vuoto non e' sbagliato, spegne e basta.
+    val letto = if (testo.isBlank()) null else parseImportoInCentesimi(testo)
+    val illeggibile = testo.isNotBlank() && letto == null
+    val saldoVero = letto?.let { if (inRosso) -it else it }
+    // Una sottrazione, non un calcolo sui dati: la regola 3 riguarda i giri
+    // sulle liste, che qui non ci sono.
+    val differenza = saldoVero?.let { it - saldoSecondoLApp }
+
+    AlertDialog(
+        onDismissRequest = onAnnulla,
+        title = { Text(stringResource(R.string.sistema_saldo_titolo)) },
+        text = {
+            Column {
+                Text(
+                    stringResource(
+                        R.string.sistema_saldo_spiegazione,
+                        saldoSecondoLApp.formattaEuro()
+                    ),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(Modifier.height(16.dp))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = !inRosso,
+                        onClick = { inRosso = false },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                    ) {
+                        Text(stringResource(R.string.saldo_in_positivo))
+                    }
+                    SegmentedButton(
+                        selected = inRosso,
+                        onClick = { inRosso = true },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                    ) {
+                        Text(stringResource(R.string.saldo_in_rosso))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = testo,
+                    onValueChange = { testo = it },
+                    label = { Text(stringResource(R.string.campo_saldo_vero)) },
+                    suffix = { Text(stringResource(R.string.simbolo_euro)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = illeggibile,
+                    supportingText = {
+                        when {
+                            illeggibile -> Text(stringResource(R.string.importo_non_valido))
+                            differenza == null -> Unit
+                            differenza == 0L -> Text(stringResource(R.string.sistema_saldo_gia_giusto))
+                            else -> Text(
+                                stringResource(
+                                    R.string.sistema_saldo_differenza,
+                                    stringResource(
+                                        if (differenza > 0) R.string.importo_accredito
+                                        else R.string.importo_addebito,
+                                        abs(differenza).formattaEuro()
+                                    )
+                                )
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { saldoVero?.let(onConferma) },
+                // Spento anche quando la differenza e' zero: confermare non
+                // farebbe niente, e un pulsante che non fa niente sembra rotto.
+                enabled = differenza != null && differenza != 0L
+            ) {
+                Text(stringResource(R.string.azione_sistema))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onAnnulla) {
+                Text(stringResource(R.string.azione_annulla))
+            }
+        }
+    )
 }
 
 @Composable

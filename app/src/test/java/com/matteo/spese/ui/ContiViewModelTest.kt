@@ -9,6 +9,7 @@ import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.Tipo
+import com.matteo.spese.data.aMezzanotteLocale
 import com.matteo.spese.data.contoDiPartenza
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,6 +29,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.LocalDate
 
 /**
  * La schermata dei conti: i saldi di ciascuno, il totale, e quando un conto si
@@ -243,6 +245,67 @@ class ContiViewModelTest {
             assertFalse(voci.nomeContoLibero("   "))
         }
 
+    // --- sistemare il saldo ---
+
+    @Test
+    fun `sistemare il saldo registra la differenza come rettifica di oggi`() = runTest(dispatcher) {
+        val mondo = Mondo(
+            conti = listOf(PRINCIPALE, CONTANTI),
+            movimenti = listOf(uscita(id = 1, conto = CONTANTI.id, centesimi = 1_200))
+        )
+        val vm = avvia(mondo)
+
+        // L'app dice 38,00; nel portafoglio ce ne sono 30,50.
+        vm.sistemaSaldo(CONTANTI.id, 3_050)
+        runCurrent()
+
+        val rettifica = mondo.movimenti.righe.value.single { it.tipo == Tipo.RETTIFICA }
+        assertEquals(-750L, rettifica.importoCentesimi)
+        assertEquals(CONTANTI.id, rettifica.contoId)
+        assertEquals(OGGI.aMezzanotteLocale(), rettifica.data)
+        assertEquals(3_050L, vm.stato.value.voci.first { it.conto.id == CONTANTI.id }.saldoCentesimi)
+    }
+
+    @Test
+    fun `sistemare due volte allo stesso saldo registra una rettifica sola`() = runTest(dispatcher) {
+        // Il doppio tocco su Conferma. Si chiede "deve fare X", non "aggiungi
+        // Y": la seconda volta il conto fa gia' X e non c'e' niente da fare.
+        val mondo = Mondo(conti = listOf(PRINCIPALE, CONTANTI))
+        val vm = avvia(mondo)
+
+        vm.sistemaSaldo(CONTANTI.id, 10_000)
+        vm.sistemaSaldo(CONTANTI.id, 10_000)
+        runCurrent()
+
+        assertEquals(1, mondo.movimenti.righe.value.size)
+        assertEquals(5_000L, mondo.movimenti.righe.value.single().importoCentesimi)
+    }
+
+    @Test
+    fun `un saldo che torna gia' non lascia righe nell'elenco`() = runTest(dispatcher) {
+        val mondo = Mondo(conti = listOf(PRINCIPALE, CONTANTI))
+        val vm = avvia(mondo)
+
+        vm.sistemaSaldo(CONTANTI.id, CONTANTI.saldoInizialeCentesimi)
+        runCurrent()
+
+        assertEquals(emptyList<Movimento>(), mondo.movimenti.righe.value)
+    }
+
+    @Test
+    fun `la rettifica tocca solo il suo conto`() = runTest(dispatcher) {
+        val mondo = Mondo(conti = listOf(PRINCIPALE, CONTANTI))
+        val vm = avvia(mondo)
+
+        vm.sistemaSaldo(ID_CONTO_PRINCIPALE, 20_000)
+        runCurrent()
+
+        val voci = vm.stato.value.voci
+        assertEquals(20_000L, voci.first { it.conto.id == ID_CONTO_PRINCIPALE }.saldoCentesimi)
+        assertEquals(5_000L, voci.first { it.conto.id == CONTANTI.id }.saldoCentesimi)
+        assertEquals(25_000L, vm.stato.value.totaleCentesimi)
+    }
+
     // ------------------------------------------------------------------
     // Impalcatura
     // ------------------------------------------------------------------
@@ -266,7 +329,7 @@ class ContiViewModelTest {
     }
 
     private fun TestScope.avvia(mondo: Mondo): ContiViewModel {
-        val vm = ContiViewModel(mondo.conti, mondo.movimenti, mondo.ricorrenze, dispatcher)
+        val vm = ContiViewModel(mondo.conti, mondo.movimenti, mondo.ricorrenze, dispatcher) { OGGI }
         // Senza qualcuno in ascolto il flusso non parte (WhileSubscribed).
         backgroundScope.launch { vm.stato.collect { } }
         runCurrent()
@@ -311,6 +374,9 @@ class ContiViewModelTest {
 }
 
 private val PRINCIPALE = contoDiPartenza()
+
+/** Un giorno qualsiasi, fisso: qui conta solo che la rettifica ci cada sopra. */
+private val OGGI = LocalDate.of(2026, 12, 1)
 private val CONTANTI = Conto(
     id = 2, nome = "Contanti", icona = "contanti", coloreArgb = 0, saldoInizialeCentesimi = 5_000, ordine = 1
 )

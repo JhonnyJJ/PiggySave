@@ -146,7 +146,9 @@ fun ContiScreen(
             onElimina = {
                 voce?.let { vm.elimina(it.conto) }
                 inModifica = null
-            }
+            },
+            // Il form resta aperto: vedi SistemaSaldo.
+            onSistemaSaldo = { saldoVero -> voce?.let { vm.sistemaSaldo(it.conto.id, saldoVero) } }
         )
     }
 }

@@ -2,6 +2,8 @@ package com.matteo.spese.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Un posto in cui stanno dei soldi: il portafoglio, una carta, un conto in banca.
@@ -103,3 +105,33 @@ suspend fun traslocaSaldoIniziale(
     contoDao.impostaSaldoIniziale(ID_CONTO_PRINCIPALE, vecchio)
     dimenticaVecchio()
 }
+
+/**
+ * La rettifica che porta un conto da quanto dice l'app a quanto c'e' davvero,
+ * o null se coincidono gia'.
+ *
+ * Si chiede il saldo **vero**, non la differenza: la differenza e' proprio il
+ * conto che l'utente faceva a mano e che questa funzione esiste per togliergli.
+ *
+ * Ha un effetto utile in piu': e' idempotente per costruzione (regola 17).
+ * "Il conto deve fare 812 euro" detto due volte di fila da' una rettifica la
+ * prima volta e niente la seconda, perche' la seconda volta il saldo e' gia'
+ * 812. Se invece si chiedesse "aggiungi -38 euro", un doppio tocco li
+ * toglierebbe due volte.
+ *
+ * Cade sul giorno di oggi: e' il giorno in cui si e' guardato il conto, e da li'
+ * in poi i numeri tornano. Metterla indietro, sul giorno in cui si e' smesso di
+ * segnare, sembrerebbe piu' esatto ma e' un giorno che nessuno sa davvero.
+ */
+fun rettificaPer(
+    contoId: Long,
+    saldoSecondoLApp: Long,
+    saldoVero: Long,
+    oggi: LocalDate,
+    zona: ZoneId = ZoneId.systemDefault()
+): Movimento? = Movimento(
+    importoCentesimi = saldoVero - saldoSecondoLApp,
+    tipo = Tipo.RETTIFICA,
+    data = oggi.aMezzanotteLocale(zona),
+    contoId = contoId
+).coerente()

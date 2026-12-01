@@ -12,15 +12,21 @@ import com.matteo.spese.data.ID_CONTO_PRINCIPALE
 import com.matteo.spese.data.MovimentoDao
 import com.matteo.spese.data.RicorrenzaDao
 import com.matteo.spese.data.effettoSu
+import com.matteo.spese.data.rettificaPer
 import com.matteo.spese.data.tocca
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 /**
  * Un conto con quello che serve alla sua riga e al suo form.
@@ -90,8 +96,18 @@ class ContiViewModel(
     private val contoDao: ContoDao,
     private val movimentoDao: MovimentoDao,
     private val ricorrenzaDao: RicorrenzaDao,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /**
+     * Che giorno e', per la data della rettifica. Una funzione e non
+     * `LocalDate.now()` scritto dentro, cosi' un test puo' fingere un giorno.
+     */
+    private val oggi: () -> LocalDate = { LocalDate.now() }
 ) : ViewModel() {
+
+    /**
+     * Fa passare una rettifica alla volta. Vedi sistemaSaldo.
+     */
+    private val unaRettificaAllaVolta = Mutex()
 
     val stato: StateFlow<StatoConti> =
         combine(
@@ -178,6 +194,35 @@ class ContiViewModel(
             // Riattivare si puo' sempre; archiviare solo se e' permesso.
             if (archiviato && !voce.archiviabile) return@launch
             contoDao.aggiorna(voce.conto.copy(archiviato = archiviato))
+        }
+    }
+
+    /**
+     * Porta il saldo di un conto a quello che c'e' davvero, registrando la
+     * differenza come rettifica (vedi Tipo.RETTIFICA e rettificaPer).
+     *
+     * Il saldo dell'app si ricalcola qui dal database e non si prende da
+     * `stato`, che e' un'istantanea: se l'utente tocca due volte Conferma, la
+     * seconda deve vedere la rettifica scritta dalla prima e concludere che
+     * non c'e' piu' niente da fare. E' anche il motivo del Mutex: senza, le due
+     * coroutine potrebbero leggere tutte e due prima che una delle due scriva,
+     * e la differenza finirebbe registrata due volte. La garanzia viene dalla
+     * forma della domanda ("deve fare X", non "aggiungi Y"), il Mutex le
+     * impedisce di essere aggirata.
+     */
+    fun sistemaSaldo(contoId: Long, saldoVeroCentesimi: Long) {
+        viewModelScope.launch {
+            // Sul dispatcher (regola 5): e' una somma su tutte le operazioni.
+            unaRettificaAllaVolta.withLock {
+                withContext(dispatcher) {
+                    val conto = contoDao.osservaTutti().first().firstOrNull { it.id == contoId }
+                        ?: return@withContext
+                    val saldo = conto.saldoInizialeCentesimi +
+                        movimentoDao.osservaTutti().first().sumOf { it.effettoSu(contoId) }
+                    rettificaPer(contoId, saldo, saldoVeroCentesimi, oggi())
+                        ?.let { movimentoDao.inserisci(it) }
+                }
+            }
         }
     }
 

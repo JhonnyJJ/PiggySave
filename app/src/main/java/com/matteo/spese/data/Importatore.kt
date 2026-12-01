@@ -184,8 +184,12 @@ suspend fun importaOperazioni(
             // Anche gli accrediti portano la loro categoria, da quando le
             // categorie hanno un verso. Prima qui c'era un
             // `riga.tipo == Tipo.USCITA &&`, che le buttava via.
-            // Un trasferimento non ha categoria, qualunque cosa dica il file.
-            val categoriaId = if (riga.categoria.isNotBlank() && riga.tipo != Tipo.TRASFERIMENTO) {
+            // Un trasferimento non ha categoria, qualunque cosa dica il file, e
+            // nemmeno una rettifica. Elencati per nome e non come "diverso da
+            // TRASFERIMENTO": era scritto cosi', e la rettifica arrivata dopo
+            // sarebbe passata, facendo nascere una categoria per lei.
+            val conCategoria = riga.tipo == Tipo.ENTRATA || riga.tipo == Tipo.USCITA
+            val categoriaId = if (riga.categoria.isNotBlank() && conCategoria) {
                 val chiaveNome = riga.categoria.trim().lowercase()
                 when (val gia = perNome[chiaveNome]) {
                     null -> {
@@ -201,7 +205,7 @@ suspend fun importaOperazioni(
                                 Tipo.ENTRATA -> Verso.ENTRATA
                                 // Non ci si arriva (vedi la condizione sopra),
                                 // ma il when deve saperlo.
-                                Tipo.TRASFERIMENTO -> Verso.ENTRAMBI
+                                Tipo.TRASFERIMENTO, Tipo.RETTIFICA -> Verso.ENTRAMBI
                             }
                         )
                         val id = categoriaDao.inserisci(nuova)

@@ -2,6 +2,7 @@ package com.matteo.spese.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -11,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import com.matteo.spese.R
 import com.matteo.spese.data.Tipo
 import com.matteo.spese.data.formattaEuro
+import kotlin.math.abs
 
 /*
  * Come si presenta un'operazione: il nome, l'icona, l'importo col suo segno.
@@ -32,13 +34,22 @@ fun titoloDi(voce: VoceMovimento): String = when (voce.movimento.tipo) {
     )
     Tipo.ENTRATA -> voce.categoria?.nome ?: stringResource(R.string.azione_accredito)
     Tipo.USCITA -> voce.categoria?.nome ?: stringResource(R.string.senza_categoria)
+    Tipo.RETTIFICA -> stringResource(R.string.rettifica)
 }
 
 fun iconaDi(voce: VoceMovimento): ImageVector = when (voce.movimento.tipo) {
     Tipo.TRASFERIMENTO -> Icons.Default.SwapHoriz
     Tipo.ENTRATA -> Icons.Default.Add
     Tipo.USCITA -> iconaDi(voce.categoria?.icona ?: "")
+    Tipo.RETTIFICA -> ICONA_RETTIFICA
 }
+
+/**
+ * La bilancia: e' "far tornare i conti". Sta in una costante perche' la usano
+ * anche il gruppo nell'elenco per categoria e il pulsante del conto, e sono la
+ * stessa cosa vista da tre parti.
+ */
+val ICONA_RETTIFICA: ImageVector get() = Icons.Default.Balance
 
 /**
  * Il colore dell'icona: quello della categoria se c'e', altrimenti uno neutro
@@ -55,7 +66,10 @@ fun coloreIconaDi(voce: VoceMovimento): Color =
  */
 @Composable
 fun importoDi(voce: VoceMovimento): String {
-    val cifra = voce.movimento.importoCentesimi.formattaEuro()
+    // abs(): l'importo di una rettifica ha gia' il suo segno (vedi
+    // Movimento.importoCentesimi), e il segno qui lo mette `segno`. Senza,
+    // una rettifica in meno si leggerebbe "- -38,00 €".
+    val cifra = abs(voce.movimento.importoCentesimi).formattaEuro()
     return when {
         voce.segno > 0 -> stringResource(R.string.importo_accredito, cifra)
         voce.segno < 0 -> stringResource(R.string.importo_addebito, cifra)

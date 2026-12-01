@@ -112,6 +112,7 @@ import com.matteo.spese.data.Periodo
 import com.matteo.spese.data.Tipo
 import com.matteo.spese.data.formattaEuro
 import com.matteo.spese.data.giornoLocale
+import com.matteo.spese.data.siModificaDalForm
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -493,7 +494,11 @@ fun SpeseScreen(
         )
     }
 
-    voceCon(idInModifica)?.let { voce ->
+    // takeIf: per arrivare qui con una rettifica serve una strada che oggi non
+    // c'e' (lo swipe e il pulsante sono spenti). Ma il form la scambierebbe
+    // per un accredito, e salvando la trasformerebbe in uno: meglio che la
+    // condizione stia anche qui, dove il danno si farebbe.
+    voceCon(idInModifica)?.takeIf { it.movimento.siModificaDalForm() }?.let { voce ->
         NuovoMovimentoSheet(
             tipo = voce.movimento.tipo,
             categoriePerUscita = stato.categoriePerUscita,
@@ -1356,6 +1361,7 @@ private fun SchedaGruppo(
             Tipo.ENTRATA -> R.string.gruppo_accrediti
             Tipo.USCITA -> R.string.senza_categoria
             Tipo.TRASFERIMENTO -> R.string.gruppo_trasferimenti
+            Tipo.RETTIFICA -> R.string.gruppo_rettifiche
         }
     )
 
@@ -1402,6 +1408,7 @@ private fun SchedaGruppo(
                             Tipo.ENTRATA -> Icons.Default.Add
                             Tipo.TRASFERIMENTO -> Icons.Default.SwapHoriz
                             Tipo.USCITA -> iconaDi(gruppo.categoria?.icona ?: "")
+                            Tipo.RETTIFICA -> ICONA_RETTIFICA
                         },
                         contentDescription = null,
                         tint = colore,
@@ -1439,6 +1446,14 @@ private fun SchedaGruppo(
                             R.string.importo_addebito, gruppo.totaleCentesimi.formattaEuro()
                         )
                         Tipo.TRASFERIMENTO -> gruppo.totaleCentesimi.formattaEuro()
+                        // Il totale delle rettifiche ha il segno (vedi
+                        // gruppiDi): si scrive come quello di un accredito o
+                        // di un addebito, a seconda di dove e' andato il saldo.
+                        Tipo.RETTIFICA -> stringResource(
+                            if (gruppo.totaleCentesimi >= 0) R.string.importo_accredito
+                            else R.string.importo_addebito,
+                            abs(gruppo.totaleCentesimi).formattaEuro()
+                        )
                     },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
@@ -1531,7 +1546,15 @@ private fun RigaOperazioneBreve(
         )
         Spacer(Modifier.width(12.dp))
         Text(
-            voce.movimento.importoCentesimi.formattaEuro(),
+            // Qui la cifra va senza segno: lo dice gia' il gruppo ("Casa",
+            // "Accrediti"). Le rettifiche invece stanno in un gruppo solo ma
+            // vanno nei due versi, e senza segno una in piu' e una in meno
+            // sarebbero due righe uguali.
+            if (voce.movimento.tipo == Tipo.RETTIFICA) {
+                importoDi(voce)
+            } else {
+                voce.movimento.importoCentesimi.formattaEuro()
+            },
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium
         )
@@ -1679,6 +1702,10 @@ private fun RigaMovimento(
 
     SwipeToDismissBox(
         state = statoSwipe,
+        // Una rettifica non si modifica (vedi siModificaDalForm): il gesto a
+        // destra non parte nemmeno, invece di aprire un form che non la sa
+        // mostrare. Eliminarla invece si', come qualunque altra riga.
+        enableDismissFromStartToEnd = voce.movimento.siModificaDalForm(),
         backgroundContent = {
             Box(
                 Modifier

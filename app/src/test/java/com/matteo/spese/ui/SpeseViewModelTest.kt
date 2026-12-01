@@ -673,6 +673,35 @@ class SpeseViewModelTest {
     }
 
     @Test
+    fun `una rettifica cambia il saldo ma non le spese ne' gli accrediti del periodo`() =
+        runTest(dispatcher) {
+            // Il caso per cui esiste: un mese senza segnare niente, e sul conto
+            // ci sono 380 euro in meno di quanto dice l'app.
+            val sistemata = Movimento(
+                id = 1, importoCentesimi = -38_000, tipo = Tipo.RETTIFICA,
+                data = millisDi(giornoDelMese(1)), contoId = ID_CONTO_PRINCIPALE
+            )
+            val movimenti = MovimentiFinti(
+                listOf(sistemata, uscita(id = 2, centesimi = 1_000, giorno = giornoDelMese(1), categoria = CASA))
+            )
+
+            val stato = avvia(movimenti, MutableStateFlow(DUE_CONTI)).stato.value
+
+            assertEquals(105_000L - 38_000L - 1_000L, stato.saldoCentesimi)
+            // Le spese del mese sono quei dieci euro e basta: se ci finissero i
+            // 380, l'anello direbbe che il mese e' andato in una categoria che
+            // nessuno ha scelto.
+            assertEquals(1_000L, stato.totaleUscitePeriodo)
+            assertEquals(0L, stato.totaleAccreditiPeriodo)
+            assertEquals(listOf(1_000L), stato.usciteDelPeriodo.map { it.totaleCentesimi })
+            // Nell'elenco per categoria c'e', in fondo e con il suo segno.
+            val gruppo = stato.gruppiDelPeriodo.last()
+            assertEquals(CHIAVE_RETTIFICHE, gruppo.chiave)
+            assertEquals(-38_000L, gruppo.totaleCentesimi)
+            assertEquals(-1, gruppo.voci.single().segno)
+        }
+
+    @Test
     fun `guardando un conto il trasferimento ha il segno di quel conto`() = runTest(dispatcher) {
         val movimenti = MovimentiFinti(listOf(prelievo(id = 1, centesimi = 5_000)))
         val vm = avvia(movimenti, MutableStateFlow(DUE_CONTI))

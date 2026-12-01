@@ -30,7 +30,30 @@ import androidx.room.PrimaryKey
 enum class Tipo {
     ENTRATA,
     USCITA,
-    TRASFERIMENTO
+    TRASFERIMENTO,
+
+    /**
+     * La correzione del saldo di un conto: "sul conto c'e' X, l'app dice Y".
+     *
+     * Serve quando per un po' non si sono segnate le spese. Prima l'unico modo
+     * era fare la differenza a mano e registrarla come una spesa inventata,
+     * che finiva nei totali del mese e nell'anello come se in quel mese si
+     * fossero spesi davvero quei soldi in quella categoria.
+     *
+     * Come un trasferimento, non entra in nessun totale del periodo ne'
+     * nell'anello: non si sa in cosa siano andati quei soldi, ne' quando. Ma a
+     * differenza del trasferimento cambia il saldo, ed e' tutto il suo scopo.
+     *
+     * *Perche' un'operazione con una data e non un ritocco al saldo iniziale*
+     * (che pure non ha data, regola 36): il saldo iniziale e' quanto c'era
+     * **prima** di cominciare a contare, e correggerlo sposterebbe all'indietro
+     * anche tutti i saldi dei mesi in cui i conti tornavano. La rettifica dice
+     * invece "da qui in poi", si vede nell'elenco, e si toglie come qualunque
+     * altra operazione.
+     *
+     * L'importo, solo qui, ha il segno: vedi Movimento.importoCentesimi.
+     */
+    RETTIFICA
 }
 
 /**
@@ -87,7 +110,19 @@ data class Movimento(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
 
-    /** Sempre positivo. Il verso lo dice 'tipo'. */
+    /**
+     * Sempre positivo, e il verso lo dice 'tipo'. Con un'eccezione: la
+     * RETTIFICA, dove e' positivo se il conto aveva piu' soldi di quanto
+     * credeva l'app, negativo se ne aveva meno.
+     *
+     * *Perche' l'eccezione invece di due tipi (rettifica in piu', in meno).*
+     * Il verso di una rettifica non e' una scelta dell'utente: e' il segno di
+     * una differenza, e due tipi vorrebbero dire scrivere ogni `when` con un
+     * ramo in piu' per dire due volte la stessa cosa. Il prezzo e' che chi
+     * mostra l'importo di una rettifica deve prenderne il valore assoluto:
+     * per questo i posti che lo scrivono passano da `importoDi` (ui) e non
+     * leggono questo campo da soli.
+     */
     val importoCentesimi: Long,
 
     val tipo: Tipo,
@@ -154,6 +189,8 @@ fun Movimento.conSegno(): Long = when (tipo) {
     // Guardando tutti i conti insieme, un trasferimento non sposta niente:
     // esce da una tasca ed entra nell'altra.
     Tipo.TRASFERIMENTO -> 0L
+    // Il segno ce l'ha gia'.
+    Tipo.RETTIFICA -> importoCentesimi
 }
 
 /**
@@ -171,6 +208,7 @@ fun Movimento.effettoSu(conto: Long): Long = when (tipo) {
         contoDestinazioneId -> importoCentesimi
         else -> 0L
     }
+    Tipo.RETTIFICA -> if (contoId == conto) importoCentesimi else 0L
 }
 
 /**
@@ -190,6 +228,9 @@ fun Movimento.tocca(conto: Long): Boolean = contoId == conto || contoDestinazion
  * conto), e uno senza destinazione toglierebbe soldi senza darli a nessuno.
  */
 fun Movimento.coerente(): Movimento? = when {
+    // Una rettifica di zero non corregge niente: e' una riga in piu' nell'elenco
+    // che dice "qui non e' successo niente".
+    tipo == Tipo.RETTIFICA -> if (importoCentesimi == 0L) null else coerentePerTipo()
     // Un importo a zero o negativo non lo scrive il form, ma puo' arrivare da
     // un backup toccato a mano: il verso lo da' il tipo, e un'uscita di meno
     // dieci euro sarebbe un'entrata travestita.
@@ -202,4 +243,20 @@ private fun Movimento.coerentePerTipo(): Movimento? = when (tipo) {
         if (contoDestinazioneId == null || contoDestinazioneId == contoId) null
         else copy(categoriaId = null)
     Tipo.ENTRATA, Tipo.USCITA -> copy(contoDestinazioneId = null)
+    // Niente categoria: non si sa dove siano andati quei soldi, ed e' proprio
+    // il motivo per cui esiste. Niente ricorrenza: la scrive l'utente.
+    Tipo.RETTIFICA -> copy(categoriaId = null, contoDestinazioneId = null, ricorrenzaId = null)
+}
+
+/**
+ * Se questa operazione si corregge con il form delle operazioni.
+ *
+ * Una rettifica no: il form chiede un importo e un verso, mentre una rettifica
+ * e' la differenza fra due saldi, e correggerla a mano romperebbe proprio
+ * quello che garantisce, cioe' che dopo di lei il saldo e' quello vero. Se e'
+ * sbagliata si elimina e si rifa' dal conto.
+ */
+fun Movimento.siModificaDalForm(): Boolean = when (tipo) {
+    Tipo.ENTRATA, Tipo.USCITA, Tipo.TRASFERIMENTO -> true
+    Tipo.RETTIFICA -> false
 }

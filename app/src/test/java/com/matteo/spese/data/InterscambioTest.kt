@@ -69,6 +69,24 @@ class InterscambioTest {
     }
 
     @Test
+    fun `una rettifica fa andata e ritorno come rettifica, con il suo segno`() {
+        val sistemata = Movimento(
+            id = 1, importoCentesimi = -3_800, tipo = Tipo.RETTIFICA,
+            data = LocalDate.of(2026, 8, 5).aMezzanotteLocale(roma), contoId = 2
+        )
+
+        val csv = esportaCsv(listOf(sistemata), emptyList(), listOf(principale, contanti), roma)
+        // Non "addebito": un'altra app la conterebbe fra le spese, e
+        // reimportata qui finirebbe nei totali del mese.
+        assertEquals("2026-08-05,rettifica,,-38.00,,Contanti,", csv.lines()[1])
+
+        val riga = importaCsv(csv).righe.single()
+        assertEquals(Tipo.RETTIFICA, riga.tipo)
+        assertEquals(-3_800L, riga.importoCentesimi)
+        assertEquals("Contanti", riga.conto)
+    }
+
+    @Test
     fun `un trasferimento senza i due conti si scarta invece di diventare un accredito`() {
         // Senza i conti non si sa da dove a dove: dirlo e' meglio che
         // inventarsi dei soldi arrivati da fuori.

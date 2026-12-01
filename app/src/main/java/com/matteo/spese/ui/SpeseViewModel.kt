@@ -128,10 +128,12 @@ private data class Vista(
  */
 internal fun contoDaProporre(scelto: Long?, movimenti: List<Movimento>, attivi: List<Conto>): Long {
     if (scelto != null) return scelto
-    // Senza i trasferimenti: un prelievo parte dalla carta, ma dopo averlo
-    // fatto si spende in contanti.
+    // Solo entrate e uscite. Non i trasferimenti: un prelievo parte dalla
+    // carta, ma dopo averlo fatto si spende in contanti. E non le rettifiche:
+    // sistemare il saldo della carta non dice niente su come si paghera' il
+    // prossimo caffe'.
     val ultimo = movimenti
-        .filter { it.ricorrenzaId == null && it.tipo != Tipo.TRASFERIMENTO }
+        .filter { it.ricorrenzaId == null && (it.tipo == Tipo.ENTRATA || it.tipo == Tipo.USCITA) }
         .maxByOrNull { it.id }?.contoId
     return ultimo?.takeIf { id -> attivi.any { it.id == id } }
         ?: attivi.firstOrNull()?.id
@@ -187,6 +189,7 @@ data class GruppoCategoria(
 const val CHIAVE_ACCREDITI = -1L
 const val CHIAVE_SENZA_CATEGORIA = -2L
 const val CHIAVE_TRASFERIMENTI = -3L
+const val CHIAVE_RETTIFICHE = -4L
 
 /** Quanto e' stato speso in una categoria, con la categoria gia' risolta. */
 data class TotaleCategoria(
@@ -745,12 +748,14 @@ class SpeseViewModel(
         voceDi: (Movimento) -> VoceMovimento,
         totaleUscite: Long
     ): List<GruppoCategoria> {
-        // Tre gruppi e non una partition in due: con due, i trasferimenti
-        // sarebbero finiti in quello "non entrate", cioe' fra le spese.
+        // Un gruppo per tipo e non una partition in due: con due, i
+        // trasferimenti e le rettifiche sarebbero finiti in quello "non
+        // entrate", cioe' fra le spese.
         val perTipo = delPeriodo.groupBy { it.tipo }
         val entrate = perTipo[Tipo.ENTRATA].orEmpty()
         val uscite = perTipo[Tipo.USCITA].orEmpty()
         val trasferimenti = perTipo[Tipo.TRASFERIMENTO].orEmpty()
+        val rettifiche = perTipo[Tipo.RETTIFICA].orEmpty()
 
         val gruppiUscite = uscite
             // La chiave e' la categoria gia' risolta e non il suo id: una
@@ -797,6 +802,23 @@ class SpeseViewModel(
                         totaleCentesimi = trasferimenti.sumOf { it.importoCentesimi },
                         percentuale = null,
                         voci = trasferimenti.map(voceDi)
+                    )
+                )
+            }
+            // In fondo anche loro, per la stessa ragione dei trasferimenti:
+            // non sono spese, ma hanno cambiato il saldo, e un'operazione che
+            // non compare in nessun elenco e' un'operazione sparita.
+            if (rettifiche.isNotEmpty()) {
+                add(
+                    GruppoCategoria(
+                        chiave = CHIAVE_RETTIFICHE,
+                        categoria = null,
+                        tipo = Tipo.RETTIFICA,
+                        // Con il segno: due rettifiche, una in piu' e una in
+                        // meno, si compensano, e il totale deve dirlo.
+                        totaleCentesimi = rettifiche.sumOf { it.conSegno() },
+                        percentuale = null,
+                        voci = rettifiche.map(voceDi)
                     )
                 )
             }

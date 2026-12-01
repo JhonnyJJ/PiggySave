@@ -140,6 +140,12 @@
     <!-- Il titolo di un trasferimento nelle liste. %1$s = da, %2$s = a. -->
     <string name="trasferimento_da_a">%1$s → %2$s</string>
     <string name="gruppo_trasferimenti">Trasferimenti</string>
+    <!-- La rettifica: la differenza fra quanto c'è davvero su un conto e
+         quanto diceva l'app. Cambia il saldo ma non è né un'entrata né
+         un'uscita, e la spiegazione lo dice dove la si guarda da vicino. -->
+    <string name="rettifica">Rettifica</string>
+    <string name="gruppo_rettifiche">Rettifiche</string>
+    <string name="rettifica_spiegazione">Corregge il saldo del conto dove non tornava. Non conta fra le entrate e le uscite del periodo, e non si modifica: se è sbagliata, eliminala e sistema di nuovo il saldo.</string>
     <string name="azione_trasferimento">Trasferimento fra conti</string>
     <string name="nuovo_trasferimento">Nuovo trasferimento</string>
     <string name="trasferimento_spiegazione">Soldi che passano da un conto all\'altro, come un prelievo al bancomat. Non sono né un\'entrata né una spesa: cambiano i saldi dei due conti, non il totale.</string>
@@ -190,6 +196,16 @@
     <string name="saldo_iniziale_spiegazione">Quanto c\'era in questo conto prima di cominciare a usare l\'app. Non compare fra le operazioni e non entra nei totali del periodo: si somma soltanto al saldo.</string>
     <string name="saldo_in_positivo">In positivo</string>
     <string name="saldo_in_rosso">In rosso</string>
+    <!-- Sistemare il saldo: si scrive quanto c'è davvero, l'app fa la
+         differenza. %1$s = un importo già scritto in euro. -->
+    <string name="azione_sistema_saldo">Sistema il saldo</string>
+    <string name="sistema_saldo_sotto">Secondo l\'app: %1$s</string>
+    <string name="sistema_saldo_titolo">Quanto c\'è davvero?</string>
+    <string name="sistema_saldo_spiegazione">Secondo l\'app su questo conto ci sono %1$s. Scrivi quanto vedi in banca o nel portafoglio: la differenza diventa una rettifica con la data di oggi, che corregge il saldo ma non conta fra le entrate e le uscite.</string>
+    <string name="campo_saldo_vero">Saldo vero</string>
+    <string name="sistema_saldo_differenza">Rettifica: %1$s</string>
+    <string name="sistema_saldo_gia_giusto">Il saldo torna già</string>
+    <string name="azione_sistema">Sistema</string>
 
     <!-- Portare le operazioni fuori e riportarle dentro. I sottotitoli dicono
          che si passa da un CSV e che rientrando si fondono invece di

@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.matteo.spese.R
 import com.matteo.spese.data.Tipo
+import com.matteo.spese.data.siModificaDalForm
 import com.matteo.spese.data.formattaEuro
 import java.time.Instant
 import java.time.ZoneId
@@ -69,7 +70,13 @@ fun DettaglioMovimentoSheet(
 ) {
     val statoSheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val movimento = voce.movimento
-    val entrata = movimento.tipo == Tipo.ENTRATA
+    // Se i soldi sono arrivati sul conto o ne sono usciti: decide "sul" o
+    // "dal" conto. Per una rettifica lo dice il segno.
+    val entrata = when (movimento.tipo) {
+        Tipo.ENTRATA -> true
+        Tipo.USCITA, Tipo.TRASFERIMENTO -> false
+        Tipo.RETTIFICA -> movimento.importoCentesimi > 0
+    }
     val scuro = sfondoScuro()
     val colore = coloreIconaDi(voce)
 
@@ -156,6 +163,34 @@ fun DettaglioMovimentoSheet(
                 }
             }
 
+            // Una riga che si chiama "Rettifica" e non dice perche' non e' fra
+            // le spese del mese sembrerebbe un errore dell'app. Detto qui, dove
+            // la si guarda da vicino.
+            if (movimento.tipo == Tipo.RETTIFICA) {
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        ICONA_RETTIFICA,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        stringResource(R.string.rettifica_spiegazione),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             // Da dove viene, se non l'ha scritta l'utente. I due casi di null
             // sono diversi: nessuna ricorrenza, oppure una regola poi eliminata.
             if (movimento.ricorrenzaId != null) {
@@ -191,16 +226,21 @@ fun DettaglioMovimentoSheet(
             Spacer(Modifier.height(24.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onModifica, modifier = Modifier.weight(1f)) {
-                    Icon(
-                        Icons.Default.Edit,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        stringResource(R.string.azione_modifica),
-                        modifier = Modifier.padding(start = 8.dp)
-                    )
+                // Sparisce e non si spegne: una rettifica non si modifica mai,
+                // non "per ora", e un pulsante grigio inviterebbe a cercare
+                // cosa lo accende. Elimina resta e prende tutta la riga.
+                if (movimento.siModificaDalForm()) {
+                    Button(onClick = onModifica, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            stringResource(R.string.azione_modifica),
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                    }
                 }
                 OutlinedButton(onClick = onElimina, modifier = Modifier.weight(1f)) {
                     Icon(

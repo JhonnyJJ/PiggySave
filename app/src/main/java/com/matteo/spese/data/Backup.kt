@@ -65,6 +65,10 @@ data class BackupCategoria(
 
 @Serializable
 data class BackupMovimento(
+    /**
+     * Sempre positivo, tranne per una RETTIFICA (vedi Movimento): si conserva
+     * il numero cosi' com'e', e se e' accettabile lo decide `coerente()`.
+     */
     val importoCentesimi: Long,
     /** Gli stessi nomi che stanno nel database. */
     val tipo: String,

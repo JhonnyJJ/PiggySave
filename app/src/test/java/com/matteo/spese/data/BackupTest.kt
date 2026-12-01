@@ -48,6 +48,12 @@ class BackupTest {
         Movimento(
             id = 12, importoCentesimi = 5_000, tipo = Tipo.TRASFERIMENTO,
             data = 1_754_200_000_000, contoId = 1, contoDestinazioneId = 2
+        ),
+        // L'unico importo negativo che esista: deve tornare negativo, non
+        // essere scambiato per un file rotto.
+        Movimento(
+            id = 13, importoCentesimi = -750, tipo = Tipo.RETTIFICA,
+            data = 1_754_300_000_000, contoId = 2
         )
     )
 

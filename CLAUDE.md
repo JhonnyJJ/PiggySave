@@ -727,6 +727,25 @@ conta quanti `weight` ci sono prima di lui. Se sono due, non ci sta a filo, ci
 sta **quasi**, ed e' il tipo di difetto che si vede solo confrontando due righe
 diverse — mai guardandone una.
 
+### 39. Un tipo nuovo passa da dove si scrive "diverso da"
+
+I `when` esaustivi sul `Tipo` li controlla il compilatore: aggiungendo
+`RETTIFICA` non compilavano finche' non le si dava un ramo. Ma due confronti
+erano scritti per **negazione**, e quelli il compilatore non li vede:
+
+- `Verso.ENTRAMBI.vaBenePer` diceva `tipo != TRASFERIMENTO`, cioe' "tutto
+  tranne i trasferimenti". La rettifica ci passava, e una categoria "per
+  entrambi" sarebbe stata proposta per una cosa che una categoria non ce l'ha;
+- l'import dava una categoria a ogni riga `!= TRASFERIMENTO`, e una rettifica
+  letta da un CSV avrebbe fatto nascere una categoria per lei.
+
+Tutti e due compilavano e funzionavano con i tipi che c'erano quando sono
+stati scritti. Ora elencano quelli che vogliono (`== ENTRATA || == USCITA`).
+
+*Regola generale:* su un enum che cresce, si nomina quello che si vuole, non
+quello che si esclude. Prima di aggiungere un valore, cercare `!= Tipo.` e
+`else ->`: sono i posti in cui il valore nuovo entrera' senza bussare.
+
 ---
 
 ## Test
@@ -748,14 +767,18 @@ Stanno in `app/src/test/`, girano sulla JVM, si lanciano con `.\gradlew test`.
   e non sui mesi gia' generati, e che correggerla non faccia nascere operazioni.
 - `ContiViewModelTest` copre i saldi per conto e il totale (che deve essere lo
   stesso numero del saldo della schermata principale, archiviati compresi), e
-  quando un conto si puo' archiviare o eliminare. `ContiFinti` e' condiviso e
+  quando un conto si puo' archiviare o eliminare. E il "Sistema il saldo":
+  `sistemare due volte allo stesso saldo registra una rettifica sola` sta al
+  doppio tocco come il test delle ricorrenze sta alla riapertura dell'app. `ContiFinti` e' condiviso e
   fa la parte della foreign key RESTRICT: eliminare un conto ancora in uso
   lancia, come farebbe SQLite.
 - `ContoTest` copre il trasloco del saldo iniziale dalle impostazioni al conto
   principale: che imposti e non sommi, anche se interrotto a meta'.
 - `MovimentoTest` copre come un'operazione cambia i saldi: che un
   trasferimento sommato su tutti i conti faccia zero, e che non possa esistere
-  da un conto a se stesso o senza destinazione.
+  da un conto a se stesso o senza destinazione. E la rettifica, l'unica con
+  l'importo col segno: che sposti solo il suo conto, che a zero non esista, e
+  che nessuna categoria valga per lei (regola 39).
 - `GiorniTest` copre le conversioni della regola 29, nominando i fusi.
 - `PeriodoTest` copre i confini dei periodi e l'andata e ritorno sul calendario.
 - `GraficoCategorieTest` copre le icone che si allontanano quando si accavallano.

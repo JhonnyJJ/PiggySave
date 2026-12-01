@@ -85,6 +85,60 @@ class MovimentoTest {
         assertFalse(Verso.ENTRAMBI.vaBenePer(Tipo.TRASFERIMENTO))
         assertTrue(Verso.ENTRAMBI.vaBenePer(Tipo.USCITA))
     }
+
+    // --- la rettifica ---
+
+    @Test
+    fun `una rettifica sposta il saldo del suo conto, con il segno che ha`() {
+        val inMeno = Movimento(importoCentesimi = -750, tipo = Tipo.RETTIFICA, data = 0, contoId = CONTANTI)
+
+        assertEquals(-750L, inMeno.conSegno())
+        assertEquals(-750L, inMeno.effettoSu(CONTANTI))
+        assertEquals(0L, inMeno.effettoSu(CARTA))
+        assertEquals(750L, inMeno.copy(importoCentesimi = 750).conSegno())
+    }
+
+    @Test
+    fun `una rettifica di zero non esiste, una negativa si'`() {
+        val rettifica = Movimento(importoCentesimi = -750, tipo = Tipo.RETTIFICA, data = 0, contoId = CARTA)
+        assertEquals(-750L, rettifica.coerente()?.importoCentesimi)
+        assertNull(rettifica.copy(importoCentesimi = 0).coerente())
+        // Fuori dalla rettifica il negativo resta vietato: il verso lo da' il tipo.
+        assertNull(rettifica.copy(tipo = Tipo.USCITA).coerente())
+    }
+
+    @Test
+    fun `una rettifica non ha categoria, destinazione ne' ricorrenza`() {
+        val sporca = Movimento(
+            importoCentesimi = 100, tipo = Tipo.RETTIFICA, categoriaId = 3, data = 0,
+            ricorrenzaId = 4, contoId = CARTA, contoDestinazioneId = CONTANTI
+        ).coerente()!!
+        assertNull(sporca.categoriaId)
+        assertNull(sporca.contoDestinazioneId)
+        assertNull(sporca.ricorrenzaId)
+    }
+
+    @Test
+    fun `nessuna categoria vale per una rettifica, nemmeno quelle per entrambi`() {
+        // Era scritto "tutto tranne i trasferimenti", e la rettifica ci
+        // sarebbe passata. Una categoria e' dove sono andati i soldi, e di
+        // una rettifica non lo si sa.
+        Verso.entries.forEach { assertFalse(it.vaBenePer(Tipo.RETTIFICA)) }
+    }
+
+    @Test
+    fun `la rettifica e' la differenza fra il saldo vero e quello dell'app`() {
+        val oggi = java.time.LocalDate.of(2026, 12, 1)
+        val zona = java.time.ZoneId.of("Europe/Rome")
+
+        val r = rettificaPer(CARTA, saldoSecondoLApp = 81_240, saldoVero = 77_440, oggi = oggi, zona = zona)!!
+        assertEquals(-3_800L, r.importoCentesimi)
+        assertEquals(Tipo.RETTIFICA, r.tipo)
+        assertEquals(oggi.aMezzanotteLocale(zona), r.data)
+        assertFalse(r.siModificaDalForm())
+
+        assertNull(rettificaPer(CARTA, 500, 500, oggi, zona))
+    }
 }
 
 private const val CARTA = 1L
