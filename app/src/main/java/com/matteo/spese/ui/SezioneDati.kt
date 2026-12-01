@@ -26,6 +26,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -150,12 +151,20 @@ fun SezioneDati(
     }
 
     val messaggio = messaggioDi(esito)
+    // Un avviso da leggere fino in fondo, non un resoconto da intravedere:
+    // resta di piu' e si chiude a mano. In quattro secondi una frase che
+    // chiede di controllare un saldo non la finisce nessuno.
+    val conAvviso = (esito as? EsitoDati.Importato)?.esito?.contiSenzaSaldo?.isNotEmpty() == true
     LaunchedEffect(messaggio) {
         if (messaggio == null) return@LaunchedEffect
         // Regola 8: senza, i messaggi si accodano e si finisce per leggere il
         // resoconto di un'operazione mentre se ne guarda un'altra.
         snackbar.currentSnackbarData?.dismiss()
-        snackbar.showSnackbar(messaggio)
+        snackbar.showSnackbar(
+            message = messaggio,
+            withDismissAction = conAvviso,
+            duration = if (conAvviso) SnackbarDuration.Long else SnackbarDuration.Short
+        )
         // Solo adesso: showSnackbar torna quando il messaggio se n'e' andato.
         // Azzerandolo subito, il messaggio verrebbe tolto nell'istante in cui
         // compare, perche' cambierebbe la chiave di questo LaunchedEffect.
@@ -172,6 +181,20 @@ fun SezioneDati(
 
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
             Column {
+                // Prima la coppia per un altro telefono, poi quella per tutto
+                // il resto. La domanda che si fa chi arriva qui non e' "CSV o
+                // JSON?" ma "dove li devo portare?", e i nomi rispondono a
+                // quella: un nome tecnico ("Salva un backup completo") lasciava
+                // usare il CSV per cambiare telefono, perdendo i conti per
+                // strada.
+                VoceImpostazioni(
+                    icona = Icons.Default.Save,
+                    titolo = stringResource(R.string.impostazioni_backup),
+                    sottotitolo = stringResource(R.string.impostazioni_backup_sotto),
+                    abilitata = !inCorso,
+                    onClick = { salvaBackup.launch(vm.nomeFile("json", LocalDate.now())) }
+                )
+                HorizontalDivider()
                 // Le due frecce guardano dal punto di vista del telefono, non
                 // dell'app: esportare manda un file FUORI di qui, importare lo
                 // tira dentro. E' il verso opposto a quello che verrebbe da
@@ -189,11 +212,11 @@ fun SezioneDati(
                 )
                 HorizontalDivider()
                 VoceImpostazioni(
-                    icona = Icons.Default.Save,
-                    titolo = stringResource(R.string.impostazioni_backup),
-                    sottotitolo = stringResource(R.string.impostazioni_backup_sotto),
+                    icona = Icons.Default.SettingsBackupRestore,
+                    titolo = stringResource(R.string.impostazioni_ripristina),
+                    sottotitolo = stringResource(R.string.impostazioni_ripristina_sotto),
                     abilitata = !inCorso,
-                    onClick = { salvaBackup.launch(vm.nomeFile("json", LocalDate.now())) }
+                    onClick = { scegliBackup.launch(QUALUNQUE_FILE) }
                 )
                 HorizontalDivider()
                 VoceImpostazioni(
@@ -202,14 +225,6 @@ fun SezioneDati(
                     sottotitolo = stringResource(R.string.impostazioni_importa_csv_sotto),
                     abilitata = !inCorso,
                     onClick = { importaCsv.launch(QUALUNQUE_FILE) }
-                )
-                HorizontalDivider()
-                VoceImpostazioni(
-                    icona = Icons.Default.SettingsBackupRestore,
-                    titolo = stringResource(R.string.impostazioni_ripristina),
-                    sottotitolo = stringResource(R.string.impostazioni_ripristina_sotto),
-                    abilitata = !inCorso,
-                    onClick = { scegliBackup.launch(QUALUNQUE_FILE) }
                 )
                 HorizontalDivider()
                 // In fondo perche' e' la voce che si usa una volta sola, il
@@ -509,6 +524,14 @@ private fun riassuntoImport(esito: EsitoImportazione): String {
         if (esito.contiCreati.isNotEmpty()) {
             val quanti = esito.contiCreati.size
             add(pluralStringResource(R.plurals.dati_conti_creati, quanti, quanti))
+        }
+        // Subito dopo, e non in fondo: e' il seguito della frase sui conti
+        // nuovi. Un saldo sbagliato non da' errori e non si nota finche' non
+        // lo si confronta con la banca, quindi va detto qui o non lo dira'
+        // nessuno.
+        if (esito.contiSenzaSaldo.isNotEmpty()) {
+            val quanti = esito.contiSenzaSaldo.size
+            add(pluralStringResource(R.plurals.dati_conti_senza_saldo, quanti, quanti))
         }
         if (esito.scartate.isNotEmpty()) {
             val quante = esito.scartate.size

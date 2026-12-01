@@ -114,6 +114,23 @@ class ImportatoreTest {
     }
 
     @Test
+    fun `un conto nato senza sapere da quanto partiva viene segnalato, uno dichiarato no`() =
+        runTest {
+            // Il caso trovato provando: esporta in CSV, svuota, reimporta.
+            // Contanti rinasceva a saldo zero e il messaggio diceva solo "1
+            // conto nuovo". Bancomat invece ha il suo saldo dal file (come in
+            // un backup di Monefy) e non c'e' niente da controllare.
+            val esito = importa(
+                "data,tipo,importo,conto\n2026-08-05,addebito,1.20,Contanti\n2026-08-06,addebito,5.00,Bancomat\n",
+                MovimentiFinti(), CategorieFinte(listOf(casa)), ContiFinti(),
+                dichiarati = listOf(ContoDichiarato("Bancomat", saldoInizialeCentesimi = 10_000))
+            )
+
+            assertEquals(listOf("Contanti", "Bancomat"), esito.contiCreati)
+            assertEquals(listOf("Contanti"), esito.contiSenzaSaldo)
+        }
+
+    @Test
     fun `un conto nominato solo da righe gia' presenti non nasce`() = runTest {
         // Tutte saltate come doppioni: se il conto nascesse lo stesso,
         // comparirebbe vuoto e con il suo saldo dichiarato, cioe' soldi

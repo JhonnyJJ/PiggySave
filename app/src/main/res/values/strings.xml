@@ -207,21 +207,21 @@
     <string name="sistema_saldo_gia_giusto">Il saldo torna già</string>
     <string name="azione_sistema">Sistema</string>
 
-    <!-- Portare le operazioni fuori e riportarle dentro. I sottotitoli dicono
-         che si passa da un CSV e che rientrando si fondono invece di
-         sostituire: sono le due cose che si pagano dopo, se uno se le
-         immaginava diverse. -->
+    <!-- Portare i dati fuori e riportarli dentro. I titoli dicono dove vanno
+         (un altro telefono, un foglio di calcolo) e non che file sono: con
+         «Salva un backup completo» accanto a «Esporta le operazioni» si
+         sceglieva il CSV per cambiare telefono, e i conti arrivavano senza
+         saldo iniziale. I sottotitoli dicono cosa si perde e se rientrando si
+         aggiunge o si sostituisce: le cose che si pagano dopo. -->
     <string name="impostazioni_esportazione">Esportazione e backup</string>
-    <string name="impostazioni_esporta_csv">Esporta le operazioni</string>
-    <string name="impostazioni_esporta_csv_sotto">Un file CSV, da aprire con un foglio di calcolo o un\'altra app</string>
-    <string name="impostazioni_importa_csv">Importa da un file</string>
-    <string name="impostazioni_importa_csv_sotto">Aggiunge le operazioni di un CSV, saltando quelle già presenti</string>
-    <!-- Il backup è l'altra coppia: porta tutto, ma lo rilegge solo
-         quest'app, e rientrando sostituisce invece di aggiungere. -->
-    <string name="impostazioni_backup">Salva un backup completo</string>
-    <string name="impostazioni_backup_sotto">Conti, categorie con icone e colori, ricorrenze e operazioni</string>
-    <string name="impostazioni_ripristina">Ripristina un backup</string>
+    <string name="impostazioni_backup">Sposta su un altro telefono</string>
+    <string name="impostazioni_backup_sotto">Tutto: conti, categorie con icone e colori, ricorrenze e operazioni. Lo rilegge solo PiggySave</string>
+    <string name="impostazioni_esporta_csv">Esporta per un foglio di calcolo</string>
+    <string name="impostazioni_esporta_csv_sotto">Solo le operazioni, in CSV, per Excel o un\'altra app</string>
+    <string name="impostazioni_ripristina">Ripristina da un altro telefono</string>
     <string name="impostazioni_ripristina_sotto">Sostituisce tutto quello che c\'è adesso</string>
+    <string name="impostazioni_importa_csv">Importa un CSV</string>
+    <string name="impostazioni_importa_csv_sotto">Aggiunge le operazioni, saltando quelle già presenti</string>
     <string name="ripristino_conferma_titolo">Sostituire tutto?</string>
     <string name="ripristino_conferma_messaggio">I conti, le categorie, le ricorrenze e le operazioni di adesso vengono cancellati e sostituiti con quelli del backup. Non si può annullare.</string>
     <string name="ripristino_conferma_azione">Sostituisci</string>
@@ -304,6 +304,13 @@
     <plurals name="dati_conti_creati">
         <item quantity="one">%1$d conto nuovo</item>
         <item quantity="other">%1$d conti nuovi</item>
+    </plurals>
+    <!-- Segue «1 conto nuovo» nello stesso messaggio. Il file non diceva da
+         quanto partiva il conto: il saldo è da controllare, e per non
+         perderlo la prossima volta c'è l'altra voce. -->
+    <plurals name="dati_conti_senza_saldo">
+        <item quantity="one">parte da saldo 0: controllalo, o usa «Sposta su un altro telefono» per portarti dietro anche i conti</item>
+        <item quantity="other">partono da saldo 0: controllali, o usa «Sposta su un altro telefono» per portarti dietro anche i conti</item>
     </plurals>
     <plurals name="dati_categorie_allargate">
         <item quantity="one">%1$d categoria ora vale per entrambi</item>

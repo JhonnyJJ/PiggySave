@@ -20,7 +20,19 @@ data class EsitoImportazione(
     /** Righe che non si e' riusciti a leggere, col numero e il motivo. */
     val scartate: List<String> = emptyList(),
     /** I conti nati da questo import, nominati da righe che non ne trovavano uno. */
-    val contiCreati: List<String> = emptyList()
+    val contiCreati: List<String> = emptyList(),
+    /**
+     * Quelli, fra i conti nati, di cui il file non diceva da quanto partissero:
+     * sono a saldo iniziale zero, e quasi certamente non e' vero.
+     *
+     * Un CSV non lo dice mai (il saldo iniziale non e' un'operazione e in una
+     * riga non ci sta, regola 36), un backup di Monefy si'. Si tiene distinto
+     * da contiCreati perche' e' una cosa diversa da raccontare: "e' nato un
+     * conto" e' un'informazione, "e' nato con un saldo inventato" e' un
+     * avviso. Senza, un import da un altro telefono lasciava Contanti a 37,50
+     * invece di 87,50 dicendo soltanto "1 conto nuovo".
+     */
+    val contiSenzaSaldo: List<String> = emptyList()
 )
 
 /**
@@ -116,6 +128,7 @@ suspend fun importaOperazioni(
         .toMutableMap()
     val dichiaratoPerNome = contiDichiarati.associateBy { it.nome.trim().lowercase() }
     val contiCreati = mutableListOf<String>()
+    val contiSenzaSaldo = mutableListOf<String>()
     var prossimoOrdineConto = (contiEsistenti.maxOfOrNull { it.ordine } ?: -1) + 1
     val coloriUsati = contiEsistenti.mapTo(mutableSetOf()) { it.coloreArgb }
     val scartateQui = mutableListOf<String>()
@@ -147,6 +160,7 @@ suspend fun importaOperazioni(
         contoPerNome[chiave] = nuovo.copy(id = id)
         coloriUsati.add(colore)
         contiCreati.add(nuovo.nome)
+        if (dichiarato == null) contiSenzaSaldo.add(nuovo.nome)
         return id
     }
 
@@ -270,6 +284,7 @@ suspend fun importaOperazioni(
         // allargamento, ma la categoria e' allargata una volta sola.
         categorieAllargate = allargate.distinct(),
         scartate = lettura.scartate + scartateQui,
-        contiCreati = contiCreati
+        contiCreati = contiCreati,
+        contiSenzaSaldo = contiSenzaSaldo
     )
 }
