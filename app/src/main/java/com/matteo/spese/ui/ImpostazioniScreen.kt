@@ -168,8 +168,8 @@ fun ImpostazioniScreen(
 
             Spacer(Modifier.height(24.dp))
 
-            // Esportazione e backup in una scheda a parte, non insieme a
-            // categorie e ricorrenze: quelle si aprono, queste fanno qualcosa.
+            // Backup, CSV e import in schede a parte, non insieme a categorie
+            // e ricorrenze: quelle si aprono, queste fanno qualcosa.
             SezioneDati(snackbar = snackbar)
 
             Spacer(Modifier.height(24.dp))

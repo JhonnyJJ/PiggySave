@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,14 +56,17 @@ import java.time.LocalDate
 /**
  * Portare i dati fuori e riportarli dentro, dalle Impostazioni.
  *
- * La scheda tiene quest'ordine apposta: prima quello che si porta via, poi
- * quello che si rimette dentro, e in fondo le due voci che si usano una volta
- * sola o quasi mai (l'arrivo da Monefy, la cancellazione).
+ * Le voci sono divise in schede per **dove vanno**, non per verso: ogni
+ * scheda e' una coppia che esce e rientra dallo stesso posto. Prima stavano
+ * tutte in una scheda, prima le uscite e poi le entrate, e la voce per
+ * rimettere dentro un backup stava a due righe da quella che lo salva, con un
+ * nome che non la faceva riconoscere.
  *
- * Le voci di mezzo sono due coppie che si somigliano e non sono la stessa
- * cosa: il CSV esce e rientra **fondendosi** con quello che c'e', il backup
- * esce e rientra **sostituendo** tutto. I sottotitoli esistono per dirlo
- * prima, non dopo. Il backup c'era gia' stato ed era stato tolto (vedi
+ * Le due coppie si somigliano e non sono la stessa cosa: il CSV esce e rientra
+ * **fondendosi** con quello che c'e', il backup esce e rientra **sostituendo**
+ * tutto. I sottotitoli esistono per dirlo prima, non dopo. In fondo le due
+ * voci che si usano una volta sola o quasi mai (l'arrivo da Monefy, la
+ * cancellazione). Il backup c'era gia' stato ed era stato tolto (vedi
  * data/Backup.kt): e' tornato perche' il CSV perde icone, colori, conti e
  * ricorrenze, e chi cambia telefono se ne accorge troppo tardi.
  *
@@ -171,91 +175,92 @@ fun SezioneDati(
         vm.esitoVisto()
     }
 
-    Column(modifier) {
-        Text(
-            stringResource(R.string.impostazioni_esportazione),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
+    // Quattro schede invece di una sola con sei voci. In una scheda unica le
+    // voci erano in fila senza dire chi andava con chi, e "Ripristina da un
+    // altro telefono" non si riconosceva come la voce per rimettere dentro un
+    // backup di PiggySave. Ora ogni scheda e' una coppia che va e torna dallo
+    // stesso posto, e il suo titolo dice quale.
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        // Il backup per primo: e' l'unico che porta via tutto, ed e' quello
+        // che serve il giorno in cui si cambia telefono. Il CSV no: perde i
+        // conti e il loro saldo iniziale.
+        GruppoDati(stringResource(R.string.dati_gruppo_backup)) {
+            VoceImpostazioni(
+                icona = Icons.Default.Save,
+                titolo = stringResource(R.string.impostazioni_backup),
+                sottotitolo = stringResource(R.string.impostazioni_backup_sotto),
+                abilitata = !inCorso,
+                onClick = { salvaBackup.launch(vm.nomeFile("json", LocalDate.now())) }
+            )
+            HorizontalDivider()
+            VoceImpostazioni(
+                icona = Icons.Default.SettingsBackupRestore,
+                titolo = stringResource(R.string.impostazioni_ripristina),
+                sottotitolo = stringResource(R.string.impostazioni_ripristina_sotto),
+                abilitata = !inCorso,
+                onClick = { scegliBackup.launch(QUALUNQUE_FILE) }
+            )
+        }
 
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-            Column {
-                // Prima la coppia per un altro telefono, poi quella per tutto
-                // il resto. La domanda che si fa chi arriva qui non e' "CSV o
-                // JSON?" ma "dove li devo portare?", e i nomi rispondono a
-                // quella: un nome tecnico ("Salva un backup completo") lasciava
-                // usare il CSV per cambiare telefono, perdendo i conti per
-                // strada.
-                VoceImpostazioni(
-                    icona = Icons.Default.Save,
-                    titolo = stringResource(R.string.impostazioni_backup),
-                    sottotitolo = stringResource(R.string.impostazioni_backup_sotto),
-                    abilitata = !inCorso,
-                    onClick = { salvaBackup.launch(vm.nomeFile("json", LocalDate.now())) }
-                )
-                HorizontalDivider()
-                // Le due frecce guardano dal punto di vista del telefono, non
-                // dell'app: esportare manda un file FUORI di qui, importare lo
-                // tira dentro. E' il verso opposto a quello che verrebbe da
-                // pensare stando dalla parte dell'app, ed e' proprio invertendo
-                // quel punto di vista che erano finite al contrario.
-                VoceImpostazioni(
-                    icona = Icons.Default.FileUpload,
-                    titolo = stringResource(R.string.impostazioni_esporta_csv),
-                    sottotitolo = stringResource(R.string.impostazioni_esporta_csv_sotto),
-                    abilitata = !inCorso,
-                    // LocalDate.now() qui va bene: siamo in una callback, non
-                    // nel corpo del composable. La regola 3 vieta di leggere
-                    // l'orologio mentre si disegna, non quando si tocca.
-                    onClick = { esportaCsv.launch(vm.nomeFile("csv", LocalDate.now())) }
-                )
-                HorizontalDivider()
-                VoceImpostazioni(
-                    icona = Icons.Default.SettingsBackupRestore,
-                    titolo = stringResource(R.string.impostazioni_ripristina),
-                    sottotitolo = stringResource(R.string.impostazioni_ripristina_sotto),
-                    abilitata = !inCorso,
-                    onClick = { scegliBackup.launch(QUALUNQUE_FILE) }
-                )
-                HorizontalDivider()
-                VoceImpostazioni(
-                    icona = Icons.Default.FileDownload,
-                    titolo = stringResource(R.string.impostazioni_importa_csv),
-                    sottotitolo = stringResource(R.string.impostazioni_importa_csv_sotto),
-                    abilitata = !inCorso,
-                    onClick = { importaCsv.launch(QUALUNQUE_FILE) }
-                )
-                HorizontalDivider()
-                // In fondo perche' e' la voce che si usa una volta sola, il
-                // giorno in cui si arriva da Monefy.
-                VoceImpostazioni(
-                    icona = Icons.Default.SwapHoriz,
-                    titolo = stringResource(R.string.impostazioni_monefy),
-                    sottotitolo = stringResource(R.string.impostazioni_monefy_sotto),
-                    abilitata = !inCorso,
-                    onClick = { importaMonefy.launch(QUALUNQUE_FILE) }
-                )
-                HorizontalDivider()
-                // Ultima della scheda, e non fra le altre: e' la sola voce che
-                // toglie qualcosa senza rimetterci niente. Chi scorre distratto
-                // la incontra dopo aver superato tutte le altre.
-                VoceImpostazioni(
-                    icona = Icons.Default.DeleteSweep,
-                    titolo = stringResource(R.string.impostazioni_svuota),
-                    sottotitolo = stringResource(R.string.impostazioni_svuota_sotto),
-                    abilitata = !inCorso,
-                    onClick = { daSvuotare = true }
-                )
+        GruppoDati(stringResource(R.string.dati_gruppo_csv)) {
+            // Le due frecce guardano dal punto di vista del telefono, non
+            // dell'app: esportare manda un file FUORI di qui, importare lo tira
+            // dentro. E' il verso opposto a quello che verrebbe da pensare
+            // stando dalla parte dell'app, ed e' proprio invertendo quel punto
+            // di vista che erano finite al contrario.
+            VoceImpostazioni(
+                icona = Icons.Default.FileUpload,
+                titolo = stringResource(R.string.impostazioni_esporta_csv),
+                sottotitolo = stringResource(R.string.impostazioni_esporta_csv_sotto),
+                abilitata = !inCorso,
+                // LocalDate.now() qui va bene: siamo in una callback, non nel
+                // corpo del composable. La regola 3 vieta di leggere l'orologio
+                // mentre si disegna, non quando si tocca.
+                onClick = { esportaCsv.launch(vm.nomeFile("csv", LocalDate.now())) }
+            )
+            HorizontalDivider()
+            VoceImpostazioni(
+                icona = Icons.Default.FileDownload,
+                titolo = stringResource(R.string.impostazioni_importa_csv),
+                sottotitolo = stringResource(R.string.impostazioni_importa_csv_sotto),
+                abilitata = !inCorso,
+                onClick = { importaCsv.launch(QUALUNQUE_FILE) }
+            )
+        }
 
-                // Un file di duemila righe non e' istantaneo, e senza niente
-                // che si muova sembra che il tocco non sia arrivato. Sta in
-                // fondo alla scheda e non sopra: comparendo sopra spingerebbe
-                // giu' le righe proprio mentre il dito e' ancora li'.
-                if (inCorso) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-            }
+        // Una scheda per una voce sola, e non in coda al CSV: e' un altro
+        // mondo (un file cifrato di un'altra app) e si usa una volta sola, il
+        // giorno in cui si arriva da Monefy.
+        GruppoDati(stringResource(R.string.dati_gruppo_altre_app)) {
+            VoceImpostazioni(
+                icona = Icons.Default.SwapHoriz,
+                titolo = stringResource(R.string.impostazioni_monefy),
+                sottotitolo = stringResource(R.string.impostazioni_monefy_sotto),
+                abilitata = !inCorso,
+                onClick = { importaMonefy.launch(QUALUNQUE_FILE) }
+            )
+        }
+
+        // Ultima, e da sola: e' la sola voce che toglie qualcosa senza
+        // rimetterci niente. Chi scorre distratto la incontra dopo aver
+        // superato tutte le altre, e non sta in una scheda dove la si potrebbe
+        // scambiare per la sorella di una voce innocua.
+        GruppoDati(titolo = null) {
+            VoceImpostazioni(
+                icona = Icons.Default.DeleteSweep,
+                titolo = stringResource(R.string.impostazioni_svuota),
+                sottotitolo = stringResource(R.string.impostazioni_svuota_sotto),
+                abilitata = !inCorso,
+                onClick = { daSvuotare = true }
+            )
+        }
+
+        // Un file di duemila righe non e' istantaneo, e senza niente che si
+        // muova sembra che il tocco non sia arrivato. Sta in fondo e non sopra:
+        // comparendo sopra spingerebbe giu' le righe proprio mentre il dito e'
+        // ancora li'.
+        if (inCorso) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }
 
@@ -327,6 +332,30 @@ fun SezioneDati(
         )
     }
 
+}
+
+/**
+ * Una scheda della sezione dati, con il suo titolo sopra.
+ *
+ * `titolo` null e' per la scheda che non ne ha bisogno: "Cancella tutti i
+ * dati" si spiega da sola, e un titolo come "Pericolo" la farebbe sembrare
+ * piu' importante delle altre.
+ */
+@Composable
+private fun GruppoDati(titolo: String?, voci: @Composable () -> Unit) {
+    Column {
+        if (titolo != null) {
+            Text(
+                titolo,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+            Column { voci() }
+        }
+    }
 }
 
 /** Il tipo che il selettore propone salvando. */

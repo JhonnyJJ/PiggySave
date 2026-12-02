@@ -176,7 +176,7 @@
     <string name="tema_sistema">Come il sistema</string>
     <string name="tema_chiaro">Chiaro</string>
     <string name="tema_scuro">Scuro</string>
-    <string name="impostazioni_tema_spiegazione">Con «Come il sistema» l\'app segue le impostazioni del telefono, compreso il passaggio automatico allo scuro la sera.</string>
+    <string name="impostazioni_tema_spiegazione">«Come il sistema» segue il telefono, anche lo scuro automatico la sera.</string>
     <string name="impostazioni_dati">Dati</string>
     <string name="impostazioni_categorie">Categorie</string>
     <string name="impostazioni_categorie_sotto">Crea, rinomina, cambia icona e colore</string>
@@ -207,21 +207,24 @@
     <string name="sistema_saldo_gia_giusto">Il saldo torna già</string>
     <string name="azione_sistema">Sistema</string>
 
-    <!-- Portare i dati fuori e riportarli dentro. I titoli dicono dove vanno
-         (un altro telefono, un foglio di calcolo) e non che file sono: con
-         «Salva un backup completo» accanto a «Esporta le operazioni» si
-         sceglieva il CSV per cambiare telefono, e i conti arrivavano senza
-         saldo iniziale. I sottotitoli dicono cosa si perde e se rientrando si
-         aggiunge o si sostituisce: le cose che si pagano dopo. -->
-    <string name="impostazioni_esportazione">Esportazione e backup</string>
-    <string name="impostazioni_backup">Sposta su un altro telefono</string>
-    <string name="impostazioni_backup_sotto">Tutto: conti, categorie con icone e colori, ricorrenze e operazioni. Lo rilegge solo PiggySave</string>
-    <string name="impostazioni_esporta_csv">Esporta per un foglio di calcolo</string>
-    <string name="impostazioni_esporta_csv_sotto">Solo le operazioni, in CSV, per Excel o un\'altra app</string>
-    <string name="impostazioni_ripristina">Ripristina da un altro telefono</string>
+    <!-- Portare i dati fuori e riportarli dentro, in schede divise per dove
+         vanno: ogni scheda è una coppia che esce e rientra dallo stesso posto,
+         e il titolo della scheda dice quale. Prima stava tutto in una scheda
+         sola, e «Ripristina da un altro telefono» non si riconosceva come la
+         voce per rimettere dentro un backup di PiggySave. I sottotitoli sono
+         corti apposta: dicono solo quello che si paga dopo (cosa si perde, se
+         si aggiunge o si sostituisce). -->
+    <string name="dati_gruppo_backup">Backup di PiggySave</string>
+    <string name="impostazioni_backup">Salva un backup</string>
+    <string name="impostazioni_backup_sotto">Conti, categorie, ricorrenze e operazioni</string>
+    <string name="impostazioni_ripristina">Ripristina un backup</string>
     <string name="impostazioni_ripristina_sotto">Sostituisce tutto quello che c\'è adesso</string>
-    <string name="impostazioni_importa_csv">Importa un CSV</string>
-    <string name="impostazioni_importa_csv_sotto">Aggiunge le operazioni, saltando quelle già presenti</string>
+    <string name="dati_gruppo_csv">CSV</string>
+    <string name="impostazioni_esporta_csv">Esporta in CSV</string>
+    <string name="impostazioni_esporta_csv_sotto">Solo le operazioni</string>
+    <string name="impostazioni_importa_csv">Importa da CSV</string>
+    <string name="impostazioni_importa_csv_sotto">Aggiunge le operazioni nuove</string>
+    <string name="dati_gruppo_altre_app">Da altre app</string>
     <string name="ripristino_conferma_titolo">Sostituire tutto?</string>
     <string name="ripristino_conferma_messaggio">I conti, le categorie, le ricorrenze e le operazioni di adesso vengono cancellati e sostituiti con quelli del backup. Non si può annullare.</string>
     <string name="ripristino_conferma_azione">Sostituisci</string>
@@ -288,7 +291,7 @@
     <!-- Import da Monefy. Il file è un database SQLite cifrato, non un CSV: si
          sceglie dal selettore come qualunque altro file. -->
     <string name="impostazioni_monefy">Importa da Monefy</string>
-    <string name="impostazioni_monefy_sotto">Il file di backup dell\'app Monefy, per portarti dietro quello che c\'era</string>
+    <string name="impostazioni_monefy_sotto">Dal file di backup di Monefy</string>
     <string name="monefy_titolo">Backup di Monefy</string>
     <plurals name="monefy_trovate">
         <item quantity="one">%1$d operazione da importare.</item>
