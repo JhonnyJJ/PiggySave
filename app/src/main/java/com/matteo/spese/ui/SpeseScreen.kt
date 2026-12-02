@@ -93,6 +93,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -379,23 +380,13 @@ fun SpeseScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Lo spazio fra la barra in alto e i pulsanti e' sempre lo stesso, e
-            // il cerchio ne occupa il centro: e' quello che lo tiene fermo.
-            //
-            // La riga delle categorie non usate si appoggia al fondo di questo
-            // spazio invece di stare in fila sotto al cerchio. In fila era piu'
-            // ordinato ma spostava tutto: comparendo allungava la colonna, e la
-            // colonna e' centrata, quindi il cerchio saliva di meta' della riga.
-            // Succede scorrendo fra i periodi — in un mese hai usato tutte le
-            // categorie, in quello prima no — e li' il salto e' proprio dove
-            // l'occhio sta guardando. Compare qualcosa in basso, il cerchio
-            // resta dov'e'.
-            Box(
-                Modifier
+            // il cerchio ne occupa il centro: e' quello che lo tiene fermo. Come
+            // si dividono quello spazio lo decide ZonaGrafico, qui sotto.
+            ZonaGrafico(
+                modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                etichetta = {
                     // Dice cosa sono i numeri dentro l'anello, e li' sopra e'
                     // l'unico posto in cui non puo' essere frainteso. Senza,
                     // "450 €" non direbbe se e' di oggi o dell'anno.
@@ -405,8 +396,8 @@ fun SpeseScreen(
                         riferimento = stato.riferimento,
                         oggi = stato.oggi
                     )
-                    Spacer(Modifier.height(12.dp))
-
+                },
+                grafico = {
                     // Il grafico c'e' sempre, anche a periodo vuoto: le sue
                     // icone sono il modo principale per registrare una spesa,
                     // quindi nasconderle quando non c'e' ancora nulla renderebbe
@@ -417,21 +408,18 @@ fun SpeseScreen(
                         onCategoria = apriUscitaIn,
                         onSposta = vm::spostaPeriodo
                     )
-                }
-
-                if (stato.categorieSenzaUscite.isNotEmpty()) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            // Il distacco dai pulsanti va messo qui sotto e non
-                            // fra i due: appoggiandosi al fondo, la riga non ha
-                            // piu' niente dopo di se' che la tenga lontana.
-                            .padding(horizontal = 16.dp, vertical = 20.dp)
-                    ) {
-                        CategorieSenzaSpese(stato.categorieSenzaUscite, apriUscitaIn)
+                },
+                riga = if (stato.categorieSenzaUscite.isEmpty()) null else {
+                    {
+                        // Il distacco dai pulsanti va messo qui sotto e non
+                        // fra i due: appoggiandosi al fondo, la riga non ha
+                        // piu' niente dopo di se' che la tenga lontana.
+                        Box(Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) {
+                            CategorieSenzaSpese(stato.categorieSenzaUscite, apriUscitaIn)
+                        }
                     }
                 }
-            }
+            )
 
             PulsantiMovimento(
                 onEntrata = { formTipo = Tipo.ENTRATA },
@@ -640,6 +628,96 @@ private fun VoceMenuConto(
 }
 
 /**
+ * Lo spazio sopra i pulsanti: l'etichetta del periodo, il cerchio e, in fondo,
+ * la riga delle categorie non usate.
+ *
+ * La riga si appoggia al fondo invece di stare in fila sotto al cerchio. In
+ * fila era piu' ordinato ma spostava tutto: comparendo allungava la colonna, e
+ * la colonna e' centrata, quindi il cerchio saliva di meta' della riga. Succede
+ * scorrendo fra i periodi — in un mese hai usato tutte le categorie, in quello
+ * prima no — e li' il salto e' proprio dove l'occhio sta guardando.
+ *
+ * Appoggiata al fondo pero' la riga non occupa spazio, ci sta **sopra**: finche'
+ * lo schermo e' alto non si tocca niente, ma su un telefono piu' basso il
+ * cerchio centrato ci finiva addosso, con le sue icone in orbita mescolate ai
+ * cerchietti della riga, mentre sopra restava spazio vuoto. Per questo non e'
+ * un Box con dentro una Column centrata, ma un Layout che decide in tre passi:
+ *
+ * 1. centrato in tutto lo spazio, come prima. Su uno schermo alto finisce qui e
+ *    non cambia un pixel;
+ * 2. se cosi' toccherebbe la riga, sale quanto basta a non toccarla, usando lo
+ *    spazio sopra;
+ * 3. se nemmeno in cima ci sta, il cerchio si rimpicciolisce: gli si passa
+ *    un'altezza massima e CaroselloPeriodi si adatta (vedi li').
+ *
+ * Lo spazio della riga si tiene da parte **anche quando la riga non c'e'**
+ * (RISERVA_RIGA). Altrimenti su uno schermo basso il cerchio salirebbe e
+ * scenderebbe scorrendo fra un mese con tutte le categorie usate e uno senza:
+ * proprio il salto che appoggiare la riga al fondo doveva evitare.
+ */
+@Composable
+private fun ZonaGrafico(
+    etichetta: @Composable () -> Unit,
+    grafico: @Composable () -> Unit,
+    riga: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    Layout(
+        // Tre contenuti separati e non uno solo, cosi' nella misura si sa quale
+        // e' quale senza contare i figli. La riga assente e' una lista vuota.
+        contents = listOf(etichetta, grafico, riga ?: {}),
+        modifier = modifier
+    ) { (perEtichetta, perGrafico, perRiga), vincoli ->
+        val alto = vincoli.maxHeight
+        val largo = vincoli.maxWidth
+        val liberi = vincoli.copy(minWidth = 0, minHeight = 0)
+
+        val misuraEtichetta = perEtichetta.first().measure(liberi)
+        val misuraRiga = perRiga.firstOrNull()?.measure(liberi)
+        val distacco = DISTACCO_ETICHETTA.roundToPx()
+        // Il massimo fra la riga vera e quella prevista: se le categorie non
+        // usate sono tante da andare a capo, la riga e' piu' alta del previsto
+        // e va rispettata lo stesso.
+        val riserva = maxOf(misuraRiga?.height ?: 0, RISERVA_RIGA.roundToPx())
+
+        // Passo 3: al grafico si concede solo l'altezza che resta. Se basta,
+        // il carosello prende la sua misura di sempre e questo non conta.
+        val restaPerGrafico =
+            (alto - riserva - misuraEtichetta.height - distacco).coerceAtLeast(0)
+        val misuraGrafico = perGrafico.first().measure(liberi.copy(maxHeight = restaPerGrafico))
+
+        val blocco = misuraEtichetta.height + distacco + misuraGrafico.height
+        // Passi 1 e 2: centrato, ma mai sotto il bordo alto della riga.
+        val cima = ((alto - blocco) / 2)
+            .coerceAtMost(alto - riserva - blocco)
+            .coerceAtLeast(0)
+
+        layout(largo, alto) {
+            misuraEtichetta.placeRelative((largo - misuraEtichetta.width) / 2, cima)
+            misuraGrafico.placeRelative(
+                (largo - misuraGrafico.width) / 2,
+                cima + misuraEtichetta.height + distacco
+            )
+            misuraRiga?.placeRelative((largo - misuraRiga.width) / 2, alto - misuraRiga.height)
+        }
+    }
+}
+
+/** Fra l'etichetta del periodo e il cerchio. */
+private val DISTACCO_ETICHETTA = 12.dp
+
+/**
+ * Quanto e' alta la riga delle categorie non usate quando sta su una riga sola:
+ * 20 di margine, 16 di scritta, 8 di stacco, 40 di cerchietti, 20 di margine.
+ *
+ * Serve solo quando la riga non c'e', per tenerle il posto (vedi ZonaGrafico).
+ * Quando c'e' si usa la sua misura vera, quindi un errore qui non fa mai
+ * toccare le due cose: al massimo fa spostare il cerchio di qualche dp fra un
+ * periodo e l'altro.
+ */
+private val RISERVA_RIGA = 104.dp
+
+/**
  * I tre anelli affiancati: il periodo mostrato e i suoi vicini.
  *
  * Quello al centro e' a piena opacita', i due ai lati sono smorzati e spuntano
@@ -660,14 +738,26 @@ private fun CaroselloPeriodi(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val larghezza = maxWidth
-        val larghezzaPagina = larghezza * QUOTA_PAGINA
+        // Il riquadro e' quadrato, quindi non puo' essere piu' largo
+        // dell'altezza che gli lasciano: su uno schermo basso ZonaGrafico gliene
+        // passa meno della larghezza, e il cerchio si rimpicciolisce invece di
+        // finire addosso a quello che sta sotto.
+        val larghezzaPagina = minOf(larghezza * QUOTA_PAGINA, maxHeight)
         // Il passo e' PIU' CORTO della pagina, e non e' un caso: l'anello
         // occupa solo il 62% del riquadro (il resto sono le icone in orbita),
         // quindi con un passo largo quanto la pagina il cerchio del vicino
         // finirebbe tutto fuori campo e ai lati si vedrebbero solo le sue
         // icone. Accorciandolo, i vicini si sovrappongono un po' e la loro
         // torta spunta davvero.
-        val passo = with(LocalDensity.current) { (larghezza * QUOTA_PASSO).toPx() }
+        //
+        // Si ricava dalla pagina e non dallo schermo: quando il cerchio si
+        // rimpicciolisce, i vicini devono avvicinarsi con lui. Misurato sullo
+        // schermo resterebbero dov'erano, e da un cerchio piu' piccolo
+        // sembrerebbero lontanissimi. A pagina piena il conto da' lo stesso
+        // numero di prima (0.70 della larghezza).
+        val passo = with(LocalDensity.current) {
+            (larghezzaPagina * (QUOTA_PASSO / QUOTA_PAGINA)).toPx()
+        }
 
         // Lo scostamento del gesto, in pixel. Animatable e non un semplice
         // Float: al rilascio deve poter tornare a posto da solo, con

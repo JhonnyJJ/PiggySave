@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.matteo.spese.R
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.formattaEuro
@@ -64,6 +66,16 @@ private const val F_RAGGIO_ICONE = 0.425f
 private const val F_LATO_ICONA = 0.145f
 /** Margine fra il testo e l'anello: un testo che lo tocca si legge male. */
 private const val F_MARGINE_CENTRO = 0.05f
+
+/**
+ * Sotto questo corpo i totali al centro non si rimpiccioliscono piu'.
+ *
+ * Su uno schermo basso il cerchio si fa piccolo (vedi ZonaGrafico in
+ * SpeseScreen) e con lui il buco in mezzo. Il totale ha `maxLines = 1`, e con
+ * il corpo di sempre non ci stava piu': andava a capo dopo il segno e restava
+ * a schermo solo il "−". Ora il testo cala fino a starci.
+ */
+private val CORPO_MINIMO = 12.sp
 
 /** Oltre questo il grafico non cresce: su un tablet diventerebbe un manifesto. */
 private val LATO_MASSIMO = 420.dp
@@ -308,6 +320,11 @@ fun GraficoCategorie(
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
+                        // Rimpicciolisce invece di andare a capo: vedi CORPO_MINIMO.
+                        autoSize = TextAutoSize.StepBased(
+                            minFontSize = CORPO_MINIMO,
+                            maxFontSize = MaterialTheme.typography.titleLarge.fontSize
+                        ),
                         color = MaterialTheme.colorScheme.error
                     )
                 }
@@ -321,6 +338,11 @@ fun GraficoCategorie(
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
+                        // Rimpicciolisce invece di andare a capo: vedi CORPO_MINIMO.
+                        autoSize = TextAutoSize.StepBased(
+                            minFontSize = CORPO_MINIMO,
+                            maxFontSize = MaterialTheme.typography.titleMedium.fontSize
+                        ),
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
