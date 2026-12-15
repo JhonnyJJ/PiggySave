@@ -66,8 +66,8 @@ android {
         // a ogni release, senza saltare indietro mai.
         //
         // versionName e' solo la scritta che legge l'utente.
-        versionCode = 9
-        versionName = "1.9"
+        versionCode = 10
+        versionName = "1.10"
 
         // Dove l'app va a chiedere se esiste una versione nuova. Finisce in
         // BuildConfig, cioe' dentro l'APK: cambiarla richiede una release, ed
