@@ -254,8 +254,12 @@ fun SpeseScreen(
     // Apre il form di uscita gia' impostato su una categoria. Lo usano sia le
     // icone del grafico sia quelle della riga delle categorie inutilizzate.
     val apriUscitaIn: (Categoria) -> Unit = { categoria ->
-        formCategoriaId = categoria.id
-        formTipo = Tipo.USCITA
+        // Un'archiviata non arriva qui (la sua icona non si tocca), ma se ci
+        // arrivasse non va preselezionata: il form non la mostra fra le scelte.
+        if (!categoria.archiviata) {
+            formCategoriaId = categoria.id
+            formTipo = Tipo.USCITA
+        }
     }
 
     val eliminaConAnnulla: (VoceMovimento) -> Unit = { voce ->
@@ -489,8 +493,13 @@ fun SpeseScreen(
     voceCon(idInModifica)?.takeIf { it.movimento.siModificaDalForm() }?.let { voce ->
         NuovoMovimentoSheet(
             tipo = voce.movimento.tipo,
-            categoriePerUscita = stato.categoriePerUscita,
-            categoriePerEntrata = stato.categoriePerEntrata,
+            // Piu' la sua, se e' stata archiviata dopo: vedi categoriePerIlForm.
+            categoriePerUscita = remember(stato.categoriePerUscita, voce.categoria) {
+                categoriePerIlForm(stato.categoriePerUscita, voce.categoria, Tipo.USCITA)
+            },
+            categoriePerEntrata = remember(stato.categoriePerEntrata, voce.categoria) {
+                categoriePerIlForm(stato.categoriePerEntrata, voce.categoria, Tipo.ENTRATA)
+            },
             oggi = stato.oggi,
             esistente = voce.movimento,
             // remember: contiPerIlForm costruisce una lista, e il corpo di un

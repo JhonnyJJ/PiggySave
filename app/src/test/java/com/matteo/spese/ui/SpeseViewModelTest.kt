@@ -538,6 +538,38 @@ class SpeseViewModelTest {
     }
 
     @Test
+    fun `una categoria archiviata non si propone ma le spese fatte la tengono`() =
+        runTest(dispatcher) {
+            val svagoArchiviato = SVAGO.copy(archiviata = true)
+            val movimenti = MovimentiFinti(
+                listOf(
+                    uscita(id = 1, centesimi = 2_000, giorno = giornoDelMese(2), categoria = CASA),
+                    uscita(id = 2, centesimi = 3_000, giorno = giornoDelMese(3), categoria = SVAGO)
+                )
+            )
+
+            val stato = statoDi(
+                movimenti,
+                categorie = CategorieFinte(listOf(CASA, svagoArchiviato, SALUTE))
+            )
+
+            // Fuori da tutto cio' che si propone...
+            assertEquals(listOf(CASA, SALUTE), stato.categoriePerUscita)
+            assertEquals(listOf(SALUTE), stato.categorieSenzaUscite)
+            // ...ma la spesa fatta resta sua: nell'anello, con la sua fetta, e
+            // nell'elenco, non in "Senza categoria". E' tutto il motivo per cui
+            // si archivia invece di cancellare.
+            assertEquals(
+                listOf(CASA, svagoArchiviato),
+                stato.usciteInOrdine.map { it.categoria }
+            )
+            assertEquals(
+                svagoArchiviato,
+                stato.giorni.flatMap { it.voci }.single { it.movimento.id == 2L }.categoria
+            )
+        }
+
+    @Test
     fun `una categoria di sole entrate non risulta una spesa mai fatta`() =
         runTest(dispatcher) {
             val stato = statoDi(

@@ -356,9 +356,22 @@ val MIGRAZIONE_6_7 = object : Migration(6, 7) {
     }
 }
 
+/**
+ * Versione 7 -> 8: le categorie si possono archiviare.
+ *
+ * Una colonna con un DEFAULT e basta: tutte le categorie esistenti erano in
+ * uso, e 0 e' esattamente "non archiviata". Il DEFAULT deve combaciare con
+ * `@ColumnInfo(defaultValue = "0")` su `Categoria.archiviata`.
+ */
+val MIGRAZIONE_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `categorie` ADD COLUMN `archiviata` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 @Database(
     entities = [Movimento::class, Categoria::class, Ricorrenza::class, Conto::class],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 @TypeConverters(Convertitori::class)
@@ -384,7 +397,7 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                     .addMigrations(
                         MIGRAZIONE_1_2, MIGRAZIONE_2_3, MIGRAZIONE_3_4, MIGRAZIONE_4_5,
-                        MIGRAZIONE_5_6, MIGRAZIONE_6_7
+                        MIGRAZIONE_5_6, MIGRAZIONE_6_7, MIGRAZIONE_7_8
                     )
                     // Su un'installazione nuova la migrazione non gira mai:
                     // Room crea le tabelle vuote e basta. Senza questo callback

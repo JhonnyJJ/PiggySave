@@ -387,10 +387,18 @@
         <item quantity="one">%1$d operazione</item>
         <item quantity="other">%1$d operazioni</item>
     </plurals>
-    <plurals name="categoria_non_eliminabile">
-        <item quantity="one">Non si può eliminare: %1$d operazione la sta usando. Elimina prima quell\'operazione.</item>
-        <item quantity="other">Non si può eliminare: %1$d operazioni la stanno usando. Elimina prima quelle operazioni.</item>
+    <string name="azione_archivia_categoria">Archivia categoria</string>
+    <string name="azione_riattiva_categoria">Riattiva categoria</string>
+    <string name="categoria_archivia_spiegazione">Non viene più proposta, ma le operazioni già fatte la tengono.</string>
+    <string name="categoria_archiviata">Archiviata</string>
+    <plurals name="categoria_non_archiviabile">
+        <item quantity="one">Non si può archiviare: la usa %1$d ricorrenza attiva. Spegnila o cambiale categoria.</item>
+        <item quantity="other">Non si può archiviare: la usano %1$d ricorrenze attive. Spegnile o cambia loro categoria.</item>
     </plurals>
+    <!-- Su un'icona dell'anello di una categoria archiviata, che non apre
+         il form: non è un testo visibile, lo legge un lettore di schermo.
+         %1$s = nome, %2$s = la percentuale già scritta. -->
+    <string name="categoria_archiviata_quota">%1$s, archiviata, %2$s delle uscite</string>
     <!-- Non sono testi visibili: sono i nomi che un lettore di schermo legge
          sulle caselle del selettore, che altrimenti sarebbero tutte uguali. -->
     <string name="colore_scegli">Colore</string>
@@ -463,6 +471,8 @@
     <!-- %1$s = nome del conto. Al posto di «Sospesa» su una regola che non si
          può riaccendere, perché il suo conto è archiviato. -->
     <string name="ricorrenza_conto_archiviato">Sospesa: il conto %1$s è archiviato. Spostala su un altro conto o riattivalo per riaccenderla.</string>
+    <!-- %1$s = nome della categoria. -->
+    <string name="ricorrenza_categoria_archiviata">Sospesa: la categoria %1$s è archiviata. Cambiala o riattivala per riaccenderla.</string>
     <!-- %1$s = la data scelta. -->
     <string name="prima_scadenza">Prima scadenza: %1$s</string>
     <!-- Correggendo una regola gia' partita, la data che si tocca non e' piu'

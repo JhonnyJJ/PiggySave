@@ -90,5 +90,23 @@ data class Categoria(
      * differenza di virgolette basta a farlo lamentare.
      */
     @ColumnInfo(defaultValue = "USCITA")
-    val verso: Verso = Verso.USCITA
+    val verso: Verso = Verso.USCITA,
+
+    /**
+     * Una categoria che non si usa piu', ma che le operazioni passate tengono.
+     *
+     * E' il modo di "eliminare" una categoria in uso. Cancellarla davvero
+     * (ON DELETE SET NULL) manderebbe in "Senza categoria" anche i mesi gia'
+     * chiusi, e l'anello di marzo cambierebbe faccia per una scelta fatta a
+     * dicembre. Archiviata resta nel database: i mesi vecchi la mostrano col
+     * suo nome e il suo colore, e smette solo di essere proposta nei form e
+     * nella riga delle categorie non usate.
+     *
+     * `defaultValue` per la stessa ragione di `verso` (regola 33):
+     * `seminaCategorie()` scrive le colonne della versione 2 e non deve
+     * nominare questa. Deve combaciare alla lettera con il DEFAULT della
+     * MIGRAZIONE_7_8.
+     */
+    @ColumnInfo(defaultValue = "0")
+    val archiviata: Boolean = false
 )

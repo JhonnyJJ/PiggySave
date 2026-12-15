@@ -1,24 +1,20 @@
 package com.matteo.spese.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -31,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,7 +39,7 @@ import com.matteo.spese.data.Verso
  * Il form di una categoria, usato sia per crearne una sia per modificarla.
  *
  * `voce` null significa "nuova": e' l'unica differenza fra i due casi, insieme
- * al titolo e alla presenza del pulsante che elimina. Un form solo invece di due
+ * al titolo e alla presenza dei pulsanti che eliminano o archiviano. Un form solo invece di due
  * quasi identici, per lo stesso motivo di NuovoMovimentoSheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,6 +49,7 @@ fun ModificaCategoriaSheet(
     altre: List<VoceCategoria>,
     onChiudi: () -> Unit,
     onSalva: (nome: String, icona: String, coloreArgb: Int, verso: Verso) -> Unit,
+    onArchivia: (Boolean) -> Unit,
     onElimina: () -> Unit
 ) {
     val statoSheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -178,50 +174,74 @@ fun ModificaCategoriaSheet(
                 Text(stringResource(R.string.azione_salva))
             }
 
-            // L'eliminazione compare solo su una categoria che esiste gia'.
+            // Le azioni compaiono solo su una categoria che esiste gia'.
             if (voce != null) {
-                Spacer(Modifier.height(8.dp))
-
-                if (voce.eliminabile) {
-                    OutlinedButton(
-                        onClick = onElimina,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            stringResource(R.string.azione_elimina_categoria),
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                    }
-                } else {
-                    // Niente pulsante spento e basta: un pulsante grigio non
-                    // dice perche' e' grigio. Qui il motivo e' scritto, con il
-                    // numero esatto, perche' e' l'unica informazione che
-                    // permette all'utente di sbloccarsi.
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(14.dp)
-                    ) {
-                        Text(
-                            pluralStringResource(
-                                R.plurals.categoria_non_eliminabile,
-                                voce.operazioni,
-                                voce.operazioni
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                AzioniCategoria(voce, onArchivia = onArchivia, onElimina = onElimina)
             }
         }
+    }
+}
+
+/**
+ * Eliminare, archiviare o riattivare, o il motivo per cui non si puo'.
+ *
+ * Una categoria che nessuna operazione usa si elimina e basta. Una in uso si
+ * archivia: e' il suo modo di essere eliminata senza portarsi via la storia
+ * (vedi Categoria.archiviata). Come per i conti, dove un'azione non e'
+ * permessa c'e' la frase che dice cosa la sblocca, non un pulsante spento.
+ */
+@Composable
+private fun AzioniCategoria(
+    voce: VoceCategoria,
+    onArchivia: (Boolean) -> Unit,
+    onElimina: () -> Unit
+) {
+    when {
+        // Riattivare si puo' sempre: e' tornare a una cosa che era permessa.
+        voce.categoria.archiviata -> {
+            Spacer(Modifier.height(8.dp))
+            AzioneSecondaria(
+                icona = Icons.Default.Unarchive,
+                testo = stringResource(R.string.azione_riattiva_categoria),
+                onClick = { onArchivia(false) }
+            )
+        }
+        // Libera: basta il pulsante qui sotto, archiviarla non servirebbe a
+        // niente perche' non c'e' nessuna storia da conservare.
+        voce.eliminabile -> Unit
+        voce.archiviabile -> {
+            Spacer(Modifier.height(8.dp))
+            AzioneSecondaria(
+                icona = Icons.Default.Archive,
+                testo = stringResource(R.string.azione_archivia_categoria),
+                onClick = { onArchivia(true) }
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.categoria_archivia_spiegazione),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        else -> {
+            Spacer(Modifier.height(8.dp))
+            Spiegazione(
+                pluralStringResource(
+                    R.plurals.categoria_non_archiviabile,
+                    voce.ricorrenzeAttive,
+                    voce.ricorrenzeAttive
+                )
+            )
+        }
+    }
+
+    if (voce.eliminabile) {
+        Spacer(Modifier.height(8.dp))
+        AzioneSecondaria(
+            icona = Icons.Default.Delete,
+            testo = stringResource(R.string.azione_elimina_categoria),
+            onClick = onElimina
+        )
     }
 }
 

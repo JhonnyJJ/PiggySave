@@ -416,10 +416,15 @@ internal fun IconaCategoria(
     // La percentuale entra nella descrizione invece di essere un secondo
     // annuncio: sono la stessa informazione, e un lettore di schermo che dicesse
     // "Casa" e poi "38%" costringerebbe a tenere insieme due voci separate.
-    val descrizione = if (quota == null) {
-        stringResource(R.string.registra_in_categoria, categoria.nome)
-    } else {
-        stringResource(R.string.registra_in_categoria_quota, categoria.nome, quota)
+    val descrizione = when {
+        // Un mese passato puo' avere una fetta di una categoria archiviata
+        // dopo: la fetta resta, perche' quei soldi sono usciti li', ma
+        // toccarla non apre il form, che quella categoria non la propone piu'.
+        categoria.archiviata && quota != null ->
+            stringResource(R.string.categoria_archiviata_quota, categoria.nome, quota)
+        categoria.archiviata -> categoria.nome
+        quota == null -> stringResource(R.string.registra_in_categoria, categoria.nome)
+        else -> stringResource(R.string.registra_in_categoria_quota, categoria.nome, quota)
     }
 
     Box(
@@ -427,7 +432,7 @@ internal fun IconaCategoria(
             .size(lato)
             .clip(CircleShape)
             .background(colore.copy(alpha = 0.18f))
-            .clickable(onClick = onClick)
+            .clickable(enabled = !categoria.archiviata, onClick = onClick)
             // Il nome della categoria non e' scritto da nessuna parte: senza
             // questa descrizione un lettore di schermo annuncerebbe "pulsante"
             // e basta, e l'app sarebbe inservibile per chi non vede.

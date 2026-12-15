@@ -98,6 +98,30 @@ class RicorrenzeViewModelTest {
         assertEquals(true, vm.stato.value.voci.single().bloccataDaArchivio)
     }
 
+    @Test
+    fun `una regola spenta su una categoria archiviata non si riaccende`() = runTest(dispatcher) {
+        val palestra = svago.copy(archiviata = true)
+        val spenta = affitto(categoriaId = palestra.id).copy(attiva = false)
+        val ricorrenze = RicorrenzeFinte(listOf(spenta))
+        val vm = RicorrenzeViewModel(
+            ricorrenze,
+            CategorieFinte(listOf(casa, palestra)),
+            GeneratoreRicorrenze(ricorrenze, MovimentiFinti(emptyList()), { it() }, zona),
+            dispatcher
+        )
+        backgroundScope.launch { vm.stato.collect { } }
+        runCurrent()
+
+        vm.cambiaAttiva(spenta, true)
+        runCurrent()
+
+        // Come per il conto: riaccesa, scriverebbe in una categoria che nessun
+        // form propone. E una regola nuova non ci puo' nemmeno nascere.
+        assertEquals(false, ricorrenze.righe.value.single().attiva)
+        assertEquals(true, vm.stato.value.voci.single().bloccataDaArchivio)
+        assertEquals(listOf(casa), vm.stato.value.categorie)
+    }
+
     private fun mondo(
         regole: List<Ricorrenza>,
         movimenti: List<Movimento> = emptyList()

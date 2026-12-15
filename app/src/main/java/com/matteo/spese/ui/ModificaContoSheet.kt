@@ -421,7 +421,7 @@ private fun SistemaSaldo(
 }
 
 @Composable
-private fun AzioneSecondaria(icona: ImageVector, testo: String, onClick: () -> Unit) {
+internal fun AzioneSecondaria(icona: ImageVector, testo: String, onClick: () -> Unit) {
     OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Icon(icona, contentDescription = null, modifier = Modifier.size(18.dp))
         Text(testo, modifier = Modifier.padding(start = 8.dp))
@@ -429,7 +429,7 @@ private fun AzioneSecondaria(icona: ImageVector, testo: String, onClick: () -> U
 }
 
 @Composable
-private fun Spiegazione(testo: String) {
+internal fun Spiegazione(testo: String) {
     Box(
         Modifier
             .fillMaxWidth()

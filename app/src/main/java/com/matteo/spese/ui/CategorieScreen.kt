@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -50,8 +51,8 @@ import com.matteo.spese.R
  * L'elenco delle categorie, con quante operazioni usano ognuna.
  *
  * Il conteggio e' in chiaro su ogni riga e non solo dentro il form: e' la
- * risposta alla domanda "perche' non riesco a cancellarla?", ed e' meglio darla
- * prima che l'utente se la ponga.
+ * risposta alla domanda "perche' si archivia invece di cancellarsi?", ed e'
+ * meglio darla prima che l'utente se la ponga.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -135,6 +136,10 @@ fun CategorieScreen(
                 }
                 inModifica = null
             },
+            onArchivia = { archiviata ->
+                voce?.let { vm.archivia(it.categoria, archiviata) }
+                inModifica = null
+            },
             onElimina = {
                 voce?.let { vm.elimina(it.categoria) }
                 inModifica = null
@@ -159,7 +164,10 @@ private fun RigaCategoria(voce: VoceCategoria, onClick: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            // Attenuata come un conto archiviato: resta in elenco per poterla
+            // riattivare, ma non e' piu' una di quelle in uso.
+            .alpha(if (voce.categoria.archiviata) 0.6f else 1f),
         shape = RoundedCornerShape(12.dp)
     ) {
         Row(
@@ -190,25 +198,32 @@ private fun RigaCategoria(voce: VoceCategoria, onClick: () -> Unit) {
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.height(2.dp))
+                val sottotitolo = stringResource(
+                    R.string.categoria_sottotitolo,
+                    stringResource(etichettaVerso(voce.categoria.verso)),
+                    pluralStringResource(
+                        R.plurals.operazioni_nella_categoria,
+                        voce.operazioni,
+                        voce.operazioni
+                    )
+                )
                 Text(
                     // Il verso accanto al conteggio, non su una riga sua: e'
                     // un aggettivo della categoria, non un secondo dato. Sta
                     // qui perche' senza, due categorie chiamate "Regali" — una
                     // per lato — sarebbero due righe identiche.
-                    stringResource(
-                        R.string.categoria_sottotitolo,
-                        stringResource(etichettaVerso(voce.categoria.verso)),
-                        // pluralStringResource e non un if: "1 operazione"
-                        // contro "2 operazioni" e' una regola della lingua, e
-                        // ogni lingua ha la sua. Il conteggio va passato due
-                        // volte: una per scegliere la forma, una per finire nel
-                        // segnaposto.
-                        pluralStringResource(
-                            R.plurals.operazioni_nella_categoria,
-                            voce.operazioni,
-                            voce.operazioni
+                    // pluralStringResource (sopra) e non un if: "1 operazione"
+                    // contro "2 operazioni" e' una regola della lingua, e
+                    // ogni lingua ha la sua.
+                    if (voce.categoria.archiviata) {
+                        stringResource(
+                            R.string.categoria_sottotitolo,
+                            stringResource(R.string.categoria_archiviata),
+                            sottotitolo
                         )
-                    ),
+                    } else {
+                        sottotitolo
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

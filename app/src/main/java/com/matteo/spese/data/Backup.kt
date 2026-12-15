@@ -60,7 +60,14 @@ data class BackupCategoria(
      * le categorie prima che il campo esistesse, cosi' un backup vecchio si
      * rilegge ancora.
      */
-    val verso: String = Verso.USCITA.name
+    val verso: String = Verso.USCITA.name,
+    /**
+     * Con un default, come `verso`: un backup scritto prima che le categorie
+     * si potessero archiviare si rilegge con tutte le categorie in uso, che e'
+     * quello che erano. Non serve alzare VERSIONE_BACKUP: un'app vecchia
+     * ignora il campo (ignoreUnknownKeys) e ritrova la categoria attiva.
+     */
+    val archiviata: Boolean = false
 )
 
 @Serializable
@@ -152,7 +159,9 @@ fun creaBackup(
         )
     },
     categorie = categorie.map {
-        BackupCategoria(it.id, it.nome, it.icona, it.coloreArgb, it.ordine, it.verso.name)
+        BackupCategoria(
+            it.id, it.nome, it.icona, it.coloreArgb, it.ordine, it.verso.name, it.archiviata
+        )
     },
     movimenti = movimenti.map {
         BackupMovimento(
@@ -260,7 +269,8 @@ internal fun ripristinoDi(backup: Backup): Ripristino? {
         Categoria(
             id = it.id, nome = it.nome, icona = it.icona, coloreArgb = it.coloreArgb,
             ordine = it.ordine,
-            verso = Verso.entries.firstOrNull { v -> v.name == it.verso } ?: return null
+            verso = Verso.entries.firstOrNull { v -> v.name == it.verso } ?: return null,
+            archiviata = it.archiviata
         )
     }
 

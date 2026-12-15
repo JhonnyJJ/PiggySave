@@ -39,8 +39,8 @@ data class VoceRicorrenza(
     val prossimoGiorno: LocalDate get() = LocalDate.ofEpochDay(ricorrenza.prossimoGiorno)
 
     /**
-     * Spenta, e non riaccendibile finche' resta dov'e': il suo conto e' stato
-     * archiviato.
+     * Spenta, e non riaccendibile finche' resta dov'e': il suo conto o la sua
+     * categoria sono stati archiviati.
      *
      * Un conto con una regola accesa non si puo' archiviare (vedi
      * VoceConto.archiviabile), ma con la regola spenta si'. Senza questo
@@ -48,14 +48,24 @@ data class VoceRicorrenza(
      * un conto che l'utente ha dichiarato di non usare piu' e che nessun form
      * propone. Le vie d'uscita sono due, e le dice la riga: spostarla su un
      * altro conto, o riattivare il conto.
+     *
+     * Per la categoria vale lo stesso ragionamento (VoceCategoria.archiviabile):
+     * riaccesa, la regola scriverebbe in una categoria che nessun form propone.
      */
     val bloccataDaArchivio: Boolean
-        get() = !ricorrenza.attiva && conto?.archiviato == true
+        get() = !ricorrenza.attiva && (contoArchiviato || categoriaArchiviata)
+
+    val contoArchiviato: Boolean get() = conto?.archiviato == true
+
+    val categoriaArchiviata: Boolean get() = categoria?.archiviata == true
 }
 
 data class StatoRicorrenze(
     val voci: List<VoceRicorrenza> = emptyList(),
-    /** Serve al form per far scegliere la categoria. */
+    /**
+     * Serve al form per far scegliere la categoria. Solo quelle in uso: una
+     * regola nuova non deve poter nascere in una categoria archiviata.
+     */
     val categorie: List<Categoria> = emptyList(),
     /** I conti in uso, fra cui il form fa scegliere dove finiranno i soldi. */
     val contiAttivi: List<Conto> = emptyList(),
@@ -105,7 +115,7 @@ class RicorrenzeViewModel(
                         contoPerId[regola.contoId]
                     )
                 },
-                categorie = categorie,
+                categorie = categorie.filterNot { it.archiviata },
                 contiAttivi = conti.filterNot { it.archiviato },
                 oggi = oggi
             )

@@ -32,6 +32,12 @@ class BackupTest {
         Categoria(
             id = 2, nome = "Regali", icona = "regalo", coloreArgb = 0xFF6A1B9A.toInt(), ordine = 1,
             verso = Verso.ENTRAMBI
+        ),
+        // Archiviata: deve tornare archiviata, o il ripristino la rimetterebbe
+        // fra le scelte del form.
+        Categoria(
+            id = 3, nome = "Palestra", icona = "sport", coloreArgb = 0xFF00695C.toInt(), ordine = 2,
+            archiviata = true
         )
     )
 
@@ -86,6 +92,23 @@ class BackupTest {
         // perche' non lo guarda nessuno. Conto, categoria e ricorrenza invece
         // devono restare.
         assertEquals(movimenti.map { it.copy(id = 0) }, letto.movimenti)
+    }
+
+    @Test
+    fun `un backup di prima degli archivi rilegge le categorie come in uso`() {
+        // Scritto da una versione che il campo non lo conosceva: niente
+        // "archiviata" e niente da indovinare, erano tutte in uso.
+        val vecchio = """
+            {"versione":2,"categorie":[
+              {"id":1,"nome":"Casa","icona":"casa","coloreArgb":-15374912,"ordine":0}
+            ],"conti":[{"id":1,"nome":"Conto principale","icona":"banca","coloreArgb":-14142061}]}
+        """.trimIndent()
+
+        val esito = leggiBackup(vecchio)
+
+        assertTrue("atteso un Letto, ricevuto $esito", esito is EsitoBackup.Letto)
+        val letta = (esito as EsitoBackup.Letto).ripristino.categorie.single()
+        assertEquals(false, letta.archiviata)
     }
 
     @Test

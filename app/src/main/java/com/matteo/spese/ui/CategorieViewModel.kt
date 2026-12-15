@@ -9,12 +9,15 @@ import com.matteo.spese.data.AppDatabase
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
 import com.matteo.spese.data.MovimentoDao
+import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.Verso
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -23,18 +26,30 @@ import kotlinx.coroutines.launch
  * Una categoria con quante operazioni la stanno usando.
  *
  * Il numero non e' un dettaglio decorativo: e' cio' che decide se la categoria
- * si puo' eliminare, e va detto all'utente prima che provi.
+ * si elimina o si archivia, e va detto all'utente prima che provi.
  */
 data class VoceCategoria(
     val categoria: Categoria,
-    val operazioni: Int
+    val operazioni: Int,
+    /** Le regole accese che scrivono in questa categoria. */
+    val ricorrenzeAttive: Int = 0
 ) {
     /**
-     * Una categoria in uso non si elimina: le sue operazioni resterebbero senza,
-     * e oggi non c'e' modo di riassegnarle (le operazioni si creano e si
-     * cancellano, non si modificano).
+     * Si cancella davvero solo una categoria che nessuna operazione usa.
+     *
+     * Una in uso si archivia: cancellandola, le sue operazioni finirebbero in
+     * "Senza categoria" anche nei mesi passati (vedi Categoria.archiviata).
      */
     val eliminabile: Boolean get() = operazioni == 0
+
+    /**
+     * Si archivia una categoria su cui non gira nessuna regola accesa.
+     *
+     * Come per i conti (VoceConto.archiviabile): archiviata, la categoria non
+     * e' piu' proposta da nessun form, e una ricorrenza accesa continuerebbe
+     * a scriverci dentro di nascosto. Prima si spegne o si sposta la regola.
+     */
+    val archiviabile: Boolean get() = ricorrenzeAttive == 0
 }
 
 data class StatoCategorie(
@@ -52,22 +67,39 @@ data class StatoCategorie(
 class CategorieViewModel(
     private val movimentoDao: MovimentoDao,
     private val categoriaDao: CategoriaDao,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /**
+     * Dopo il dispatcher e con un valore predefinito, come i conti in
+     * RicorrenzeViewModel: i test che non parlano di ricorrenze non lo passano.
+     */
+    private val ricorrenze: Flow<List<Ricorrenza>> = flowOf(emptyList())
 ) : ViewModel() {
 
     val stato: StateFlow<StatoCategorie> =
         combine(
             categoriaDao.osservaTutte(),
-            movimentoDao.osservaTutti()
-        ) { categorie, movimenti ->
+            movimentoDao.osservaTutti(),
+            ricorrenze
+        ) { categorie, movimenti, regole ->
             // Un conteggio solo per tutte le categorie, invece di riscorrere la
             // lista dei movimenti una volta per categoria.
             val usi: Map<Long?, Int> = movimenti.groupingBy { it.categoriaId }.eachCount()
+            val regoleAccese: Map<Long?, Int> =
+                regole.filter { it.attiva }.groupingBy { it.categoriaId }.eachCount()
 
             StatoCategorie(
-                voci = categorie.map { categoria ->
-                    VoceCategoria(categoria, usi[categoria.id] ?: 0)
-                }
+                voci = categorie
+                    .map { categoria ->
+                        VoceCategoria(
+                            categoria,
+                            operazioni = usi[categoria.id] ?: 0,
+                            ricorrenzeAttive = regoleAccese[categoria.id] ?: 0
+                        )
+                    }
+                    // In fondo le archiviate, come per i conti: restano in
+                    // elenco per poterle riattivare, ma non in mezzo a quelle
+                    // in uso. sortedBy e' stabile, l'ordine resta quello scelto.
+                    .sortedBy { it.categoria.archiviata }
             )
         }
             .flowOn(dispatcher)
@@ -100,9 +132,37 @@ class CategorieViewModel(
         }
     }
 
+    /**
+     * `archiviata` non passa di qui ma da `archivia`, come per i conti: ha un
+     * vincolo suo (le ricorrenze accese), e un form che salva una copia vecchia
+     * della categoria non deve poterlo scavalcare o annullare.
+     */
     fun aggiorna(categoria: Categoria) {
         viewModelScope.launch {
-            categoriaDao.aggiorna(categoria.copy(nome = categoria.nome.trim()))
+            val attuale = stato.value.voci.firstOrNull { it.categoria.id == categoria.id }
+                ?: return@launch
+            categoriaDao.aggiorna(
+                categoria.copy(
+                    nome = categoria.nome.trim(),
+                    archiviata = attuale.categoria.archiviata
+                )
+            )
+        }
+    }
+
+    /**
+     * Archivia o riattiva una categoria.
+     *
+     * Archiviare e' il "elimina" di una categoria in uso: le operazioni gia'
+     * fatte la tengono, e i mesi passati restano come erano.
+     */
+    fun archivia(categoria: Categoria, archiviata: Boolean) {
+        viewModelScope.launch {
+            val voce = stato.value.voci.firstOrNull { it.categoria.id == categoria.id }
+                ?: return@launch
+            // Riattivare si puo' sempre; archiviare solo se e' permesso.
+            if (archiviata && !voce.archiviabile) return@launch
+            categoriaDao.aggiorna(voce.categoria.copy(archiviata = archiviata))
         }
     }
 
@@ -130,7 +190,11 @@ class CategorieViewModel(
                     this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
                 )
                 val db = AppDatabase.get(application)
-                CategorieViewModel(db.movimentoDao(), db.categoriaDao())
+                CategorieViewModel(
+                    db.movimentoDao(),
+                    db.categoriaDao(),
+                    ricorrenze = db.ricorrenzaDao().osservaTutte()
+                )
             }
         }
     }

@@ -548,7 +548,13 @@ class SpeseViewModel(
 
         // Indice per id: senza, per ogni gruppo si riscorrerebbe tutta la lista
         // delle categorie.
+        //
+        // L'indice le contiene TUTTE, archiviate comprese: e' quello che fa
+        // trovare la sua categoria a una spesa di marzo anche dopo che e'
+        // stata archiviata. Le archiviate restano fuori solo da cio' che si
+        // propone (`inUso`), mai da cio' che si racconta.
         val categoriaPerId = categorie.associateBy { it.id }
+        val inUso = categorie.filterNot { it.archiviata }
         val ricorrenzaPerId = ricorrenze.associateBy { it.id }
         val contoPerId = conti.associateBy { it.id }
 
@@ -604,7 +610,9 @@ class SpeseViewModel(
             // sole entrate non ha una fetta che manca, non ne puo' avere una, e
             // comparire fra le "non ancora usate" la farebbe sembrare una spesa
             // che non si e' ancora fatta.
-            categorieSenzaUscite = categorie
+            //
+            // Ne' fra le archiviate: quelle hanno smesso di aspettare una spesa.
+            categorieSenzaUscite = inUso
                 .filter { it.verso.vaBenePer(Tipo.USCITA) }
                 .filterNot { it.id in conUscite },
             totaleUscitePeriodo = vistaCorrente.totaleUscite,
@@ -618,8 +626,8 @@ class SpeseViewModel(
                 cEraStoriaPrima = perGiorno.keys.any { it.isBefore(periodo.inizioA(riferimento)) }
             ),
             totaleAccreditiPeriodo = vistaCorrente.totaleAccrediti,
-            categoriePerUscita = categorie.filter { it.verso.vaBenePer(Tipo.USCITA) },
-            categoriePerEntrata = categorie.filter { it.verso.vaBenePer(Tipo.ENTRATA) },
+            categoriePerUscita = inUso.filter { it.verso.vaBenePer(Tipo.USCITA) },
+            categoriePerEntrata = inUso.filter { it.verso.vaBenePer(Tipo.ENTRATA) },
             oggi = oggi,
             periodo = periodo,
             scostamento = scostamento,

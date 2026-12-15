@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.matteo.spese.data.Categoria
+import com.matteo.spese.data.Tipo
+import com.matteo.spese.data.vaBenePer
 
 /**
  * Il colore scelto dall'utente per la categoria, cosi' com'e' nel database.
@@ -190,3 +192,29 @@ fun tonalitaEIntensitaDi(argb: Int): Pair<Float, Float> {
 @Composable
 fun sfondoScuro(): Boolean =
     MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
+/**
+ * Le categorie fra cui scegliere nel form di modifica: quelle in uso, piu'
+ * quella che l'operazione ha gia', se nel frattempo e' stata archiviata.
+ *
+ * E' il gemello di `contiPerIlForm`. Senza, aprendo una spesa vecchia per
+ * correggere la nota, il form non troverebbe la sua categoria fra le scelte,
+ * ne' prenderebbe un'altra (la prima della lista) e salvando la spesa
+ * cambierebbe categoria senza che nessuno l'abbia chiesto.
+ *
+ * Solo se la categoria va bene per quel verso: altrimenti, cambiando da
+ * addebito ad accredito, comparirebbe fra le scelte una categoria che a
+ * quel lato non e' mai servita.
+ */
+internal fun categoriePerIlForm(
+    inUso: List<Categoria>,
+    attuale: Categoria?,
+    tipo: Tipo
+): List<Categoria> =
+    if (attuale == null || !attuale.archiviata || !attuale.verso.vaBenePer(tipo) ||
+        inUso.any { it.id == attuale.id }
+    ) {
+        inUso
+    } else {
+        inUso + attuale
+    }

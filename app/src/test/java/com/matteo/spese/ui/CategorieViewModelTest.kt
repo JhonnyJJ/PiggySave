@@ -6,8 +6,10 @@ import com.matteo.spese.data.CATEGORIE_INIZIALI
 import com.matteo.spese.data.contoDiPartenza
 import com.matteo.spese.data.Categoria
 import com.matteo.spese.data.CategoriaDao
+import com.matteo.spese.data.Frequenza
 import com.matteo.spese.data.Movimento
 import com.matteo.spese.data.MovimentoDao
+import com.matteo.spese.data.Ricorrenza
 import com.matteo.spese.data.Tipo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -113,6 +115,107 @@ class CategorieViewModelTest {
         runCurrent()
 
         assertEquals(listOf(CASA, SALUTE), categorie.righe.value)
+    }
+
+    // --- archivio ---
+
+    @Test
+    fun `archiviare una categoria in uso la tiene, con le sue operazioni`() =
+        runTest(dispatcher) {
+            val movimenti = MovimentiFinti(listOf(uscitaIn(CASA, id = 1)))
+            val categorie = CategorieFinte()
+            val vm = avvia(movimenti, categorie)
+
+            vm.archivia(CASA, archiviata = true)
+            runCurrent()
+
+            // La riga resta e l'operazione la punta ancora: e' quello che fa
+            // restare i mesi passati come erano.
+            assertTrue(categorie.righe.value.single { it.id == CASA.id }.archiviata)
+            assertEquals(CASA.id, movimenti.righe.value.single().categoriaId)
+        }
+
+    @Test
+    fun `una ricorrenza accesa impedisce di archiviare, una spenta no`() =
+        runTest(dispatcher) {
+            val categorie = CategorieFinte()
+            val regole = MutableStateFlow(
+                listOf(regolaIn(CASA, id = 1, attiva = true), regolaIn(SVAGO, id = 2, attiva = false))
+            )
+            val vm = avvia(MovimentiFinti(), categorie, regole)
+
+            assertFalse(vm.stato.value.voci.first { it.categoria.id == CASA.id }.archiviabile)
+            assertTrue(vm.stato.value.voci.first { it.categoria.id == SVAGO.id }.archiviabile)
+
+            vm.archivia(CASA, archiviata = true)
+            vm.archivia(SVAGO, archiviata = true)
+            runCurrent()
+
+            // Il controllo vive nel ViewModel, come per l'eliminazione.
+            assertFalse(categorie.righe.value.single { it.id == CASA.id }.archiviata)
+            assertTrue(categorie.righe.value.single { it.id == SVAGO.id }.archiviata)
+        }
+
+    @Test
+    fun `riattivare una categoria archiviata si puo' sempre`() = runTest(dispatcher) {
+        val categorie = CategorieFinte(listOf(CASA.copy(archiviata = true), SVAGO))
+        val regole = MutableStateFlow(listOf(regolaIn(CASA, id = 1, attiva = true)))
+        val vm = avvia(MovimentiFinti(), categorie, regole)
+
+        vm.archivia(CASA, archiviata = false)
+        runCurrent()
+
+        assertFalse(categorie.righe.value.single { it.id == CASA.id }.archiviata)
+    }
+
+    @Test
+    fun `salvare il form non disfa l'archivio`() = runTest(dispatcher) {
+        val categorie = CategorieFinte(listOf(CASA.copy(archiviata = true), SVAGO))
+        val vm = avvia(MovimentiFinti(), categorie)
+
+        // Il form costruisce la categoria da salvare con copy(): se partisse da
+        // una copia vecchia, rinominare la riporterebbe fra quelle in uso.
+        vm.aggiorna(CASA.copy(nome = "Abitazione", archiviata = false))
+        runCurrent()
+
+        val salvata = categorie.righe.value.single { it.id == CASA.id }
+        assertEquals("Abitazione", salvata.nome)
+        assertTrue(salvata.archiviata)
+    }
+
+    @Test
+    fun `le archiviate stanno in fondo all'elenco`() = runTest(dispatcher) {
+        val categorie = CategorieFinte(listOf(CASA.copy(archiviata = true), SVAGO, SALUTE))
+        val vm = avvia(MovimentiFinti(), categorie)
+
+        assertEquals(
+            listOf(SVAGO.id, SALUTE.id, CASA.id),
+            vm.stato.value.voci.map { it.categoria.id }
+        )
+    }
+
+    // --- il form di modifica ---
+
+    @Test
+    fun `il form propone anche la categoria archiviata che l'operazione ha gia'`() {
+        val archiviata = CASA.copy(archiviata = true)
+
+        assertEquals(
+            listOf(SVAGO, archiviata),
+            categoriePerIlForm(listOf(SVAGO), archiviata, Tipo.USCITA)
+        )
+    }
+
+    @Test
+    fun `il form non aggiunge niente se la categoria e' in uso o di un altro verso`() {
+        assertEquals(listOf(CASA, SVAGO), categoriePerIlForm(listOf(CASA, SVAGO), CASA, Tipo.USCITA))
+        assertEquals(listOf(SVAGO), categoriePerIlForm(listOf(SVAGO), null, Tipo.USCITA))
+        // Una categoria di uscite archiviata non deve comparire fra quelle
+        // proposte a un accredito.
+        assertEquals(
+            listOf(SVAGO),
+            categoriePerIlForm(listOf(SVAGO), CASA.copy(archiviata = true), Tipo.ENTRATA)
+        )
     }
 
     @Test
@@ -341,9 +444,10 @@ class CategorieViewModelTest {
 
     private fun TestScope.avvia(
         movimenti: MovimentoDao,
-        categorie: CategoriaDao
+        categorie: CategoriaDao,
+        ricorrenze: Flow<List<Ricorrenza>> = MutableStateFlow(emptyList())
     ): CategorieViewModel {
-        val vm = CategorieViewModel(movimenti, categorie, dispatcher)
+        val vm = CategorieViewModel(movimenti, categorie, dispatcher, ricorrenze)
         // Senza qualcuno in ascolto il flusso non parte (WhileSubscribed) e lo
         // stato resterebbe vuoto, comprese le informazioni su cui il ViewModel
         // decide se una categoria si puo' eliminare.
@@ -400,6 +504,16 @@ private val SVAGO = Categoria(
 )
 private val SALUTE = Categoria(
     id = 3, nome = "Salute", icona = "salute", coloreArgb = 0xFFC62828.toInt(), ordine = 2
+)
+
+private fun regolaIn(categoria: Categoria, id: Long, attiva: Boolean) = Ricorrenza(
+    id = id,
+    importoCentesimi = 1_000,
+    tipo = Tipo.USCITA,
+    categoriaId = categoria.id,
+    frequenza = Frequenza.MENSILE,
+    prossimoGiorno = 0,
+    attiva = attiva
 )
 
 private fun uscitaIn(categoria: Categoria, id: Long) = Movimento(

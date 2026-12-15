@@ -757,7 +757,9 @@ Stanno in `app/src/test/`, girano sulla JVM, si lanciano con `.\gradlew test`.
   proprio per questo.
 - `ImpostazioniTest` punta un DataStore vero a una cartella temporanea.
 - `CategorieViewModelTest` copre il conteggio delle operazioni, il rifiuto di
-  eliminare una categoria in uso, e le invarianti della regola 16. Copre anche
+  eliminare una categoria in uso (si archivia: le operazioni passate la
+  tengono, e una ricorrenza accesa lo impedisce), e le invarianti della
+  regola 16. Copre anche
   l'adattamento del colore al tema scuro (regola 11): che sul chiaro non tocchi
   niente, e che sullo scuro nessun colore resti troppo scuro per vedersi ne'
   sbiadisca in grigio, ne' cambi tonalita'. Sono garanzie sulla **formula**,

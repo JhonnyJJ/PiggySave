@@ -147,7 +147,10 @@ fun RicorrenzeScreen(
 
     stato.voci.firstOrNull { it.ricorrenza.id == idInModifica }?.let { voce ->
         NuovaRicorrenzaSheet(
-            categorie = stato.categorie,
+            // Piu' la sua, se e' stata archiviata: vedi categoriePerIlForm.
+            categorie = remember(stato.categorie, voce.categoria) {
+                categoriePerIlForm(stato.categorie, voce.categoria, Tipo.USCITA)
+            },
             oggi = stato.oggi,
             esistente = voce.ricorrenza,
             // remember per la stessa ragione che nella schermata principale:
@@ -244,9 +247,13 @@ private fun RigaRicorrenza(
                         // Il motivo per cui l'interruttore non risponde, e
                         // cosa fare: un interruttore grigio e basta non lo
                         // direbbe.
-                        voce.bloccataDaArchivio -> stringResource(
+                        voce.bloccataDaArchivio && voce.contoArchiviato -> stringResource(
                             R.string.ricorrenza_conto_archiviato,
                             voce.conto?.nome.orEmpty()
+                        )
+                        voce.bloccataDaArchivio -> stringResource(
+                            R.string.ricorrenza_categoria_archiviata,
+                            voce.categoria?.nome.orEmpty()
                         )
                         else -> stringResource(R.string.ricorrenza_sospesa)
                     },
